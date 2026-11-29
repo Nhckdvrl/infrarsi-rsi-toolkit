@@ -1,0 +1,48 @@
+{
+  "name": "infrarsi-rsi-toolkit",
+  "version": "0.1.0",
+  "description": "InfraRSI RSI Toolkit: speed up an existing training job by running the upstream InfraRSI engine at a pinned commit, answering its search requests with fresh subagents and reporting only changes verified against the original run.",
+  "type": "module",
+  "keywords": [
+    "penguin-plugin",
+    "penguinharness",
+    "skills",
+    "rsi",
+    "infrarsi"
+  ],
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Nhckdvrl",
+    "url": "https://github.com/Nhckdvrl"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Nhckdvrl/infrarsi-rsi-toolkit.git"
+  },
+  "homepage": "https://github.com/Nhckdvrl/infrarsi-rsi-toolkit#readme",
+  "bugs": {
+    "url": "https://github.com/Nhckdvrl/infrarsi-rsi-toolkit/issues"
+  },
+  "files": [
+    "icon.svg",
+    "skills",
+    "ifaces.json",
+    "LICENSE",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "penguin-gen-ifaces --project tsconfig.json --out ifaces.json",
+    "prepack": "npm run build",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@prismshadow/penguin-core": "^0.2.19",
+    "@types/node": "^22.10.0",
+    "typescript": "^5.6.0",
+    "vitest": "^4.1.12",
+    "yaml": "^2.9.1"
+  }
+}
