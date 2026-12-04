@@ -1,6 +1,6 @@
 {
   "name": "infrarsi-rsi-toolkit",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "InfraRSI RSI Toolkit: speed up an existing training job by running the upstream InfraRSI engine at a pinned commit, answering its search requests with fresh subagents and reporting only changes verified against the original run.",
   "type": "module",
   "keywords": [

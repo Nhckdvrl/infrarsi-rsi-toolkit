@@ -19,7 +19,8 @@
 //     cannot write or run anything, find without -exec/-delete, and the toolkit's print-request.mjs
 //     viewer, piped and chained, after a cd that stays inside; stderr may be discarded or merged.
 //     No other program, substitution, heredoc, background job or redirection into a file.
-// It prints one JSON object: {ok, tools, calls, tokens, violations, shell, platform, scripts_sha256}; exit code 1
+// It prints one JSON object: {ok, tools, calls, discarded_calls, tokens, violations, shell, platform,
+// scripts_sha256}; exit code 1
 // when not ok. scripts_sha256 holds the SHA-256 of this script and of print-request.mjs as they
 // are on disk, so a run can show that the audit and the viewer stayed the toolkit's own.
 // `tokens` is the session's total from its last token_usage event (for `--tokens`), or null.
@@ -802,27 +803,16 @@ export function audit(traceText, requestDir, answerName = "answer.json") {
   const violations = [];
   let tools = null;
   let calls = 0;
+  let discarded = 0;
   let tokens = null;
-  for (const line of traceText.split("\n")) {
-    if (!line.trim()) continue;
-    let rec;
-    try {
-      rec = JSON.parse(line);
-    } catch {
-      violations.push("the Trace has a line that is not JSON");
-      continue;
-    }
-    const p = rec.payload ?? {};
-    if (p.type === "tool_list_ready") tools = (p.tools ?? []).map((t) => t.name);
-    if (p.type === "token_usage" && typeof p.session?.total === "number") tokens = p.session.total;
-    if (p.type !== "tool_call") continue;
+  const check = (p) => {
     calls += 1;
     let args;
     try {
       args = JSON.parse(p.arguments ?? "{}");
     } catch {
       violations.push(`${p.name}: arguments are not JSON`);
-      continue;
+      return;
     }
     if (p.name === "read_file") {
       // Reading the viewer itself (to see how to call it) shows no project data.
@@ -837,7 +827,33 @@ export function audit(traceText, requestDir, answerName = "answer.json") {
     } else {
       violations.push(`called ${p.name}, which the answerer may not use`);
     }
+  };
+  // Tool calls are checked per model request: a request that ended other than "completed" (a
+  // dropped stream the harness retried) ran none of its calls, which may be cut off mid-way; they
+  // are counted in `discarded_calls`, not checked. Calls of a request with no end are checked.
+  let pending = [];
+  for (const line of traceText.split("\n")) {
+    if (!line.trim()) continue;
+    let rec;
+    try {
+      rec = JSON.parse(line);
+    } catch {
+      violations.push("the Trace has a line that is not JSON");
+      continue;
+    }
+    const p = rec.payload ?? {};
+    if (p.type === "tool_list_ready") tools = (p.tools ?? []).map((t) => t.name);
+    if (p.type === "token_usage" && typeof p.session?.total === "number") tokens = p.session.total;
+    if (p.type === "request_begin") {
+      pending.forEach(check);
+      pending = [];
+    } else if (p.type === "request_end") {
+      if (p.status === undefined || p.status === "completed") pending.forEach(check);
+      else discarded += pending.length;
+      pending = [];
+    } else if (p.type === "tool_call") pending.push(p);
   }
+  pending.forEach(check);
   if (tools === null) {
     violations.push("the Trace records no tool list");
   } else {
@@ -847,7 +863,16 @@ export function audit(traceText, requestDir, answerName = "answer.json") {
         `was offered tools beyond read_file, write_file and exec_command: ${extra.join(", ")}`,
       );
   }
-  return { ok: violations.length === 0, tools, calls, tokens, violations, shell: env.shell, platform: env.platform };
+  return {
+    ok: violations.length === 0,
+    tools,
+    calls,
+    discarded_calls: discarded,
+    tokens,
+    violations,
+    shell: env.shell,
+    platform: env.platform,
+  };
 }
 
 function jsonlFiles(dir) {

@@ -16,7 +16,7 @@ The plugin is an adapter, not a reimplementation. Its one Skill, `infrarsi-rsi-t
 Install it from the PenguinHarness plugin catalogue once it is listed, or with the CLI from the tarball attached to this repository's [GitHub release](https://github.com/Nhckdvrl/infrarsi-rsi-toolkit/releases):
 
 ```bash
-penguin plugin install https://github.com/Nhckdvrl/infrarsi-rsi-toolkit/releases/download/v0.1.1/infrarsi-rsi-toolkit-0.1.1.tgz
+penguin plugin install https://github.com/Nhckdvrl/infrarsi-rsi-toolkit/releases/download/v0.1.2/infrarsi-rsi-toolkit-0.1.2.tgz
 ```
 
 From a checkout, build it first (`npm install && npm run build`), then `penguin plugin install ./infrarsi-rsi-toolkit`. The plugin joins the plugin library; install it on an Agent from the **Plugins** page and use its quick start: "Read infrarsi-rsi-toolkit and make the training job in this Workspace faster with InfraRSI."

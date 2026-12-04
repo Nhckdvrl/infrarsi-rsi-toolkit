@@ -178,3 +178,40 @@ describe("the session's environment", () => {
     expect(res).toMatchObject({ ok: true, shell: "pwsh", platform: "win32", violations: [] });
   });
 });
+
+describe("model requests the harness retried", () => {
+  const T = (x: object) => JSON.stringify(x);
+  const head = [
+    T({ payload: { type: "tool_list_ready", tools: [{ name: "read_file" }, { name: "write_file" }, { name: "exec_command" }] } }),
+  ];
+  const call = (name: string, args: string) => T({ payload: { type: "tool_call", name, arguments: args } });
+  const answer = JSON.stringify({ file_path: `${REQ}/answer.json`, content: "{}" });
+
+  it("does not check the calls of a request whose stream dropped, and counts them", () => {
+    const lines = [
+      ...head,
+      T({ payload: { type: "request_begin" } }),
+      call("write_file", answer.slice(0, 60)), // cut off mid-way by the dropped stream
+      T({ payload: { type: "request_end", status: "retryable", error_code: "network" } }),
+      T({ payload: { type: "request_begin" } }),
+      call("write_file", answer),
+      T({ payload: { type: "request_end", status: "completed" } }),
+    ];
+    expect(audit(lines.join("\n"), REQ)).toMatchObject({ ok: true, calls: 1, discarded_calls: 1, violations: [] });
+  });
+
+  it("still checks every call of a completed request, and of a request with no end", () => {
+    const lines = [
+      ...head,
+      T({ payload: { type: "request_begin" } }),
+      call("write_file", answer.slice(0, 60)),
+      T({ payload: { type: "request_end", status: "completed" } }),
+      T({ payload: { type: "request_begin" } }),
+      call("exec_command", JSON.stringify({ cmd: "python3 -c 1" })),
+    ];
+    const res = audit(lines.join("\n"), REQ);
+    expect(res.ok).toBe(false);
+    expect(res.violations.join("\n")).toMatch(/not JSON[\s\S]*runs python3/);
+    expect(res.discarded_calls).toBe(0);
+  });
+});

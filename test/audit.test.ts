@@ -47,6 +47,7 @@ describe("auditing an answerer session", () => {
       ok: true,
       tools: TOOLS,
       calls: 5,
+      discarded_calls: 0,
       tokens: 1234,
       violations: [],
       shell: "bash",
