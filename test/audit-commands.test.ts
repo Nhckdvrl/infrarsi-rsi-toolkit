@@ -157,6 +157,15 @@ describe("the session's environment", () => {
     expect(sessionEnv("{}")).toEqual({ platform: process.platform, shell: "bash" });
   });
 
+  it("keeps a request directory without a drive as it is on Windows (no MSYS reading of /p/)", () => {
+    const lines = [
+      meta("win32", "bash"),
+      JSON.stringify({ payload: { type: "tool_list_ready", tools: [{ name: "read_file" }, { name: "write_file" }, { name: "exec_command" }] } }),
+      JSON.stringify({ payload: { type: "tool_call", name: "exec_command", arguments: JSON.stringify({ cmd: `cd ${REQ} && head -c 100 prompt.txt && cat ${REQ}/schema.json 2>/dev/null` }) } }),
+    ];
+    expect(audit(lines.join("\n"), REQ)).toMatchObject({ ok: true, platform: "win32", violations: [] });
+  });
+
   it("audits a PowerShell session by PowerShell rules", () => {
     const WREQ = "C:\\w\\.infrarsi\\requests\\0001-prior";
     const lines = [

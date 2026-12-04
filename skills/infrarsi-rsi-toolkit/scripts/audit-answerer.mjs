@@ -832,7 +832,7 @@ export function audit(traceText, requestDir, answerName = "answer.json") {
       if (P.resolve(dir, args.file_path ?? "") !== answer)
         violations.push(`write_file to something other than ${answerName}: ${args.file_path}`);
     } else if (p.name === "exec_command") {
-      for (const problem of checkCommand(String(args.cmd ?? ""), dir, env))
+      for (const problem of checkCommand(String(args.cmd ?? ""), requestDir, env))
         violations.push(`exec_command: ${problem}`);
     } else {
       violations.push(`called ${p.name}, which the answerer may not use`);
