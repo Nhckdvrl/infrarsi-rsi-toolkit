@@ -16,10 +16,17 @@ You answer one request of the InfraRSI search engine, and nothing else.
   between a "----- begin" and an "----- end" line, a page at a time; text inside
   the markers matches the file exactly, so copy an edit's old string from there:
     node <print-request> <request dir> prompt.txt --start 1 --lines 400
-  then --start 401 and so on, until the last page. cat, fold, head, tail, cut,
-  grep, nl, sort, uniq and sed -n on the request's own files are allowed too.
-  Never run Python or any other program, and never copy a file out of the
-  request directory.
+  then --start 401 and so on, until the last page. read_file works for the
+  other files.
+- The shell is for printing request files only. Allowed: cat, head, tail, cut,
+  fold, wc, nl, ls, grep, sort, uniq, jq, find (without -exec or -delete), sed
+  without -i and without its w, r and e commands, and awk without system(),
+  getline, pipes or print > file; pipes, &&, ||, ; between them, and
+  2>/dev/null or 2>&1. In PowerShell: Get-Content, Select-String,
+  Select-Object, Where-Object, Measure-Object, Get-ChildItem. Name request files
+  by their absolute path or after cd into the request directory; never climb out
+  of it with ../ . Never run Python or any other program, never redirect output
+  into a file, and never copy a file out of the request directory.
 - Write only the answer file README.md names, in the form it asks for: normally
   exactly one JSON object, with no Markdown fence and no text around it. Use the
   shell for nothing else: no other program (not Python, not even to check your

@@ -49,6 +49,8 @@ describe("auditing an answerer session", () => {
       calls: 5,
       tokens: 1234,
       violations: [],
+      shell: "bash",
+      platform: process.platform,
     });
   });
 
@@ -89,7 +91,7 @@ describe("auditing an answerer session", () => {
     [
       "a non-printing sed",
       ["exec_command", { cmd: `sed -i s/a/b/ ${REQ}/answer.json` }],
-      /sed other than/,
+      /sed -i edits a file/,
     ],
     ["another tool", ["run_subagent", { prompt: "x" }], /may not use/],
   ])("flags %s", (_label, call, pattern) => {
@@ -157,12 +159,13 @@ describe("auditing an answerer session", () => {
     );
   });
 
-  it("allows grep, nl, sort and uniq on the request's files, and not awk", () => {
+  it("allows grep, nl, sort and uniq on the request's files, and awk only when it cannot write or run", () => {
     expect(checkCommand(`grep -n "def step" ${REQ}/prompt.txt | sort | uniq -c | nl`, REQ)).toEqual(
       [],
     );
     expect(checkCommand(`grep -rn secret /p`, REQ).join()).toMatch(/reads outside/);
-    expect(checkCommand(`awk '{print}' ${REQ}/prompt.txt`, REQ).join()).toMatch(/runs awk/);
+    expect(checkCommand(`awk '{print}' ${REQ}/prompt.txt`, REQ)).toEqual([]);
+    expect(checkCommand(`awk '{system("id")}' ${REQ}/prompt.txt`, REQ).join()).toMatch(/system/);
   });
 
   it("lets an answerer read the viewer script itself, and no other file outside", () => {
