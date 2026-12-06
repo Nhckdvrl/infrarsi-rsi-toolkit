@@ -1,0 +1,78 @@
+{"hypotheses": [
+  {
+    "mechanism": "Serve the sliding-window (S) layers' attention with PyTorch SDPA over 512-token query blocks, each masked only over its contiguous key band, instead of the hub kernels-community flash-attn3 kernel",
+    "change": {},
+    "patch": {},
+    "edits": [
+      {
+        "file": "train.py",
+        "old": "from prepare import MAX_SEQ_LEN, TIME_BUDGET, Tokenizer, make_dataloader, evaluate_bpb",
+        "new": "from prepare import MAX_SEQ_LEN, TIME_BUDGET, Tokenizer, make_dataloader, evaluate_bpb\n\nprint(\"[infrarsi-patch] train.py flash_attn_func: found the import-time hub FA3 binding that every attention call goes through -> set a wrapper that serves sliding-window calls with SDPA over query blocks\")\n\n_hub_flash_attn_func = flash_attn_func\n_window_masks = {}\n_window_patch_reported = False\n\n\ndef _window_attn_mask(a, b, lo, left, device):\n    key = (a, b, lo, left)\n    mask = _window_masks.get(key)\n    if mask is None:\n        i = torch.arange(a, b, device=device)[:, None]\n        j = torch.arange(lo, b, device=device)[None, :]\n        d = i - j\n        mask = (d >= 0) & (d <= left)\n        _window_masks[key] = mask\n    return mask\n\n\ndef flash_attn_func(q, k, v, causal=True, window_size=(-1, -1)):\n    global _window_patch_reported\n    left = window_size[0]\n    T = q.size(1)\n    if left < 0 or left >= T:\n        return _hub_flash_attn_func(q, k, v, causal=causal, window_size=window_size)\n    if not _window_patch_reported:\n        _window_patch_reported = True\n        print(f\"[infrarsi-patch] train.py flash_attn_func: active (window={left}, T={T})\")\n    step = 512\n    parts = []\n    for a in range(0, T, step):\n        b = min(a + step, T)\n        lo = max(0, a - left)\n        mask = _window_attn_mask(a, b, lo, left, q.device)\n        with torch.nn.attention.sdpa_kernel(\n                [torch.nn.attention.SDPBackend.EFFICIENT_ATTENTION,\n                 torch.nn.attention.SDPBackend.CUDNN_ATTENTION,\n                 torch.nn.attention.SDPBackend.MATH], set_priority=True):\n            yb = F.scaled_dot_product_attention(q[:, a:b].transpose(1, 2),\n                                                k[:, lo:b].transpose(1, 2),\n                                                v[:, lo:b].transpose(1, 2),\n                                                attn_mask=mask)\n        parts.append(yb.transpose(1, 2))\n    if len(parts) == 1:\n        return parts[0]\n    return torch.cat(parts, 1)"
+      }
+    ],
+    "site": "train.py import-time kernel binding `flash_attn_func = fa3.flash_attn_func` (cap[0] <= 9 on this sm80 A100), reached from CausalSelfAttention.forward `y = flash_attn_func(q, k, v, causal=True, window_size=window_size)` for the 6 short-window layers (window (1024, 0), pattern SSSL, 19.8 TFLOP per update = 60 % of the 33 TFLOP of attention FLOPs and ~25 % of the update's 125.6 TFLOP)",
+    "predicted_gain_pct": 2.4,
+    "uncertainty_pct": 1.8,
+    "p_feasible": 0.45,
+    "change_class": "numerics",
+    "memory": {"direction": "spends", "gib": 0.2},
+    "active_from_update": 1,
+    "warmup_updates": 2,
+    "rationale": "The 6 S layers are the half of attention the search has not yet moved off the hub kernel: p8 measured +1.8 % by serving only the 2 full-window (L) layers with SDPA, i.e. ~0.9 % per L layer, and the S layers hold 60 % of the attention FLOPs in 6 of the 8 layers, so the same switch on them is worth ~2.4 %. p11 tried the S layers with SDPA and thrashed at 76.4 GiB because the single (2048, 2048) bool mask made SDPA pick the math backend, which materialises the score tensor (128 x 4 x 2048 x 2048 fp32 = 8.6 GiB per layer). This patch keeps the same call shape but bounds the mask: each 512-token query block is attended only over its contiguous key band (max 1536 keys), so even the math fallback needs 128 x 4 x 512 x 1536 x 4 = 1.6 GiB, and the backend priority puts the memory-efficient kernel first (per the sw-sdpa-priority rule: priority list, not a single forced backend) so the band mask never grows into a stored score matrix. The window is exact: query i attends to keys [i-1024, i], the same set the hub kernel is asked for, and the k/v block is restricted to [a-left, b) which contains every allowed key of the block, so the block output needs no renormalisation. It sits in front of the existing kernel binding, so the L-layer path p8 already owns is untouched and calls with left < 0 or left >= T are handed straight back to the hub kernel. Gain is FLOP-preserving: p8's measured per-layer win on the larger L layers scaled to the S layers.",
+    "evidence_note": ""
+  },
+  {
+    "mechanism": "Fuse q/k rotary and RMSNorm into one write by normalising with the pre-rotation vector: the rotary rotation is orthogonal, so rms(rot(x)) == rms(x) and norm(rot(x)) == rot(norm(x))",
+    "change": {},
+    "patch": {},
+    "edits": [
+      {
+        "file": "train.py",
+        "old": "def apply_rotary_emb(x, cos, sin):\n    assert x.ndim == 4\n    d = x.shape[3] // 2\n    x1, x2 = x[..., :d], x[..., d:]\n    y1 = x1 * cos + x2 * sin\n    y2 = x1 * (-sin) + x2 * cos\n    return torch.cat([y1, y2], 3)",
+        "new": "print(\"[infrarsi-patch] train.py apply_rotary_emb/norm: found cat-then-rms_norm over q and k in every layer -> set one fused rotate-and-scale write\")\n\n_rotate_patch_reported = False\n\n\ndef rotate_and_norm(x, cos, sin):\n    # Same arithmetic as norm(apply_rotary_emb(x, cos, sin)): the rotary rotation is\n    # orthogonal on each pair of head channels, so it leaves the RMS norm of every\n    # head vector unchanged and the scale can be taken from the pre-rotation vector.\n    global _rotate_patch_reported\n    if not _rotate_patch_reported:\n        _rotate_patch_reported = True\n        print(\"[infrarsi-patch] train.py rotate_and_norm: active\")\n    assert x.ndim == 4\n    d = x.shape[3] // 2\n    eps = torch.finfo(x.dtype).eps\n    ms = torch.sum(x * x, dim=-1, keepdim=True, dtype=torch.float32) / x.shape[-1]\n    scale = torch.rsqrt(ms + eps).to(x.dtype)\n    x1, x2 = x[..., :d], x[..., d:]\n    y1 = (x1 * cos + x2 * sin) * scale\n    y2 = (x1 * (-sin) + x2 * cos) * scale\n    return torch.cat([y1, y2], 3)\n\n\ndef apply_rotary_emb(x, cos, sin):\n    assert x.ndim == 4\n    d = x.shape[3] // 2\n    x1, x2 = x[..., :d], x[..., d:]\n    y1 = x1 * cos + x2 * sin\n    y2 = x1 * (-sin) + x2 * cos\n    return torch.cat([y1, y2], 3)"
+      },
+      {
+        "file": "train.py",
+        "old": "        cos, sin = cos_sin\n        q, k = apply_rotary_emb(q, cos, sin), apply_rotary_emb(k, cos, sin)\n        q, k = norm(q), norm(k)",
+        "new": "        cos, sin = cos_sin\n        q = rotate_and_norm(q, cos, sin)\n        k = rotate_and_norm(k, cos, sin)"
+      }
+    ],
+    "site": "train.py CausalSelfAttention.forward: `q, k = apply_rotary_emb(q, cos, sin), apply_rotary_emb(k, cos, sin)` then `q, k = norm(q), norm(k)` - per layer per micro-step q and k are 128x2048x4x128 bf16 = 256 MiB each, and the chain writes the rotary result (torch.cat) and then re-reads it for rms_norm, four passes over 512 MiB per layer, forward and backward, in all 8 layers",
+    "predicted_gain_pct": 1.6,
+    "uncertainty_pct": 1.0,
+    "p_feasible": 0.6,
+    "change_class": "numerics",
+    "memory": {"direction": "frees", "gib": 0.3},
+    "active_from_update": 1,
+    "warmup_updates": 2,
+    "rationale": "The code-review finding on this site puts ~25 GB per update (the code_review note: ~2 % of the compute phase) on the cat-then-rms_norm chain; the site is inside the 891 ms compute phase, which is 99.2 % of the update. The saving here is one full pass: today the rotary writes a 256 MiB bf16 q (and k) and rms_norm reads it again and writes it again, 4 passes over 512 MiB per layer; with the scale taken from the pre-rotation vector the sum of squares is a 1 MiB-row reduction and the rotation plus scaling is a single fused write, 3 passes, i.e. ~16 GB less HBM traffic per update (8 layers x 2 micro-steps x 2 tensors x 0.5 pass x 268 MB) plus the matching backward. This is the exact arithmetic, not an approximation: the rotation acts as an orthogonal 2x2 block on every pair of head channels, so ||rot(x)|| == ||x|| and norm(rot(x)) == rot(norm(x)); eps is torch.finfo(x.dtype).eps, the same default F.rms_norm uses with no weight, so only bf16 rounding order differs (numerics, sub-0.1 % loss drift expected). It differs from the earlier p14 attempt in formulation: no preallocated buffer and no copy_ into a view, which is what failed dynamo there ('call_method copy_ ... FakeTensor'); this version is plain pointwise + one reduction + one cat, all inductor-fusable.",
+    "evidence_note": ""
+  },
+  {
+    "mechanism": "Compute the soft-capped cross-entropy from the head's bf16 logits directly (compiled logsumexp minus the gathered target logit) instead of letting F.cross_entropy write and re-read a full (B*T, vocab) bf16 log_softmax temporary",
+    "change": {},
+    "patch": {},
+    "edits": [
+      {
+        "file": "train.py",
+        "old": "def norm(x):\n    return F.rms_norm(x, (x.size(-1),))",
+        "new": "print(\"[infrarsi-patch] train.py GPT.forward cross-entropy: found F.cross_entropy over the (B*T, vocab) logits -> set a compiled logsumexp that needs no log_softmax temporary\")\n\n_ce_patch_reported = False\n\n\ndef _chunked_cross_entropy(logits, targets, ignore_index=-1, reduction=\"mean\"):\n    global _ce_patch_reported\n    if not _ce_patch_reported:\n        _ce_patch_reported = True\n        print(\"[infrarsi-patch] train.py _chunked_cross_entropy: active\")\n    vocab = logits.size(-1)\n    flat = logits.reshape(-1, vocab)\n    tgt = targets.reshape(-1)\n    keep = tgt.ne(ignore_index)\n    safe = torch.where(keep, tgt, torch.zeros_like(tgt))\n    lse = torch.logsumexp(flat, dim=-1).float()\n    picked = flat.gather(1, safe.unsqueeze(1)).squeeze(1).float()\n    per_token = torch.where(keep, lse - picked, torch.zeros_like(lse))\n    if reduction == \"none\":\n        return per_token.reshape(targets.shape)\n    if reduction == \"sum\":\n        return per_token.sum()\n    return per_token.sum() / keep.sum().clamp_min(1)\n\n\ndef norm(x):\n    return F.rms_norm(x, (x.size(-1),))"
+      },
+      {
+        "file": "train.py",
+        "old": "            loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1),\n                                   ignore_index=-1, reduction=reduction)",
+        "new": "            loss = _chunked_cross_entropy(logits, targets, ignore_index=-1, reduction=reduction)"
+      }
+    ],
+    "site": "train.py GPT.forward: `loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1), ignore_index=-1, reduction=reduction)` over 128*2048 = 262144 rows x 8192 vocab = 2.15e9 elements per micro-step; ATen's cross_entropy_loss runs log_softmax into a full-size temporary (4.29 GiB bf16) and then nll_loss reads it back",
+    "predicted_gain_pct": 0.7,
+    "uncertainty_pct": 0.6,
+    "p_feasible": 0.7,
+    "change_class": "numerics",
+    "memory": {"direction": "frees", "gib": 4.3},
+    "active_from_update": 1,
+    "warmup_updates": 2,
+    "rationale": "F.cross_entropy is one opaque ATen op inside the compiled graph, so inductor cannot fuse it: it writes a 4.29 GiB bf16 log_softmax and reads it again, 8.6 GB of HBM traffic per micro-step, 17 GB per update, ~12 ms of the 891 ms compute phase. logsumexp + gather written as torch ops are decomposed and fused by the same inductor graph that already fuses the MLP relu().square() and the head's softcap (p7), so the temporary disappears and the read of the logits is the only traffic; the reduction order changes (compiled two-pass logsumexp with fp32 accumulation, fp32 sum for the mean), which is why this is numerics with a per-token lse difference of ~1e-3 on a ~3 nat loss. It also frees the temporary as peak memory, ~4.3 GiB per GPU off the 47.7 GiB the incumbent peaks at: DEVICE_BATCH_SIZE=256 failed out of memory by only 0.34 GiB, so this is also the change that makes that deferred knob move fit. The mean over the whole global batch is unchanged: tokens with ignore_index=-1 are zeroed and excluded from the denominator, and reduction='none' (what evaluate_bpb uses) still returns per-token losses in the targets' shape.",
+    "evidence_note": ""
+  }
+]}

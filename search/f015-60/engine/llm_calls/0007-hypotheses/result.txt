@@ -1,0 +1,95 @@
+{
+  "hypotheses": [
+    {
+      "mechanism": "Let inductor autotune the pointwise/reduction kernels of the already compiled model (max_autotune_pointwise=True plus coordinate_descent_tuning=True) on the existing compile line",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "model = torch.compile(model, dynamic=False, mode=\"max-autotune-no-cudagraphs\")",
+          "new": "import torch._inductor.config as _infrarsi_cfg\n_found_pointwise = _infrarsi_cfg.max_autotune_pointwise\n_found_cd = _infrarsi_cfg.coordinate_descent_tuning\n_infrarsi_cfg.max_autotune_pointwise = True\n_infrarsi_cfg.coordinate_descent_tuning = True\nprint(f\"[infrarsi-patch] inductor-pointwise: found max_autotune_pointwise={_found_pointwise}, coordinate_descent_tuning={_found_cd} -> set max_autotune_pointwise=True, coordinate_descent_tuning=True\", flush=True)\nmodel = torch.compile(model, dynamic=False, mode=\"max-autotune-no-cudagraphs\")"
+        },
+        {
+          "file": "train.py",
+          "old": "        with autocast_ctx:\n            loss = model(x, y)",
+          "new": "        with autocast_ctx:\n            loss = model(x, y)\n        if step == 0 and micro_step == 0:\n            print(\"[infrarsi-patch] inductor-pointwise: active\", flush=True)"
+        }
+      ],
+      "predicted_gain_pct": 1.2,
+      "uncertainty_pct": 1.5,
+      "p_feasible": 0.85,
+      "change_class": "execution",
+      "site": "train.py, the model = torch.compile(model, dynamic=False, mode=max-autotune-no-cudagraphs) line that produces every kernel of the 874.1 ms compute phase (99.2% of the 881.3 ms update); evidence: the update runs at about 143 TFLOPS, i.e. ~92% of the A100's 156 TFLOPS dense bf16 peak, so the GEMMs are already near peak and what is left in that phase is pointwise and reduction work (rms_norm, rotary, relu^2, residual mix, and the fp32 softcap tail of 128*2048*8192 = 2.15e9 elements per micro-step).",
+      "memory": {
+        "direction": "neutral",
+        "gib": null
+      },
+      "rationale": "The compute phase is 99.2% of the update, and at 143 TFLOPS the matmuls of this 0.05B model sit at ~92% of the card's dense bf16 peak, so the remaining time is the pointwise/reduction share, whose Triton kernels inductor emits with default block-size and vectorization heuristics; max-autotune autotunes only the GEMM templates. max_autotune_pointwise benchmarks the pointwise kernels too, and coordinate_descent_tuning lets the Triton templates re-tune after the pointwise configurations change, which mostly matters for the 2.15e9-element fp32 softcap tail and the per-layer norm/rotary chains. Compile time grows, but step_time measures the steady update, and the probe compares updates after the second. Note c6 (bf16 logits, -0.05%) and c10 (token-chunked head, -1.39%) show the head tail does not move by dtype or by chunking, so the lever is how the same kernels run, not what they compute."
+    },
+    {
+      "mechanism": "Write the rotary halves straight into one empty_like buffer instead of two y1/y2 temporaries that torch.cat then copies",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "def apply_rotary_emb(x, cos, sin):\n    assert x.ndim == 4\n    d = x.shape[3] // 2\n    x1, x2 = x[..., :d], x[..., d:]\n    y1 = x1 * cos + x2 * sin\n    y2 = x1 * (-sin) + x2 * cos\n    return torch.cat([y1, y2], 3)",
+          "new": "def apply_rotary_emb(x, cos, sin):\n    assert x.ndim == 4\n    d = x.shape[3] // 2\n    x1, x2 = x[..., :d], x[..., d:]\n    y = torch.empty_like(x)\n    y[..., :d] = x1 * cos + x2 * sin\n    y[..., d:] = x1 * (-sin) + x2 * cos\n    return y"
+        },
+        {
+          "file": "train.py",
+          "old": "print(\"[infrarsi-patch] inductor-mode: found torch.compile(dynamic=False) -> set mode=max-autotune-no-cudagraphs\", flush=True)",
+          "new": "print(\"[infrarsi-patch] rotary-fused: found y1 = x1 * cos + x2 * sin; y2 = x1 * (-sin) + x2 * cos; torch.cat([y1, y2], 3) -> set two slice writes into one empty_like buffer\", flush=True)\nprint(\"[infrarsi-patch] inductor-mode: found torch.compile(dynamic=False) -> set mode=max-autotune-no-cudagraphs\", flush=True)"
+        },
+        {
+          "file": "train.py",
+          "old": "        loss = loss / grad_accum_steps\n        loss.backward()",
+          "new": "        loss = loss / grad_accum_steps\n        if step == 0 and micro_step == 0:\n            print(\"[infrarsi-patch] rotary-fused: active\", flush=True)\n        loss.backward()"
+        }
+      ],
+      "predicted_gain_pct": 0.9,
+      "uncertainty_pct": 1.6,
+      "p_feasible": 0.9,
+      "change_class": "execution",
+      "site": "train.py, apply_rotary_emb and its two call sites in CausalSelfAttention.forward (q, k = apply_rotary_emb(q, cos, sin), apply_rotary_emb(k, cos, sin); q, k = norm(q), norm(k)); the cost it removes is the extra materialization of the rotated q and k: 128*2048*4*128 = 1.34e8 elements (268 MiB) each, per layer, per micro-step.",
+      "memory": {
+        "direction": "frees",
+        "gib": 0.25
+      },
+      "rationale": "Every one of the 8 layers writes the two rotary halves into y1 and y2 (each 134 MiB), then torch.cat reads both halves and writes a third 268 MiB tensor, and norm(q)/norm(k) reads that cat output immediately afterwards. So beyond the fused pointwise pass there is a full read+write of 536 MiB for q and 536 MiB for k per layer per micro-step: 8 layers x 2 micro-steps is about 17 GiB of extra traffic per update, roughly 9 ms at 1.9 TB/s, ~1% of the 874 ms compute phase. Writing each half straight into a preallocated empty_like buffer keeps every element identical (same expressions, same operands, bf16 in and out) so the loss cannot move, and the cat kernel plus its temporaries disappear. If inductor already fuses the cat with its producers the gain collapses to ~0, which is what the uncertainty covers. No measured move touched this chain: c7 changed the attention kernel and c9 the window dispatch."
+    },
+    {
+      "mechanism": "Evaluate the softcap and cross-entropy of the vocab head one quarter of the rows at a time, keeping the lm_head GEMM whole, so the fp32 softcapped-logits buffer is 2.0 GiB instead of 8.0 GiB",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "        softcap = 15\n        logits = self.lm_head(x)\n        logits = logits.float()\n        logits = softcap * torch.tanh(logits / softcap)\n\n        if targets is not None:\n            loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1),\n                                   ignore_index=-1, reduction=reduction)\n            return loss\n        return logits",
+          "new": "        softcap = 15\n        logits = self.lm_head(x)\n\n        if targets is not None:\n            rows = logits.size(0) * logits.size(1)\n            flat_logits = logits.view(rows, logits.size(-1))\n            flat_targets = targets.view(-1)\n            chunk = max(1, (rows + 3) // 4)\n            if reduction == 'none':\n                parts = []\n                for r in range(0, rows, chunk):\n                    lo = softcap * torch.tanh(flat_logits[r:r + chunk].float() / softcap)\n                    parts.append(F.cross_entropy(lo, flat_targets[r:r + chunk], ignore_index=-1, reduction='none'))\n                return torch.cat(parts).view(logits.size(0), logits.size(1))\n            loss_total = torch.zeros((), device=logits.device, dtype=torch.float32)\n            for r in range(0, rows, chunk):\n                lo = softcap * torch.tanh(flat_logits[r:r + chunk].float() / softcap)\n                loss_total = loss_total + F.cross_entropy(lo, flat_targets[r:r + chunk],\n                                                          ignore_index=-1, reduction='sum')\n            return loss_total / (flat_targets != -1).sum()\n        return softcap * torch.tanh(logits.float() / softcap)"
+        },
+        {
+          "file": "train.py",
+          "old": "train_loader = make_dataloader(tokenizer, DEVICE_BATCH_SIZE, MAX_SEQ_LEN, \"train\")",
+          "new": "print(\"[infrarsi-patch] head-chunked-tail: found logits.float() on 128*2048*8192 elements for the whole micro-batch -> set per-quarter-row softcap and cross_entropy\", flush=True)\ntrain_loader = make_dataloader(tokenizer, DEVICE_BATCH_SIZE, MAX_SEQ_LEN, \"train\")"
+        },
+        {
+          "file": "train.py",
+          "old": "        train_loss = loss.detach()",
+          "new": "        if step == 0 and micro_step == 0:\n            print(\"[infrarsi-patch] head-chunked-tail: active\", flush=True)\n        train_loss = loss.detach()"
+        }
+      ],
+      "predicted_gain_pct": 0.2,
+      "uncertainty_pct": 0.8,
+      "p_feasible": 0.85,
+      "change_class": "numerics",
+      "site": "train.py, GPT.forward's softcap tail: logits = self.lm_head(x); logits = logits.float(); logits = softcap * torch.tanh(logits / softcap); F.cross_entropy over (128*2048) x 8192; evidence is the allocation size 128*2048*8192 = 2.15e9 fp32 elements = 8.0 GiB, held next to the 4.0 GiB bf16 GEMM output inside the 47.68 GiB incumbent peak, while the DEVICE_BATCH_SIZE=256 attempt peaked at 78.46 GiB and was short by only 0.337 GiB.",
+      "memory": {
+        "direction": "frees",
+        "gib": 6.0
+      },
+      "rationale": "The tail is the largest single allocation in the update: the whole micro-batch's logits in fp32, 8.0 GiB, on top of the 4.0 GiB bf16 lm_head output, and the incumbent already peaks at 47.68 GiB. Processing one quarter of the rows at a time shrinks that working buffer to 2.0 GiB, freeing 6.0 GiB at DEVICE_BATCH_SIZE=128 and about 30 GiB at 256, which is what the deferred DEVICE_BATCH_SIZE=256 needs (it failed out of memory short by 0.337 GiB); that combination, not this patch alone, is where the speed lives, since the same FLOPs are run at twice the micro-batch. Unlike the token-chunked head that measured 1.39% slower, the lm_head GEMM stays one call on the full 128*2048 rows, so its shape and its autotuned configuration are untouched; only the elementwise tail is cut up, which is why the direct speed prediction is near zero. The arithmetic is the same up to the summation order of the token loss (sum of chunk sums over the count of valid targets, chunked per-token losses concatenated for reduction='none'), well inside the 3% loss tolerance."
+    }
+  ]
+}

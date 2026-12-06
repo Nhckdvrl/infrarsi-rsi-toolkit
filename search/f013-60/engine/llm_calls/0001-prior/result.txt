@@ -1,0 +1,59 @@
+{
+  "levels": [
+    {
+      "knob": "DEVICE_BATCH_SIZE",
+      "value": 256,
+      "gain_pct": 1.0,
+      "sd_pct": 3.5,
+      "memory": {"direction": "spends", "gib": 10.0},
+      "warmup_updates": null,
+      "p_runs": 0.85,
+      "why": "global batch 524288 is frozen, so 256 only turns 2 accumulation micro-batches into 1: identical total tokens and FLOPs, one less loop/optimizer boundary, in-flight activations double (OOM risk on 80 GiB)."
+    },
+    {
+      "knob": "DEVICE_BATCH_SIZE",
+      "value": 64,
+      "gain_pct": -1.0,
+      "sd_pct": 3.5,
+      "memory": {"direction": "frees", "gib": 6.0},
+      "warmup_updates": null,
+      "p_runs": 0.99,
+      "why": "4 micro-batches instead of 2 over the same 524288 tokens: same FLOPs, a little more loop/launch overhead, slightly smaller attention working set - near flat."
+    },
+    {
+      "knob": "DEVICE_BATCH_SIZE",
+      "value": 32,
+      "gain_pct": -2.0,
+      "sd_pct": 4.0,
+      "memory": {"direction": "frees", "gib": 9.0},
+      "warmup_updates": null,
+      "p_runs": 0.99,
+      "why": "8 micro-batches on the same token count: eight forward/backward passes, most launch and accumulation overhead per unit work, smallest memory footprint - mildly slower, safe."
+    }
+  ],
+  "interactions": [],
+  "configs": [
+    {
+      "name": "single-microbatch-256",
+      "change": {"DEVICE_BATCH_SIZE": 256},
+      "gain_pct": 1.0,
+      "sd_pct": 3.5,
+      "why": "Aggressive: no gradient accumulation at all; the only value that removes a loop, but doubles activation memory and may OOM."
+    },
+    {
+      "name": "microbatch-64",
+      "change": {"DEVICE_BATCH_SIZE": 64},
+      "gain_pct": -1.0,
+      "sd_pct": 3.5,
+      "why": "Balanced: essentially the reference in FLOPs with a smaller memory footprint; little to lose, little to gain."
+    },
+    {
+      "name": "microbatch-32",
+      "change": {"DEVICE_BATCH_SIZE": 32},
+      "gain_pct": -2.0,
+      "sd_pct": 4.0,
+      "why": "Safe/unsure: lowest memory and highest robustness, but most per-update overhead; useful to confirm the knob is flat."
+    }
+  ],
+  "notes": "Single knob and a frozen global batch of 524288 tokens mean DEVICE_BATCH_SIZE only reshapes gradient accumulation: 32/64/128/256 give 8/4/2/1 micro-batches over exactly the same tokens, so total FLOPs (including the seq-2048 attention term) are unchanged and the 99.2%-compute profile cannot move much. The 0.916 s update for a 0.0503B model implies very low MFU, i.e. a memory/attention-bound kernel mix rather than a GEMM-latency-bound one, so larger micro-batches buy at most a couple of percent of kernel efficiency. All four values satisfy 524288 % (DBS*2048) == 0. No compile/autotune change, so no warmup cost is expected; the only real risk is fitting 2x activations in 80 GiB at 256."
+}

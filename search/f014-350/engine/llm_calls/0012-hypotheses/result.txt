@@ -1,0 +1,75 @@
+{"hypotheses": [
+  {
+    "mechanism": "[fix p22] Serve the four full-window (L) attention calls of an update (layers 3 and 7 of WINDOW_PATTERN 'SSSL', where window_size=(2048, 0) >= T=2048 so the window masks nothing) with PyTorch's own sm_80 FA2 FLASH_ATTENTION kernel through an eager opaque helper (torch._dynamo.disable) that passes no enable_gqa and no attn_mask, instead of the kernels-community/flash-attn3 Triton build, which has no FA3 CUDA kernel on sm_80. p22 failed because the FA2 build it tried to fetch was not available locally (LocalEntryNotFoundError) so its hook never replaced anything; the cause removed here is that the native FA2 kernel PyTorch already ships (its FLASH_ATTENTION backend) is used instead, and the call is kept a single eager opaque op so the compiled graph cannot decompose it into the math attention whose saved (B, H, T, T) score buffers (8.00 GiB each) are what took every earlier SDPA attempt at this site to the 76 GiB wall.",
+    "change": {},
+    "patch": {},
+    "edits": [
+      {
+        "file": "train.py",
+        "old": "from prepare import MAX_SEQ_LEN, TIME_BUDGET, Tokenizer, make_dataloader, evaluate_bpb",
+        "new": "# [infrarsi-patch] sdpa-flash-single: the two full-window (L) layers (window_size=(2048, 0) with T=2048, so the\n# window masks nothing) are served by PyTorch's own FA2 FLASH_ATTENTION kernel as one eager opaque call: dynamo\n# stops at the helper, so the compiled graph cannot decompose it into the math attention whose saved\n# (B, H, T, T) score buffers are what took the earlier SDPA attempts at this site to the 76 GiB wall.\nfrom torch.nn.attention import SDPBackend, sdpa_kernel\n\n_flash_single_state = [False, False]\n\n\n@torch._dynamo.disable\ndef _flash_causal_single(q, k, v, window_size):\n    try:\n        with sdpa_kernel(SDPBackend.FLASH_ATTENTION):\n            y = F.scaled_dot_product_attention(q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2),\n                                               is_causal=True)\n    except Exception as e:\n        if not _flash_single_state[1]:\n            _flash_single_state[1] = True\n            print(f\"[infrarsi-patch] sdpa-flash-single: deferred (FLASH_ATTENTION cannot serve this causal call: {type(e).__name__})\")\n        return flash_attn_func(q, k, v, causal=True, window_size=window_size)\n    if not _flash_single_state[0]:\n        _flash_single_state[0] = True\n        print(\"[infrarsi-patch] sdpa-flash-single: active\")\n    return y.transpose(1, 2).contiguous()\n\n\nprint(\"[infrarsi-patch] sdpa-flash-single: found flash_attn_func(..., window_size=(2048, 0)) on the two full-window layers -> set F.scaled_dot_product_attention(is_causal=True) under FLASH_ATTENTION, no enable_gqa\")\n\nfrom prepare import MAX_SEQ_LEN, TIME_BUDGET, Tokenizer, make_dataloader, evaluate_bpb"
+      },
+      {
+        "file": "train.py",
+        "old": "        y = flash_attn_func(q, k, v, causal=True, window_size=window_size)",
+        "new": "        if window_size[0] < 0 or window_size[0] >= q.size(1):\n            y = _flash_causal_single(q, k, v, window_size)\n        else:\n            y = flash_attn_func(q, k, v, causal=True, window_size=window_size)"
+      }
+    ],
+    "site": "CausalSelfAttention.forward's flash_attn_func(q, k, v, causal=True, window_size=(2048, 0)) call at layers 3 and 7 (_compute_window_sizes forces window_sizes[-1] to the long window, left=2048 >= T=2048), 4 of the 16 attention calls per update; evidence: the receipt puts 870.1 ms / 99.16 % of the update in 'compute' and the two L layers carry 2 * 2.1M attended pairs against 6 * 1.57M pairs for the six windowed layers, i.e. 4.2/13.6 = 31 % of the update's attention pairs, and attention is the part of that phase with no autotuned GEMM behind it (a deeper GEMM autotune search measured only -0.04 %).",
+    "evidence_note": "No job-log note is attached to this site; the evidence is the memory left behind by the four earlier SDPA attempts at it: 'torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 8.00 GiB. GPU 0 has a total capacity of 79.14 GiB of which 2.44 GiB is free.' - 8.00 GiB is exactly one (B=128, H=4, T=2048) bf16 score matrix, so the call had been decomposed to the math attention (enable_gqa=True and the mask are what forced that), while the incumbent's FA3 Triton call peaks at 47.7 GiB.",
+    "memory": {"direction": "spends", "gib": 0.3},
+    "predicted_gain_pct": 8.0,
+    "uncertainty_pct": 5.0,
+    "p_feasible": 0.55,
+    "change_class": "numerics",
+    "active_from_update": 1,
+    "rationale": "The incumbent runs 877.5 ms per update with 870.1 ms (99.16 %) in compute: 92 TFLOP of bf16 GEMMs plus ~11 TFLOP of attention at an effective 119 TFLOPS (38 % of the 312 TFLOPS peak, mfu 0.68 on the engine's own basis). If the GEMMs sit at a normal 55 % (0.54 s) the attention is left with ~0.33 s for ~11 TFLOP, i.e. ~10 % of peak - a hand-written Triton port with a generic windowed/generic-causal path on sm_80, which is what kernels-community/flash-attn3 falls back to on this card. The two L layers are 31 % of the attention pairs and need no mask at all, so torch's native FA2 CUDA kernel (0.5-0.6 of peak for T=2048, D=128, causal on A100) would do their ~3.3 TFLOP in ~0.02 s instead of ~0.10 s: ~0.08 s off an 0.866 s update, ~8 %. The main risk is memory: every earlier attempt at this call site ended at a 76 GiB peak, so this patch only pays if the opaque eager call keeps PyTorch on the flash kernel (no GQA argument, no mask) and the peak stays near the incumbent's 47.7 GiB. Loss effect: the same softmax, only a different summation order - well inside the 3 % tolerance."
+  },
+  {
+    "mechanism": "Serve the twelve windowed (S) attention calls of an update (the six layers with window_size=(1024, 0), T=2048) with PyTorch's EFFICIENT_ATTENTION (xformers CUDA) kernel plus one process-cached exact (T, T) bool sliding-window mask broadcast over B and H, behind a torch._dynamo.disable helper, instead of the kernels-community/flash-attn3 generic windowed Triton kernel. The mask is (T, T) = 4 MiB and the memory-efficient kernel never materialises (B, H, T, T) scores, which is what took the earlier masked SDPA attempt at this site to an 8.00 GiB allocation and OOM; the backend is forced alone so an unusable mask raises instead of silently taking the math path, and the helper then hands the call back to flash_attn_func and prints 'deferred'.",
+    "change": {},
+    "patch": {},
+    "edits": [
+      {
+        "file": "train.py",
+        "old": "from prepare import MAX_SEQ_LEN, TIME_BUDGET, Tokenizer, make_dataloader, evaluate_bpb",
+        "new": "from prepare import MAX_SEQ_LEN, TIME_BUDGET, Tokenizer, make_dataloader, evaluate_bpb\n\n# [infrarsi-patch] sdpa-efficient-window: the six windowed (S) layers (window_size=(1024, 0), T=2048) are served\n# by PyTorch's EFFICIENT_ATTENTION kernel with one cached exact (T, T) bool sliding-window mask and an eager\n# opaque call, instead of the kernels-community flash-attn3 generic windowed Triton kernel.\nfrom torch.nn.attention import SDPBackend, sdpa_kernel\n\n_window_bias_cache = {}\n_window_state = {\"tried\": False, \"active\": False}\n\n\ndef _window_bias(T, left, device):\n    key = (T, left, device.index)\n    bias = _window_bias_cache.get(key)\n    if bias is None:\n        i = torch.arange(T, device=device)\n        d = i[:, None] - i[None, :]\n        bias = ((d >= 0) & (d <= left))[None, None]\n        _window_bias_cache[key] = bias\n    return bias\n\n\n@torch._dynamo.disable\ndef _window_sdpa(q, k, v, window_size):\n    left, T = window_size[0], q.size(1)\n    try:\n        with sdpa_kernel(SDPBackend.EFFICIENT_ATTENTION):\n            y = F.scaled_dot_product_attention(q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2),\n                                               attn_mask=_window_bias(T, left, q.device))\n    except Exception as e:\n        if not _window_state[\"tried\"]:\n            _window_state[\"tried\"] = True\n            print(f\"[infrarsi-patch] sdpa-efficient-window: deferred (EFFICIENT_ATTENTION cannot serve this window mask: {type(e).__name__})\")\n        return flash_attn_func(q, k, v, causal=True, window_size=window_size)\n    if not _window_state[\"active\"]:\n        _window_state[\"active\"] = True\n        print(\"[infrarsi-patch] sdpa-efficient-window: active\")\n    return y.transpose(1, 2).contiguous()\n\n\nprint(f\"[infrarsi-patch] sdpa-efficient-window: found flash_attn_func(..., window_size=({MAX_SEQ_LEN // 2}, 0)) on the six windowed layers -> set F.scaled_dot_product_attention(attn_mask=(T, T) sliding window), EFFICIENT_ATTENTION\")"
+      },
+      {
+        "file": "train.py",
+        "old": "        y = flash_attn_func(q, k, v, causal=True, window_size=window_size)",
+        "new": "        if 0 <= window_size[0] < q.size(1):\n            y = _window_sdpa(q, k, v, window_size)\n        else:\n            y = flash_attn_func(q, k, v, causal=True, window_size=window_size)"
+      }
+    ],
+    "site": "CausalSelfAttention.forward's flash_attn_func(q, k, v, causal=True, window_size=(1024, 0)) call for the six windowed layers (WINDOW_PATTERN 'SSSL': layers 0, 1, 2, 4, 5, 6), 12 of the 16 attention calls per update and 6 * 1.57M = 9.4M of the update's 13.6M attended pairs (69 %); evidence: the receipt's 870.1 ms / 99.16 % compute phase is the autotuned GEMMs (a deeper search moved them -0.04 %) plus this kernel path, on a card with no FA3 CUDA kernel.",
+    "evidence_note": "No job-log note is attached to this site; the evidence is the failure of the earlier masked SDPA attempt here: 'torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 8.00 GiB. GPU 0 has a total capacity of 79.14 GiB of which 2.43 GiB is free.' - one (B=128, H=4, T=2048) bf16 score matrix, i.e. the mask had been passed to the decomposed math attention; the memory-efficient kernel with the same mask allocates no such tensor (the mask alone is 4 MiB).",
+    "memory": {"direction": "spends", "gib": 0.1},
+    "predicted_gain_pct": 8.0,
+    "uncertainty_pct": 7.0,
+    "p_feasible": 0.4,
+    "change_class": "numerics",
+    "active_from_update": 1,
+    "rationale": "Same arithmetic as the FA3 windowed path (key j is attended by query i iff 0 <= i-j <= 1024, the exact mask the code's own SDPA fallback builds), so only the kernel changes. The twelve windowed calls are 69 % of the update's attention pairs and the kernel that serves them is a Triton port of FA3 on a card with no FA3 CUDA kernel, while the rest of the compute phase is autotuned GEMMs; if the windowed attention is at ~10 % of peak (~0.23 s of the 870 ms) and xformers' masked CUDA kernel reaches ~20-25 %, that is ~0.10 s, ~8 % (as little as 3 % if the full (T, T) bias keeps it near 15 %). The risk is memory and backend support: a bool (T, T) bias must be accepted without materialising scores, and forcing one backend turns an unusable mask into a clean 'deferred' hand-back rather than the 76 GiB thrash that killed the earlier mask attempts."
+  },
+  {
+    "mechanism": "Apply the rotary rotation for q and k into one preallocated output tensor filled in place (torch.empty_like(x) with the two halves written by copy_) instead of returning torch.cat([y1, y2], 3), which allocates two half-width temporaries plus the joined tensor and copies 2 x (B, T, 4, 128) bf16 per q and per k on each of the 32 rotary calls of an update.",
+    "change": {},
+    "patch": {},
+    "edits": [
+      {
+        "file": "train.py",
+        "old": "def apply_rotary_emb(x, cos, sin):\n    assert x.ndim == 4\n    d = x.shape[3] // 2\n    x1, x2 = x[..., :d], x[..., d:]\n    y1 = x1 * cos + x2 * sin\n    y2 = x1 * (-sin) + x2 * cos\n    return torch.cat([y1, y2], 3)",
+        "new": "_rotary_state = [False]\n\n\nprint(\"[infrarsi-patch] rotary-single-buffer: found torch.cat([y1, y2], 3) in apply_rotary_emb -> set one preallocated output tensor filled in place\")\n\n\ndef apply_rotary_emb(x, cos, sin):\n    assert x.ndim == 4\n    d = x.shape[3] // 2\n    x1, x2 = x[..., :d], x[..., d:]\n    # [infrarsi-patch] rotary-single-buffer: one preallocated output filled in place, no torch.cat copy\n    out = torch.empty_like(x)\n    out[..., :d].copy_(x1 * cos + x2 * sin)\n    out[..., d:].copy_(x1 * (-sin) + x2 * cos)\n    if not _rotary_state[0]:\n        _rotary_state[0] = True\n        print(\"[infrarsi-patch] rotary-single-buffer: active\")\n    return out"
+      }
+    ],
+    "site": "train.py apply_rotary_emb, called 32 times per update (8 layers x 2 micro-steps x q and k) on (B=128, T=2048, 4, 128) bf16 tensors: each call's torch.cat([y1, y2], 3) joins two 128-wide half tensors of 256 MiB each into a new 256 MiB output, so ~0.5 GiB of extra write plus read per call; evidence: the receipt's compute phase absorbs every element-wise pass (the optimizer is only 4.3 ms) and the earlier q/k norm+rotary fusion at this site measured -0.83 %, which bounds what this pass can be worth.",
+    "evidence_note": "No job-log note is attached to this site; the evidence is the measured size of the pass: q and k are (128, 2048, 4, 128) bf16 = 256 MiB each and the ledger's q/k RMS-norm + rotary fusion here moved the update by -0.83 %, so only the stray cat copy is worth removing.",
+    "memory": {"direction": "frees", "gib": 0.25},
+    "predicted_gain_pct": 1.0,
+    "uncertainty_pct": 1.5,
+    "p_feasible": 0.85,
+    "change_class": "execution",
+    "active_from_update": 1,
+    "rationale": "The rotation itself is unchanged - the same four products and two sums, only written into one buffer instead of being joined by torch.cat - so the loss cannot move. It removes one 256 MiB allocation and its copy per q and per k per layer per micro-step, i.e. ~8 GiB of HBM traffic per update at ~2 TB/s, a little under 1 % of the 877 ms update, and it saves ~0.25 GiB of peak. Kept small and separate because the measured -0.83 % of the neighbouring fused-norm patch shows inductor already absorbs most of this pass."
+  }
+]}

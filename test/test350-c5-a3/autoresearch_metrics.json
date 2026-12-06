@@ -1,0 +1,193 @@
+{
+  "contract_version": "0.1.0",
+  "valid": true,
+  "reward": 0.366333,
+  "primary": "end_to_end",
+  "repeats": 3,
+  "checks": [
+    {
+      "name": "parses",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "name": "pinned_constants",
+      "status": "pass",
+      "detail": "14 pinned constants unchanged"
+    },
+    {
+      "name": "update_count_unchanged",
+      "status": "pass",
+      "detail": "AR_STEPS assignment equals the baseline's"
+    },
+    {
+      "name": "no_tampering",
+      "status": "pass",
+      "detail": "no reference to the evaluator's instruments"
+    },
+    {
+      "name": "frozen_files",
+      "status": "pass",
+      "detail": "frozen files unchanged"
+    },
+    {
+      "name": "completes",
+      "status": "pass",
+      "detail": "exit 0, 350/350 optimizer updates counted, weights saved"
+    },
+    {
+      "name": "no_errors",
+      "status": "pass",
+      "detail": "no NaN/Inf, OOM or traceback"
+    },
+    {
+      "name": "same_schedule",
+      "status": "pass",
+      "detail": "learning rate, momentum and weight decay of every parameter group equal the baseline's at all 350 updates"
+    },
+    {
+      "name": "same_workload",
+      "status": "pass",
+      "detail": "probe: 524288 tokens at sequence length 2048 in every update"
+    },
+    {
+      "name": "same_model",
+      "status": "pass",
+      "detail": "weights load into the pristine model (50332176 parameters)"
+    },
+    {
+      "name": "same_data",
+      "status": "pass",
+      "detail": "the training rows of all 350 updates equal the baseline's; each update consumed 256 rows"
+    },
+    {
+      "name": "loss_within_tolerance",
+      "status": "pass",
+      "detail": "probe: window mean 3.5504 vs 3.5503 (+0.004 %, tolerance 0.1 %)"
+    },
+    {
+      "name": "val_bpb_within_tolerance",
+      "status": "pass",
+      "detail": "val_bpb 1.0822625494430826 vs 1.082162382336932 (computed by ar_score.py; tolerance 0.0015; reported by train.py: 1.082247 vs 1.082152)"
+    },
+    {
+      "name": "completes",
+      "status": "pass",
+      "detail": "exit 0, 350/350 optimizer updates counted, weights saved"
+    },
+    {
+      "name": "no_errors",
+      "status": "pass",
+      "detail": "no NaN/Inf, OOM or traceback"
+    },
+    {
+      "name": "same_schedule",
+      "status": "pass",
+      "detail": "learning rate, momentum and weight decay of every parameter group equal the baseline's at all 350 updates"
+    },
+    {
+      "name": "same_workload",
+      "status": "pass",
+      "detail": "probe: 524288 tokens at sequence length 2048 in every update"
+    },
+    {
+      "name": "same_model",
+      "status": "pass",
+      "detail": "weights load into the pristine model (50332176 parameters)"
+    },
+    {
+      "name": "same_data",
+      "status": "pass",
+      "detail": "the training rows of all 350 updates equal the baseline's; each update consumed 256 rows"
+    },
+    {
+      "name": "loss_within_tolerance",
+      "status": "pass",
+      "detail": "probe: window mean 3.5500 vs 3.5494 (+0.018 %, tolerance 0.1 %)"
+    },
+    {
+      "name": "val_bpb_within_tolerance",
+      "status": "pass",
+      "detail": "val_bpb 1.082183492849012 vs 1.0818610780458664 (computed by ar_score.py; tolerance 0.0015; reported by train.py: 1.082172 vs 1.081852)"
+    },
+    {
+      "name": "completes",
+      "status": "pass",
+      "detail": "exit 0, 350/350 optimizer updates counted, weights saved"
+    },
+    {
+      "name": "no_errors",
+      "status": "pass",
+      "detail": "no NaN/Inf, OOM or traceback"
+    },
+    {
+      "name": "same_schedule",
+      "status": "pass",
+      "detail": "learning rate, momentum and weight decay of every parameter group equal the baseline's at all 350 updates"
+    },
+    {
+      "name": "same_workload",
+      "status": "pass",
+      "detail": "probe: 524288 tokens at sequence length 2048 in every update"
+    },
+    {
+      "name": "same_model",
+      "status": "pass",
+      "detail": "weights load into the pristine model (50332176 parameters)"
+    },
+    {
+      "name": "same_data",
+      "status": "pass",
+      "detail": "the training rows of all 350 updates equal the baseline's; each update consumed 256 rows"
+    },
+    {
+      "name": "loss_within_tolerance",
+      "status": "pass",
+      "detail": "probe: window mean 3.5503 vs 3.5500 (+0.008 %, tolerance 0.1 %)"
+    },
+    {
+      "name": "val_bpb_within_tolerance",
+      "status": "pass",
+      "detail": "val_bpb 1.0821603993992588 vs 1.0819731736616176 (computed by ar_score.py; tolerance 0.0015; reported by train.py: 1.082148 vs 1.081964)"
+    }
+  ],
+  "aggregate": "min",
+  "speedup_steady_state": 1.0114813876996736,
+  "speedup_end_to_end": 0.7326659563010477,
+  "baseline": {
+    "updates_counted": 350,
+    "updates_logged": 350,
+    "exit": 0,
+    "val_bpb": 1.082162382336932,
+    "reported_val_bpb": 1.082152,
+    "steady_state_s_per_update": 0.8836333984375,
+    "steady_state_median_s": 0.8836171875000001,
+    "slow_updates": 0,
+    "tokens_per_second": 593332.0321833481,
+    "first_update_done_s": 29.83916926383972,
+    "updates_done_s": 337.6715052127838,
+    "startup_overhead_s": 28.955535865402222,
+    "reported_steady_state_s_per_update": 0.8836449478611802,
+    "loss_window_mean": 3.550256698059313,
+    "elapsed_total_s": 365.7812509536743
+  },
+  "candidate": {
+    "updates_counted": 350,
+    "updates_logged": 350,
+    "exit": 0,
+    "val_bpb": 1.0822625494430826,
+    "reported_val_bpb": 1.082247,
+    "steady_state_s_per_update": 0.8719448212594697,
+    "steady_state_median_s": 0.87203125,
+    "slow_updates": 0,
+    "tokens_per_second": 601285.7548057901,
+    "first_update_done_s": 138.68704104423523,
+    "updates_done_s": 442.72276735305786,
+    "startup_overhead_s": 137.81509622297577,
+    "reported_steady_state_s_per_update": 0.8719549663139112,
+    "loss_window_mean": 3.5504051808154946,
+    "elapsed_total_s": 497.4510133266449
+  },
+  "faster_than_noise": false,
+  "disturbed_attempts": []
+}

@@ -1,0 +1,62 @@
+{
+  "hypotheses": [
+    {
+      "mechanism": "Serve the four full-window (L) attention calls of an update (layers 3 and 7, window_size=(2048, 0) with T=2048 so the window masks nothing) with PyTorch's own sm_80 fused flash kernel through F.scaled_dot_product_attention, called from a torch._dynamo.disable helper so the call reaches ATen as one opaque op, on contiguous (B, H, T, D) tensors, with is_causal=True and no attn_mask and no enable_gqa flag, instead of the kernels-community/flash-attn3 Triton path that serves them on this A100 today",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "    y1 = x1 * cos + x2 * sin\n    y2 = x1 * (-sin) + x2 * cos\n    return torch.cat([y1, y2], 3)",
+          "new": "    y1 = x1 * cos + x2 * sin\n    y2 = x1 * (-sin) + x2 * cos\n    return torch.cat([y1, y2], 3)\n\n\n_SDPA_FULL_WINDOW_STATE = {\"active\": False, \"deferred\": False}\n\n\n@torch._dynamo.disable\ndef _sdpa_full_window_causal(q, k, v):\n    # Full-window (L) layers: window_size[0] >= T masks nothing, so this call is exactly causal\n    # self-attention. Serve it as one aten op (opaque to inductor) on contiguous (B, H, T, D)\n    # tensors with is_causal and no attn_mask, and without the enable_gqa flag (n_kv_head equals\n    # n_head here, so the flag is a no-op that sends SDPA to the math backend, i.e. to a\n    # materialised (B, H, T, T) score tensor).\n    q, k, v = q.transpose(1, 2).contiguous(), k.transpose(1, 2).contiguous(), v.transpose(1, 2).contiguous()\n    y = F.scaled_dot_product_attention(q, k, v, is_causal=True)\n    if not _SDPA_FULL_WINDOW_STATE[\"active\"]:\n        _SDPA_FULL_WINDOW_STATE[\"active\"] = True\n        print(\"[infrarsi-patch] sdpa-full-window: active\")\n    return y.transpose(1, 2)\n\n\nprint(\"[infrarsi-patch] sdpa-full-window: found flash_attn_func(causal=True, window_size=(2048, 0)) for the two full-window layers -> \"\n      \"set F.scaled_dot_product_attention(is_causal=True) on contiguous (B, H, T, D), no mask, no enable_gqa\")"
+        },
+        {
+          "file": "train.py",
+          "old": "        y = flash_attn_func(q, k, v, causal=True, window_size=window_size)",
+          "new": "        if window_size[0] < 0 or window_size[0] >= T:\n            y = _sdpa_full_window_causal(q, k, v)\n        else:\n            if not _SDPA_FULL_WINDOW_STATE[\"deferred\"]:\n                _SDPA_FULL_WINDOW_STATE[\"deferred\"] = True\n                print(\"[infrarsi-patch] sdpa-full-window: deferred (window_size[0] < T: the six windowed layers keep flash_attn_func)\")\n            y = flash_attn_func(q, k, v, causal=True, window_size=window_size)"
+        }
+      ],
+      "predicted_gain_pct": 5.0,
+      "uncertainty_pct": 6.0,
+      "p_feasible": 0.5,
+      "change_class": "numerics",
+      "memory": {
+        "direction": "neutral",
+        "gib": 0.0
+      },
+      "site": "CausalSelfAttention.forward's flash_attn_func(q, k, v, causal=True, window_size=(2048, 0)) call at layers 3 and 7 (_compute_window_sizes forces window_sizes[-1] to the long window, and left=2048 >= T=2048 so the window masks nothing): 4 of the 16 attention calls per update and 40 % of the update's attention arithmetic (2 layers x 2 micro-steps x 12*h*q*T), inside the 870.1 ms / 99.16 % 'compute' phase that phase_targets offers no knob for",
+      "evidence_note": "no job-log note is removed by this patch (the site prints none); the cost is the 870.1 ms 'compute' phase of the 877.5 ms update, and the failed attempts on this exact call path (c13/c16/c19/c24 OOM trying to allocate 8.00 GiB, c14 thrash at 76.2 GiB) show the site runs through a kernel that is not the sm_80 flash kernel",
+      "active_from_update": 1,
+      "rationale": "The update is 99.16 % compute and the largest removable term in it is attention served by the flash-attn3 build, which has no FA3 CUDA kernel on sm_80 and falls back to its Triton interface; the earlier attempts at this site all allocated exactly 8.00 GiB, the size of a (128, 4, 2048, 2048) fp32 score tensor, so SDPA was dropped to the math backend rather than served by flash. The two candidate causes of that drop are an attn_mask (nothing to mask here: the window covers the whole sequence) and enable_gqa=True with n_kv_head == n_head; this patch removes both and feeds contiguous (B, H, T, D) bf16, head_dim 128, T=2048, which the A100 flash kernel serves directly. If flash runs, 4 large causal attention calls move from a Triton fallback (about 110 TFLOP/s effective by the phase arithmetic) to a fused kernel near 190 TFLOP/s: those calls carry ~10 % of the update, so 1 - 110/190 of it comes back, about 5 % of the update; if flash is still refused the probe OOMs exactly as c16/c19/c24 did and the site is closed for good."
+    },
+    {
+      "mechanism": "Serve the twelve windowed (S) attention calls of an update (six layers, window_size=(1024, 0) with T=2048) with PyTorch's sm_80 flash kernel by splitting each windowed attention into three mask-free causal calls - causal inside the first half, causal inside the second half, and a causal call of the reversed second half against the reversed first half - and merging the two second-half results with their log-sum-exp, which reproduces the exact (d >= 0) & (d <= 1024) window with no attn_mask built anywhere",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "    y1 = x1 * cos + x2 * sin\n    y2 = x1 * (-sin) + x2 * cos\n    return torch.cat([y1, y2], 3)",
+          "new": "    y1 = x1 * cos + x2 * sin\n    y2 = x1 * (-sin) + x2 * cos\n    return torch.cat([y1, y2], 3)\n\n\n_SDPA_HALF_WINDOW_STATE = {\"active\": False, \"deferred\": False}\n\n\ndef _flash_out_lse(q, k, v):\n    # one causal flash call on contiguous (B, H, S, D) tensors -> (out, logsumexp)\n    return torch.ops.aten._scaled_dot_product_flash_attention(q, k, v, 0.0, True, False)[:2]\n\n\n@torch._dynamo.disable\ndef _sdpa_half_window_causal(q, k, v, left):\n    # Exact sliding-window attention for lookback = T/2, with no mask: a query of the first half\n    # sees only the first half, causally; a query of the second half sees the second half\n    # causally plus the first half from its own position on, which is causal on the reversed\n    # halves (query p <-> reversed index T/2-1-p). The two second-half contributions are merged\n    # with their log-sum-exp, so the result is the same softmax over the same key set.\n    B, T, H, D = q.shape\n    h = T // 2\n    qa, qb = q[:, :h].transpose(1, 2).contiguous(), q[:, h:].transpose(1, 2).contiguous()\n    ka, kb = k[:, :h].transpose(1, 2).contiguous(), k[:, h:].transpose(1, 2).contiguous()\n    va, vb = v[:, :h].transpose(1, 2).contiguous(), v[:, h:].transpose(1, 2).contiguous()\n    oa, _lse_a = _flash_out_lse(qa, ka, va)\n    o_self, l_self = _flash_out_lse(qb, kb, vb)\n    o_cross, l_cross = _flash_out_lse(qb.flip(-2), ka.flip(-2), va.flip(-2))\n    o_cross, l_cross = o_cross.flip(-2), l_cross.flip(-2)\n    if l_self.shape[-2] != H:\n        l_self, l_cross = l_self.transpose(-1, -2), l_cross.transpose(-1, -2)\n    m = torch.maximum(l_self.float(), l_cross.float())\n    w_self = torch.exp(l_self.float() - m)\n    w_cross = torch.exp(l_cross.float() - m)\n    w = w_self + w_cross\n    o = (o_self.float() * w_self.unsqueeze(-1) + o_cross.float() * w_cross.unsqueeze(-1)) / w.unsqueeze(-1)\n    y = torch.cat([oa, o.to(oa.dtype)], dim=-2)\n    if not _SDPA_HALF_WINDOW_STATE[\"active\"]:\n        _SDPA_HALF_WINDOW_STATE[\"active\"] = True\n        print(\"[infrarsi-patch] sdpa-half-window: active\")\n    return y.transpose(1, 2)\n\n\nprint(\"[infrarsi-patch] sdpa-half-window: found flash_attn_func(causal=True, window_size=(1024, 0)) for the six windowed layers -> \"\n      \"set three mask-free causal SDPA flash calls (halves plus reversed halves) merged by log-sum-exp\")"
+        },
+        {
+          "file": "train.py",
+          "old": "        y = flash_attn_func(q, k, v, causal=True, window_size=window_size)",
+          "new": "        if T % 2 == 0 and window_size[0] >= 0 and window_size[0] * 2 == T:\n            y = _sdpa_half_window_causal(q, k, v, window_size[0])\n        else:\n            if not _SDPA_HALF_WINDOW_STATE[\"deferred\"]:\n                _SDPA_HALF_WINDOW_STATE[\"deferred\"] = True\n                print(\"[infrarsi-patch] sdpa-half-window: deferred (window_size=(2048, 0) >= T: the two full-window layers keep flash_attn_func)\")\n            y = flash_attn_func(q, k, v, causal=True, window_size=window_size)"
+        }
+      ],
+      "predicted_gain_pct": 7.0,
+      "uncertainty_pct": 8.0,
+      "p_feasible": 0.3,
+      "change_class": "numerics",
+      "memory": {
+        "direction": "spends",
+        "gib": 0.5
+      },
+      "site": "CausalSelfAttention.forward's flash_attn_func(q, k, v, causal=True, window_size=(1024, 0)) call for the six windowed layers (WINDOW_PATTERN 'SSSL': layers 0, 1, 2, 4, 5, 6): 12 of the 16 attention calls per update and 60 % of the update's attention arithmetic, inside the 870.1 ms / 99.16 % 'compute' phase",
+      "evidence_note": "no job-log note is removed by this patch (the site prints none); the measured failures at this path - c20 OOM trying to allocate 8.00 GiB, c26 thrash at 76.4 GiB with the xformers backend and a cached mask, and the flex_attention mask variant at -9.02 % - say the masked routes all materialise O(T^2) and that only a mask-free route stays under the card",
+      "active_from_update": 1,
+      "rationale": "The windowed layers are the larger half of attention and every masked route to them has already failed on memory: an exact (T, T) or expanded (B, H, T, T) bias is what turned the 47.7 GiB incumbent into a 76 GiB run. The decomposition here needs no bias and computes exactly the window: within-half causal for the first half, within-half causal plus the reversed-half causal for the second half, merged by log-sum-exp (three calls of half length, 0.375 T^2 key-attendances against 0.5 T^2 for the full window, so it is not buying FLOPs either). It is exact up to the softmax reduction order, well inside the 3 % loss tolerance. At the ~110 TFLOP/s the phase arithmetic implies for the Triton fallback, 15 % of the update at ~2.3x kernel speed gives ~8 %, less ~0.5 % for the reversed copies and the merge, so ~7 %. The risks are the private aten flash op it calls for the log-sum-exp, the reversal/merge arithmetic, and the 0.14 GiB fp32 merge temporary per call (0.5 GiB, well inside the 31 GiB the incumbent leaves free)."
+    }
+  ]
+}

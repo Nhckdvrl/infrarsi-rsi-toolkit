@@ -1,0 +1,56 @@
+[infrarsi-patch] gpt-forward-softcap-ce: found fp32 upcast of all logits before the tanh softcap -> set bf16 tanh softcap on the lm_head output
+[infrarsi-patch] ce-chunked: found one fp32 log-softmax over all 2.15e9 logits per micro-step -> set a token-chunked sum/mean cross-entropy (32768 rows per chunk)
+Vocab size: 8,192
+Model config: {'sequence_len': 2048, 'vocab_size': 8192, 'n_layer': 8, 'n_head': 4, 'n_kv_head': 4, 'n_embd': 512, 'window_pattern': 'SSSL'}
+Parameter counts:
+  wte                     : 4,194,304
+  value_embeds            : 16,777,216
+  lm_head                 : 4,194,304
+  transformer_matrices    : 25,166,336
+  scalars                 : 16
+  total                   : 50,332,176
+Estimated FLOPs per token: 2.390784e+08
+Scaling AdamW LRs by 1/sqrt(512/768) = 1.224745
+[infrarsi-patch] gemm-autotune: found torch.compile(model, dynamic=False) -> set inductor Triton GEMM templates with pointwise epilogue fusion (mode=max-autotune-no-cudagraphs)
+Time budget: 300s
+Gradient accumulation steps: 2
+[infrarsi-patch] ce-chunked: active
+W1205 04:45:15.141000 2948911 torch/_dynamo/variables/tensor.py:1048] [1/0] Graph break from `Tensor.item()`, consider setting:
+W1205 04:45:15.141000 2948911 torch/_dynamo/variables/tensor.py:1048] [1/0]     torch._dynamo.config.capture_scalar_outputs = True
+W1205 04:45:15.141000 2948911 torch/_dynamo/variables/tensor.py:1048] [1/0] or:
+W1205 04:45:15.141000 2948911 torch/_dynamo/variables/tensor.py:1048] [1/0]     env TORCHDYNAMO_CAPTURE_SCALAR_OUTPUTS=1
+W1205 04:45:15.141000 2948911 torch/_dynamo/variables/tensor.py:1048] [1/0] to include these operations in the captured graph.
+W1205 04:45:15.141000 2948911 torch/_dynamo/variables/tensor.py:1048] [1/0] 
+W1205 04:45:15.141000 2948911 torch/_dynamo/variables/tensor.py:1048] [1/0] Graph break: from user code at:
+W1205 04:45:15.141000 2948911 torch/_dynamo/variables/tensor.py:1048] [1/0]   File "$RUN/ws/.infrarsi/runs/autoresearch-infra-fixed-steps-60-20261204-192203/attempts/autoresearch-infra-fixed-steps-60-20261204-192203/c9-screen-a4158e68/tree/train.py", line 325, in torch_dynamo_resume_in_forward_at_310
+W1205 04:45:15.141000 2948911 torch/_dynamo/variables/tensor.py:1048] [1/0]     count += int((tgt != -1).sum())
+W1205 04:45:15.141000 2948911 torch/_dynamo/variables/tensor.py:1048] [1/0] 
+W1205 04:45:15.141000 2948911 torch/_dynamo/variables/tensor.py:1048] [1/0] 
+[infrarsi-patch] gemm-autotune: active
+[infrarsi-patch] gpt-forward-softcap-ce: active
+step 00000 (0.0%) | loss: 9.010133 | lrm: 1.00 | dt: 28453ms | tok/sec: 18,426 | mfu: 0.4% | epoch: 1 | remaining: 300s
+step 00001 (1.7%) | loss: 9.187093 | lrm: 1.00 | dt: 1238ms | tok/sec: 423,421 | mfu: 10.2% | epoch: 1 | remaining: 300s
+step 00002 (3.3%) | loss: 8.967957 | lrm: 1.00 | dt: 1243ms | tok/sec: 421,856 | mfu: 10.2% | epoch: 1 | remaining: 300s
+step 00003 (5.0%) | loss: 8.521053 | lrm: 1.00 | dt: 1247ms | tok/sec: 420,562 | mfu: 10.2% | epoch: 1 | remaining: 300s
+step 00004 (6.7%) | loss: 8.145552 | lrm: 1.00 | dt: 1245ms | tok/sec: 420,980 | mfu: 10.2% | epoch: 1 | remaining: 300s
+step 00005 (8.3%) | loss: 7.764466 | lrm: 1.00 | dt: 1248ms | tok/sec: 420,036 | mfu: 10.1% | epoch: 1 | remaining: 300s
+step 00006 (10.0%) | loss: 7.459512 | lrm: 1.00 | dt: 1250ms | tok/sec: 419,273 | mfu: 10.1% | epoch: 1 | remaining: 300s
+step 00007 (11.7%) | loss: 7.207391 | lrm: 1.00 | dt: 1250ms | tok/sec: 419,270 | mfu: 10.1% | epoch: 1 | remaining: 300s
+step 00008 (13.3%) | loss: 6.993817 | lrm: 1.00 | dt: 1253ms | tok/sec: 418,347 | mfu: 10.1% | epoch: 1 | remaining: 300s
+step 00009 (15.0%) | loss: 6.808973 | lrm: 1.00 | dt: 1253ms | tok/sec: 418,551 | mfu: 10.1% | epoch: 1 | remaining: 300s
+step 00010 (16.7%) | loss: 6.647784 | lrm: 1.00 | dt: 1254ms | tok/sec: 418,206 | mfu: 10.1% | epoch: 1 | remaining: 300s
+step 00011 (18.3%) | loss: 6.511220 | lrm: 1.00 | dt: 1256ms | tok/sec: 417,586 | mfu: 10.1% | epoch: 1 | remaining: 299s
+step 00012 (20.0%) | loss: 6.389461 | lrm: 1.00 | dt: 1255ms | tok/sec: 417,616 | mfu: 10.1% | epoch: 1 | remaining: 297s
+step 00013 (21.7%) | loss: 6.280401 | lrm: 1.00 | dt: 1255ms | tok/sec: 417,827 | mfu: 10.1% | epoch: 1 | remaining: 296s
+step 00014 (23.3%) | loss: 6.187826 | lrm: 1.00 | dt: 1258ms | tok/sec: 416,897 | mfu: 10.1% | epoch: 1 | remaining: 295s
+step 00015 (25.0%) | loss: 6.104273 | lrm: 1.00 | dt: 1256ms | tok/sec: 417,275 | mfu: 10.1% | epoch: 1 | remaining: 294s
+step 00016 (26.7%) | loss: 6.032009 | lrm: 1.00 | dt: 1257ms | tok/sec: 416,963 | mfu: 10.1% | epoch: 1 | remaining: 292s
+step 00017 (28.3%) | loss: 5.963232 | lrm: 1.00 | dt: 1260ms | tok/sec: 416,141 | mfu: 10.1% | epoch: 1 | remaining: 291s
+step 00018 (30.0%) | loss: 5.901342 | lrm: 1.00 | dt: 1260ms | tok/sec: 416,067 | mfu: 10.1% | epoch: 1 | remaining: 290s
+step 00019 (31.7%) | loss: 5.843349 | lrm: 1.00 | dt: 1262ms | tok/sec: 415,437 | mfu: 10.0% | epoch: 1 | remaining: 289s
+step 00020 (33.3%) | loss: 5.790395 | lrm: 1.00 | dt: 1262ms | tok/sec: 415,483 | mfu: 10.0% | epoch: 1 | remaining: 287s
+step 00021 (35.0%) | loss: 5.741127 | lrm: 1.00 | dt: 1260ms | tok/sec: 416,100 | mfu: 10.1% | epoch: 1 | remaining: 286s
+step 00022 (36.7%) | loss: 5.697235 | lrm: 1.00 | dt: 1261ms | tok/sec: 415,627 | mfu: 10.0% | epoch: 1 | remaining: 285s
+step 00023 (38.3%) | loss: 5.652806 | lrm: 1.00 | dt: 1261ms | tok/sec: 415,627 | mfu: 10.0% | epoch: 1 | remaining: 284s
+step 00024 (40.0%) | loss: 5.610661 | lrm: 1.00 | dt: 1262ms | tok/sec: 415,425 | mfu: 10.0% | epoch: 1 | remaining: 282s
+step 00025 (41.7%) | loss: 5.571960 | lrm: 1.00 | dt: 1262ms | tok/sec: 415,501 | mfu: 10.0% | epoch: 1 | remaining: 281s

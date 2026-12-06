@@ -1,0 +1,33 @@
+[infrarsi-patch] gpt-forward-softcap-ce: found fp32 upcast of all logits before the tanh softcap -> set bf16 tanh softcap on the lm_head output
+[infrarsi-patch] ce-chunked: found one fp32 log-softmax over all 2.15e9 logits per micro-step -> set a token-chunked sum/mean cross-entropy (32768 rows per chunk)
+Vocab size: 8,192
+Model config: {'sequence_len': 2048, 'vocab_size': 8192, 'n_layer': 8, 'n_head': 4, 'n_kv_head': 4, 'n_embd': 512, 'window_pattern': 'SSSL'}
+Parameter counts:
+  wte                     : 4,194,304
+  value_embeds            : 16,777,216
+  lm_head                 : 4,194,304
+  transformer_matrices    : 25,166,336
+  scalars                 : 16
+  total                   : 50,332,176
+Estimated FLOPs per token: 2.390784e+08
+Scaling AdamW LRs by 1/sqrt(512/768) = 1.224745
+[infrarsi-patch] gemm-autotune: found torch.compile(model, dynamic=False) -> set inductor Triton GEMM templates with pointwise epilogue fusion (mode=max-autotune-no-cudagraphs)
+Time budget: 300s
+Gradient accumulation steps: 2
+[infrarsi-patch] ce-chunked: active
+W1205 04:44:16.310000 2948348 torch/_dynamo/variables/tensor.py:1048] [1/0] Graph break from `Tensor.item()`, consider setting:
+W1205 04:44:16.310000 2948348 torch/_dynamo/variables/tensor.py:1048] [1/0]     torch._dynamo.config.capture_scalar_outputs = True
+W1205 04:44:16.310000 2948348 torch/_dynamo/variables/tensor.py:1048] [1/0] or:
+W1205 04:44:16.310000 2948348 torch/_dynamo/variables/tensor.py:1048] [1/0]     env TORCHDYNAMO_CAPTURE_SCALAR_OUTPUTS=1
+W1205 04:44:16.310000 2948348 torch/_dynamo/variables/tensor.py:1048] [1/0] to include these operations in the captured graph.
+W1205 04:44:16.310000 2948348 torch/_dynamo/variables/tensor.py:1048] [1/0] 
+W1205 04:44:16.310000 2948348 torch/_dynamo/variables/tensor.py:1048] [1/0] Graph break: from user code at:
+W1205 04:44:16.310000 2948348 torch/_dynamo/variables/tensor.py:1048] [1/0]   File "$RUN/ws/.infrarsi/runs/autoresearch-infra-fixed-steps-60-20261204-192203/attempts/autoresearch-infra-fixed-steps-60-20261204-192203/c9-probe-a576ce62/tree/train.py", line 325, in torch_dynamo_resume_in_forward_at_310
+W1205 04:44:16.310000 2948348 torch/_dynamo/variables/tensor.py:1048] [1/0]     count += int((tgt != -1).sum())
+W1205 04:44:16.310000 2948348 torch/_dynamo/variables/tensor.py:1048] [1/0] 
+W1205 04:44:16.310000 2948348 torch/_dynamo/variables/tensor.py:1048] [1/0] 
+[infrarsi-patch] gemm-autotune: active
+[infrarsi-patch] gpt-forward-softcap-ce: active
+step 00000 (0.0%) | loss: 9.010133 | lrm: 1.00 | dt: 47466ms | tok/sec: 11,045 | mfu: 0.3% | epoch: 1 | remaining: 300s
+step 00001 (1.7%) | loss: 9.187093 | lrm: 1.00 | dt: 1236ms | tok/sec: 424,211 | mfu: 10.2% | epoch: 1 | remaining: 300s
+step 00002 (3.3%) | loss: 8.967957 | lrm: 1.00 | dt: 1241ms | tok/sec: 422,374 | mfu: 10.2% | epoch: 1 | remaining: 300s

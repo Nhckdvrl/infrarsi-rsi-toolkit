@@ -1,0 +1,20 @@
+[infrarsi-patch] gpt-forward-softcap-ce: found fp32 upcast of all logits before the tanh softcap -> set bf16 tanh softcap on the lm_head output
+Vocab size: 8,192
+Model config: {'sequence_len': 2048, 'vocab_size': 8192, 'n_layer': 8, 'n_head': 4, 'n_kv_head': 4, 'n_embd': 512, 'window_pattern': 'SSSL'}
+Parameter counts:
+  wte                     : 4,194,304
+  value_embeds            : 16,777,216
+  lm_head                 : 4,194,304
+  transformer_matrices    : 25,166,336
+  scalars                 : 16
+  total                   : 50,332,176
+Estimated FLOPs per token: 2.390784e+08
+Scaling AdamW LRs by 1/sqrt(512/768) = 1.224745
+[infrarsi-patch] gemm-autotune: found torch.compile(model, dynamic=False) -> set inductor Triton GEMM templates with pointwise epilogue fusion (mode=max-autotune-no-cudagraphs)
+Time budget: 300s
+Gradient accumulation steps: 2
+[infrarsi-patch] gemm-autotune: active
+[infrarsi-patch] gpt-forward-softcap-ce: active
+step 00000 (0.0%) | loss: 9.011578 | lrm: 1.00 | dt: 36995ms | tok/sec: 14,171 | mfu: 0.3% | epoch: 1 | remaining: 300s
+step 00001 (1.7%) | loss: 9.187584 | lrm: 1.00 | dt: 865ms | tok/sec: 605,932 | mfu: 14.6% | epoch: 1 | remaining: 300s
+step 00002 (3.3%) | loss: 8.968435 | lrm: 1.00 | dt: 873ms | tok/sec: 600,779 | mfu: 14.5% | epoch: 1 | remaining: 300s

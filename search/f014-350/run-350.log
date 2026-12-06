@@ -1,0 +1,9 @@
+noise check: sigma_pair 0.00373 over 4 pairs: -0.0006 -0.0074 -0.0003 -0.0005
+2026-12-06T03:20:53+09:00 starting the 350-update search f014-350
+Uploading infrarsi-rsi-toolkit 0.1.2 (9 files)…
+It is in the plugin library: install it on an agent from the Plugins page (Install on Agent).
+Default model set to (provider=penguin-go, model_id=deepseek-flash).
+Agent infra_opt created in project default_project.
+Saved vault entry INFRARSI_HOME. New conversations pick it up right away; running ones after their next compaction.
+done: $WORK/runs/f014-350
+2026-12-06T10:43:07+09:00 f014-350 finished

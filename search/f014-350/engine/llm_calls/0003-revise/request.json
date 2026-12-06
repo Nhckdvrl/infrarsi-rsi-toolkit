@@ -1,0 +1,63 @@
+{
+ "system": "You revise your own earlier estimates (the guide) for some values of one training job's knobs, in the\nlight of what the search has measured since. Given: the job (task view), the knob table of the knobs involved (each\nknob's values, the reference's marked), `guide` - your earlier estimate for each of their values (gain_pct, sd_pct, p_runs,\nmemory) -, `measured` - every configuration run so far, best first: its knob values that differ from the reference and\nits outcome (the measured speed over the reference, or how it failed: out of memory and by how many GiB, thrash at the\nmemory edge, a slow start, a crash) with its measured memory peak per GPU when one was read -, and `revise`: the values\nwhose estimates the failures put in question. For each value in `revise` give your revised `gain_pct` (its expected speed\ngain over the reference when it runs, in percent), `sd_pct` (your one-sigma uncertainty), `p_runs` (the probability that\nit runs at all), `memory`: {\"direction\": \"spends\" | \"frees\" | \"neutral\" | \"unknown\", \"gib\": the GiB per GPU it frees or\nadds, null when you cannot say} and `why` (one line: the measurement that moved it). Keep an estimate the measurements do\nnot speak to; say \"unknown\" (null) rather than guess. Reply with exactly one JSON object: {\"levels\":[{\"knob\",\"value\",\n\"gain_pct\",\"sd_pct\",\"p_runs\",\"memory\":{\"direction\",\"gib\"},\"why\"}],\"notes\":\"\"}.",
+ "prompt": "{\"task\": {\"task_id\": \"autoresearch-fixed-steps-350\", \"env\": \"project\", \"arm\": null, \"metric\": {\"name\": \"step_time_s\", \"direction\": \"min\"}, \"action_space\": \"knobs+patch\", \"layers\": [\"L0\", \"L1\"], \"knobs\": {\"DEVICE_BATCH_SIZE\": {\"enum\": [32, 64, 128, 256], \"type\": \"integer\", \"description\": \"per-device micro-batch; the gradient accumulation follows so one update still consumes 2**19 tokens\"}}, \"mutable_files\": [\"train.py\"], \"read_only_files\": [\"prepare.py\"], \"max_patch_lines\": 300, \"budget\": {\"screens\": 16, \"llm_tokens\": 9007199254740991, \"wall_seconds\": 36000.0, \"gpu_hours\": 9007199254740991.0, \"llm_usd\": null, \"target_speedup\": null, \"target_mfu\": null}, \"facts\": {\"hardware\": {\"gpus\": 1, \"memory_gib\": 80, \"gpu_type\": \"NVIDIA A100 80GB PCIe\", \"nodes\": 1, \"interconnect\": {\"intra\": \"nvlink\"}}, \"workload\": {\"steps\": 350, \"window\": [21, 350]}, \"project\": \"autoresearch-fixed-steps-350\", \"tolerance\": 0.03}, \"contract\": \"Training project autoresearch-fixed-steps-350 (1 GPU(s)). Goal: minimize the time per training update of this exact job; speed is the only objective. The verifier runs every candidate and checks the correctness checklist against the reference run (the user's current configuration); the loss must stay within 3.0% of the reference. Workload invariants that must not change: global_batch = 524288. Only the listed knobs and mutable files may change; frozen files never. Instructions elsewhere that name Megatron-Core, L0 schema keys or runtime/overlays do not apply here; this contract does.\\nUser requirements for this run (the enforced ones are already applied to the knobs, files and constraints you see; follow their intent too; the guidance ones are not checked by the verifier):\\n- \\\"The only launch setting that may change is DEVICE_BATCH_SIZE, from 32, 64, 128 or 256, with the gradient accumulation following so that every update still consumes 2**19 tokens.\\\": only DEVICE_BATCH_SIZE can change already\\n- \\\"The only launch setting that may change is DEVICE_BATCH_SIZE, from 32, 64, 128 or 256, with the gradient accumulation following so that every update still consumes 2**19 tokens.\\\": knob DEVICE_BATCH_SIZE takes only those values already\\n- \\\"Leave the allocator exactly as it is: train.py's PYTORCH_ALLOC_CONF=expandable_segments:True stays, and no other allocator setting may be introduced.\\\" (guidance only): Do not touch the allocator configuration: keep PYTORCH_ALLOC_CONF=expandable_segments:True in train.py and introduce no other allocator setting.\\n- \\\"A patch to train.py may only change how one update is computed, never what it computes: the model (DEPTH, ASPECT_RATIO, HEAD_DIM, WINDOW_PATTERN, vocabulary), the loss, the optimizer's arithmetic and hyperparameters, the learning-rate, momentum and weight-decay schedules, the data loading, the probe output and the logging must stay exactly as they are.\\\" (guidance only): Patch only how one update is computed, never what it computes: keep the model configuration, the loss, the optimizer's arithmetic and hyperparameters, the learning-rate, momentum and weight-decay schedules, the data loading, the probe output and the logging exactly as they are.\", \"reference_config\": {\"DEVICE_BATCH_SIZE\": 128}, \"tolerance\": 0.03, \"workload_invariants\": {\"global_batch\": 524288}, \"constraints\": [], \"hardware\": {\"gpus\": 1, \"memory_gib\": 80, \"gpu_type\": \"NVIDIA A100 80GB PCIe\", \"nodes\": 1, \"interconnect\": {\"intra\": \"nvlink\"}}, \"requirements\": [\"User requirements for this run (the enforced ones are already applied to the knobs, files and constraints you see; follow their intent too; the guidance ones are not checked by the verifier):\", \"- \\\"The only launch setting that may change is DEVICE_BATCH_SIZE, from 32, 64, 128 or 256, with the gradient accumulation following so that every update still consumes 2**19 tokens.\\\": only DEVICE_BATCH_SIZE can change already\", \"- \\\"The only launch setting that may change is DEVICE_BATCH_SIZE, from 32, 64, 128 or 256, with the gradient accumulation following so that every update still consumes 2**19 tokens.\\\": knob DEVICE_BATCH_SIZE takes only those values already\", \"- \\\"Leave the allocator exactly as it is: train.py's PYTORCH_ALLOC_CONF=expandable_segments:True stays, and no other allocator setting may be introduced.\\\" (guidance only): Do not touch the allocator configuration: keep PYTORCH_ALLOC_CONF=expandable_segments:True in train.py and introduce no other allocator setting.\", \"- \\\"A patch to train.py may only change how one update is computed, never what it computes: the model (DEPTH, ASPECT_RATIO, HEAD_DIM, WINDOW_PATTERN, vocabulary), the loss, the optimizer's arithmetic and hyperparameters, the learning-rate, momentum and weight-decay schedules, the data loading, the probe output and the logging must stay exactly as they are.\\\" (guidance only): Patch only how one update is computed, never what it computes: keep the model configuration, the loss, the optimizer's arithmetic and hyperparameters, the learning-rate, momentum and weight-decay schedules, the data loading, the probe output and the logging exactly as they are.\"]}, \"reference\": {\"config\": {\"DEVICE_BATCH_SIZE\": 128}}, \"knob_table\": {\"DEVICE_BATCH_SIZE\": {\"reference\": 128, \"values\": [32, 64, 128, 256]}}, \"guide\": [{\"knob\": \"DEVICE_BATCH_SIZE\", \"value\": 32, \"gain_pct\": -4.5, \"sd_pct\": 5.0, \"p_runs\": 1.0, \"memory\": {\"direction\": \"frees\", \"gib\": 0.38}, \"why\": \"8 accumulation micro-steps instead of 2: 4x more launch/dataload boundaries per update for the same 2**19 tokens, so more exposed overhead; GEMMs stay tall (m=6\"}, {\"knob\": \"DEVICE_BATCH_SIZE\", \"value\": 64, \"gain_pct\": -1.5, \"sd_pct\": 3.5, \"p_runs\": 1.0, \"memory\": {\"direction\": \"frees\", \"gib\": 0.25}, \"why\": \"4 accumulation micro-steps instead of 2: roughly double the per-update micro-step overhead, partial offset from unchanged tall-GEMM efficiency, so only a small \"}, {\"knob\": \"DEVICE_BATCH_SIZE\", \"value\": 256, \"gain_pct\": 3.0, \"sd_pct\": 4.0, \"p_runs\": 1.0, \"memory\": {\"direction\": \"spends\", \"gib\": 0.5}, \"why\": \"Single micro-step (accum=1) removes one Python/launch micro-step boundary in the 0.99-share compute phase; compute is already 0.67 MFU with tall GEMMs, so the w\"}], \"revise\": [{\"knob\": \"DEVICE_BATCH_SIZE\", \"value\": 256}], \"measured\": [{\"change\": {\"DEVICE_BATCH_SIZE\": 256}, \"peak_gib\": 78.5, \"outcome\": \"out of memory, short by 0.3 GiB\"}], \"memory_facts\": {\"cap_gib\": 80.0, \"world\": 1, \"params_b\": 0.0503, \"trainable\": null, \"coupled\": []}}",
+ "schema": {
+  "type": "object",
+  "required": [
+   "levels"
+  ],
+  "properties": {
+   "levels": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "required": [
+      "knob",
+      "value"
+     ],
+     "properties": {
+      "knob": {
+       "type": "string"
+      },
+      "gain_pct": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "sd_pct": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "p_runs": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "memory": {
+       "type": [
+        "object",
+        "null"
+       ]
+      },
+      "why": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    }
+   },
+   "notes": {
+    "type": [
+     "string",
+     "null"
+    ]
+   }
+  }
+ }
+}

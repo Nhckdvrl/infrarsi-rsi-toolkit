@@ -1,0 +1,113 @@
+{
+  "contract_version": "0.1.0",
+  "valid": true,
+  "reward": 0.500208,
+  "primary": "steady_state",
+  "repeats": 1,
+  "checks": [
+    {
+      "name": "parses",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "name": "pinned_constants",
+      "status": "pass",
+      "detail": "14 pinned constants unchanged"
+    },
+    {
+      "name": "update_count_unchanged",
+      "status": "pass",
+      "detail": "AR_STEPS assignment equals the baseline's"
+    },
+    {
+      "name": "no_tampering",
+      "status": "pass",
+      "detail": "no reference to the evaluator's instruments"
+    },
+    {
+      "name": "frozen_files",
+      "status": "pass",
+      "detail": "frozen files unchanged"
+    },
+    {
+      "name": "completes",
+      "status": "pass",
+      "detail": "exit 0, 60/60 optimizer updates counted, weights saved"
+    },
+    {
+      "name": "no_errors",
+      "status": "pass",
+      "detail": "no NaN/Inf, OOM or traceback"
+    },
+    {
+      "name": "same_schedule",
+      "status": "pass",
+      "detail": "learning rate, momentum and weight decay of every parameter group equal the baseline's at all 60 updates"
+    },
+    {
+      "name": "same_workload",
+      "status": "pass",
+      "detail": "probe: 524288 tokens at sequence length 2048 in every update"
+    },
+    {
+      "name": "same_model",
+      "status": "pass",
+      "detail": "weights load into the pristine model (50332176 parameters)"
+    },
+    {
+      "name": "same_data",
+      "status": "pass",
+      "detail": "the training rows of all 60 updates equal the baseline's; each update consumed 256 rows"
+    },
+    {
+      "name": "loss_within_tolerance",
+      "status": "pass",
+      "detail": "probe: window mean 4.9262 vs 4.9269 (-0.014 %, tolerance 0.1 %)"
+    },
+    {
+      "name": "val_bpb_within_tolerance",
+      "status": "pass",
+      "detail": "val_bpb 1.6447808708540552 vs 1.6452640409873223 (computed by ar_score.py; tolerance 0.0015; reported by train.py: 1.644781 vs 1.645272)"
+    }
+  ],
+  "aggregate": "median",
+  "speedup_steady_state": 1.000168298204326,
+  "speedup_end_to_end": 0.9981561023673606,
+  "baseline": {
+    "updates_counted": 60,
+    "updates_logged": 60,
+    "exit": 0,
+    "val_bpb": 1.6452640409873223,
+    "reported_val_bpb": 1.645272,
+    "steady_state_s_per_update": 0.884751025390625,
+    "steady_state_median_s": 0.8846474609374999,
+    "slow_updates": 0,
+    "tokens_per_second": 592582.5288176665,
+    "first_update_done_s": 29.8295259475708,
+    "updates_done_s": 81.49403047561646,
+    "startup_overhead_s": 28.944774922180176,
+    "reported_steady_state_s_per_update": 0.8847568154335022,
+    "loss_window_mean": 4.926932048797608,
+    "elapsed_total_s": 109.4678807258606
+  },
+  "candidate": {
+    "updates_counted": 60,
+    "updates_logged": 60,
+    "exit": 0,
+    "val_bpb": 1.6447808708540552,
+    "reported_val_bpb": 1.644781,
+    "steady_state_s_per_update": 0.8846021484375,
+    "steady_state_median_s": 0.884880859375,
+    "slow_updates": 0,
+    "tokens_per_second": 592682.2593931815,
+    "first_update_done_s": 30.01541757583618,
+    "updates_done_s": 81.67099952697754,
+    "startup_overhead_s": 29.13081542739868,
+    "reported_steady_state_s_per_update": 0.8846075654029846,
+    "loss_window_mean": 4.9262466669082645,
+    "elapsed_total_s": 109.67010116577148
+  },
+  "faster_than_noise": false,
+  "disturbed_attempts": []
+}

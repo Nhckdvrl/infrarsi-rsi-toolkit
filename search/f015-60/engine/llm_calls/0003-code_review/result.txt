@@ -1,0 +1,100 @@
+{
+  "verdict": "patch",
+  "summary": "The update is 881 ms of which compute is 874 ms (99.2%), the optimizer 4.3 ms and the residual 2.8 ms, so only work inside the compiled forward/backward can matter and every non-compute cost found (dataloader, optimizer, logging) is capped by a phase under 1% of the step. Inside compute the matmuls run at roughly 46% of the A100 bf16 peak, the attention is a flash-attn local-window call and the per-layer q/k RMSNorm and rotary chain is already fused by torch.compile, so the one large removable cost is the vocab head: GPT.forward materializes the softcapped logits of the whole micro-batch as a fp32 (128*2048) x 8192 tensor and then runs F.cross_entropy on it, which costs about 64 GB of HBM traffic per micro-step - roughly 9% of the update - plus a 8.6 GiB peak buffer. Since the capped logits are consumed only by a reduction (logsumexp) and a one-element-per-token gather, the same arithmetic can be written so inductor fuses the fp32 upcast and the tanh into those kernels and no full-size fp32 tensor is ever written. That is the one code change worth a test run; the remaining findings are listed with the phase that bounds them and get no change.",
+  "findings": [
+    {
+      "file": "train.py",
+      "issue": "GPT.forward computes the whole micro-batch's logits in fp32: logits = self.lm_head(x); logits = logits.float(); logits = softcap * torch.tanh(logits / softcap); then F.cross_entropy over (128*2048) x 8192 elements. At the reference DEVICE_BATCH_SIZE=128 that is 2.15e9 elements per micro-step: a 4.3 GiB bf16 GEMM output, an 8.6 GiB fp32 capped-logit buffer, log_softmax fwd reading+writng 8.6 GiB each, log_softmax bwd, and a tanh bwd pass - about 64 GB of HBM traffic per micro-step (both grad-accum micro-steps), i.e. roughly 9% of the 874 ms compute phase, and it sets the 8-17 GiB peak-memory spike of the step. Because the capped logits are only consumed by a reduction (logsumexp) and by one gathered element per token, the tensor never has to exist: writing the loss as softcap*logsumexp(tanh(z/softcap)) minus the capped logit of the target lets torch.compile fuse the fp32 upcast and the tanh into the reduction and the gather, cutting the head's traffic to roughly 17 GB per micro-step with identical arithmetic.",
+      "knob": null,
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "from prepare import MAX_SEQ_LEN, TIME_BUDGET, Tokenizer, make_dataloader, evaluate_bpb",
+          "new": "from prepare import MAX_SEQ_LEN, TIME_BUDGET, Tokenizer, make_dataloader, evaluate_bpb\n\nprint(\"[infrarsi-patch] GPT.forward softcap-CE: found fp32 softcap logits tensor (128*2048 x 8192) in GPT.forward -> set fused logsumexp softcap + per-token CE\")"
+        },
+        {
+          "file": "train.py",
+          "old": "        softcap = 15\n        logits = self.lm_head(x)\n        logits = logits.float()\n        logits = softcap * torch.tanh(logits / softcap)\n\n        if targets is not None:\n            loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1),\n                                   ignore_index=-1, reduction=reduction)\n            return loss\n        return logits",
+          "new": "        softcap = 15\n        if targets is not None and reduction == 'mean':\n            # Same arithmetic as softcap*tanh(logits/softcap) followed by cross_entropy, but the\n            # capped logits are consumed only by two reductions: logsumexp over the vocabulary and a\n            # one-element-per-token gather, so torch.compile fuses the fp32 upcast and the tanh into\n            # those kernels and the (B*T, vocab) fp32 logits tensor (~8.6 GiB) is never materialized.\n            print(\"[infrarsi-patch] GPT.forward softcap-CE: active\")\n            vocab = self.lm_head.out_features\n            z = self.lm_head(x).view(-1, vocab)\n            lse = softcap * torch.logsumexp(torch.tanh(z.float() / softcap), dim=-1)\n            tf = targets.reshape(-1)\n            zx = z.gather(-1, tf.clamp_min(0).unsqueeze(-1)).squeeze(-1)\n            true_capped = softcap * torch.tanh(zx.float() / softcap)\n            valid = (tf != -1)\n            return ((lse - true_capped) * valid).sum() / valid.sum().clamp_min(1)\n\n        logits = self.lm_head(x)\n        logits = logits.float()\n        logits = softcap * torch.tanh(logits / softcap)\n\n        if targets is not None:\n            loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1),\n                                   ignore_index=-1, reduction=reduction)\n            return loss\n        return logits"
+        }
+      ],
+      "patch": null,
+      "predicted_gain_pct": 4.0,
+      "uncertainty_pct": 3.0,
+      "p_feasible": 0.7,
+      "change_class": "execution",
+      "site": "GPT.forward, the lm_head -> logits.float() -> softcap*tanh -> F.cross_entropy tail, which dominates the non-matmul traffic of the 874 ms compute phase; evidence is the allocation size: 128*2048*8192 elements, 8.6 GiB in fp32 per micro-step on top of the 4.3 GiB bf16 GEMM output.",
+      "evidence_note": null,
+      "active_from_update": 1,
+      "warmup_updates": null,
+      "memory": {
+        "direction": "frees",
+        "gib": 12.0
+      }
+    },
+    {
+      "file": "train.py",
+      "issue": "model = torch.compile(model, dynamic=False) runs in the default inductor mode, so cuBLAS GEMMs get no epilogue fusion and no autotuned Triton GEMM configs for the five distinct matmul shapes of the 8 blocks. mode='max-autotune-no-cudagraphs' could add an estimated 1-2% here, but on an A100 cuBLAS is already near the achievable rate for these shapes and the one-off autotuning compile (the probe only allows 1 to 6 warm-up updates) can slow the probe past its guard, so the expected gain does not justify a test run next to the head change.",
+      "knob": null,
+      "edits": null,
+      "patch": null,
+      "predicted_gain_pct": null,
+      "uncertainty_pct": null,
+      "p_feasible": null,
+      "change_class": null,
+      "site": null,
+      "evidence_note": null,
+      "active_from_update": null,
+      "warmup_updates": null,
+      "memory": null
+    },
+    {
+      "file": "prepare.py",
+      "issue": "make_dataloader packs each row with a Python document loop and one torch.tensor(doc) per document (hundreds of host-side allocations per batch), then stages through pinned buffers with a per-batch event synchronize and a non_blocking H2D copy; next(train_loader) is called inside the micro-step loop right after loss.backward(), so it overlaps the GPU. Measured residual of the update is 2.843 ms (0.32%), which bounds any exposed data cost to under 0.3%, and prepare.py is read-only (code.excerpted), so no change is proposed. The DEVICE_BATCH_SIZE knob reaches it only indirectly by changing the number of micro-steps per update.",
+      "knob": "DEVICE_BATCH_SIZE",
+      "edits": null,
+      "patch": null,
+      "predicted_gain_pct": null,
+      "uncertainty_pct": null,
+      "p_feasible": null,
+      "change_class": null,
+      "site": null,
+      "evidence_note": null,
+      "active_from_update": null,
+      "warmup_updates": null,
+      "memory": null
+    },
+    {
+      "file": "train.py",
+      "issue": "MuonAdamW._step_muon does torch.stack([p.grad for p in params]) and torch.stack(params), then torch._foreach_copy_(params, list(stacked_params.unbind(0))) after the fused kernel, i.e. it copies the whole set of 2D matrix parameters in and out of stacked buffers every update (about 200 MB of traffic). The optimizer phase is measured at 4.3 ms (0.49% of the update), so the largest possible gain is far below a test run and the code is left alone; the kernel itself is already torch.compile-fused.",
+      "knob": null,
+      "edits": null,
+      "patch": null,
+      "predicted_gain_pct": null,
+      "uncertainty_pct": null,
+      "p_feasible": null,
+      "change_class": null,
+      "site": null,
+      "evidence_note": null,
+      "active_from_update": null,
+      "warmup_updates": null,
+      "memory": null
+    },
+    {
+      "file": "train.py",
+      "issue": "The attention path is a code choice: on this sm80 A100 the cap check routes to kernels.get_kernel('kernels-community/flash-attn3') rather than the Hopper FA3 build, and each layer additionally runs RMSNorm on q and k plus a torch.cat rotary application. Attention is about a quarter of the block FLOPs (6 half-window layers and 2 full-window layers) and the compute phase already reaches about 46% of the A100 bf16 peak, so there is no profile evidence of a slow attention kernel; the rotary cat and the two norms are pointwise chains that inductor fuses. Swapping the attention implementation would risk the sliding-window semantics (window_size=(1024,0)) for no demonstrated gain, so no change is proposed.",
+      "knob": null,
+      "edits": null,
+      "patch": null,
+      "predicted_gain_pct": null,
+      "uncertainty_pct": null,
+      "p_feasible": null,
+      "change_class": null,
+      "site": null,
+      "evidence_note": null,
+      "active_from_update": null,
+      "warmup_updates": null,
+      "memory": null
+    }
+  ]
+}

@@ -1,0 +1,80 @@
+{
+  "hypotheses": [
+    {
+      "mechanism": "One-pass rotary: write the two rope halves straight into one destination buffer instead of building y1,y2 as temporaries and joining them with torch.cat",
+      "change": {},
+      "patch": {},
+      "site": "train.py apply_rotary_emb: `y1 = x1 * cos + x2 * sin`, `y2 = x1 * (-sin) + x2 * cos`, `return torch.cat([y1, y2], 3)` on q and k (128x2048x4x128 bf16 = 256 MiB each) in all 8 layers, 2 micro-steps, forward and backward. Evidence: the incumbent's only top phase is compute at 891.1 ms (share 0.9918 of the 898.4 ms update) with comm 0 and residual 3.0 ms, so every byte of pointwise traffic sits inside the measured 891 ms, and this element-wise rope/join is the one place the code materialises two extra half-size temporaries plus a full-size copy per q and per k (about 16 GiB of avoidable traffic per update at ~1.5 TB/s, i.e. ~11 ms).",
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "def apply_rotary_emb(x, cos, sin):\n    assert x.ndim == 4\n    d = x.shape[3] // 2\n    x1, x2 = x[..., :d], x[..., d:]\n    y1 = x1 * cos + x2 * sin\n    y2 = x1 * (-sin) + x2 * cos\n    return torch.cat([y1, y2], 3)",
+          "new": "_ROPE_ONEPASS_NOTE = [True]\nprint(\"[infrarsi-patch] rope.one-pass: found two rope halves (y1,y2) joined by torch.cat -> set one destination buffer with two slice writes\", flush=True)\n\n\ndef apply_rotary_emb(x, cos, sin):\n    assert x.ndim == 4\n    d = x.shape[3] // 2\n    x1, x2 = x[..., :d], x[..., d:]\n    y = torch.empty_like(x)\n    y[..., :d].copy_(x1 * cos + x2 * sin)\n    y[..., d:].copy_(x1 * (-sin) + x2 * cos)\n    if _ROPE_ONEPASS_NOTE[0]:\n        _ROPE_ONEPASS_NOTE[0] = False\n        print(\"[infrarsi-patch] rope.one-pass: active\", flush=True)\n    return y"
+        }
+      ],
+      "predicted_gain_pct": 1.2,
+      "uncertainty_pct": 1.0,
+      "p_feasible": 0.85,
+      "change_class": "execution",
+      "memory": {
+        "direction": "frees",
+        "gib": 0.25
+      },
+      "rationale": "Same arithmetic in the same order per element (x1*cos + x2*sin, x1*(-sin) + x2*cos), only the destination differs: one torch.empty_like plus two writes into its halves instead of two fresh temporaries and a concatenating copy, so the loss cannot move and the change is pure allocation/traffic. This is the mechanism the ledger tried twice as p6/p9 and never measured - both were dropped because their edit text did not apply ('its edit does not apply on c0 with [p4]'), so q/k rope traffic is still untested, and it is worth testing because the two arrays are 256 MiB each in 8 layers x 2 micro-steps x forward+backward: the eliminated copy and one live 256 MiB temporary are ~16 GiB of the update that the compute phase (99.18% of it) has to pay for. The ledger's measured kernel-level wins are all small (bf16 head +1.74%, max-autotune +2.39%, SDPA for the L layers +1.8%), which is the scale this kind of byte-shaving has on this job; inductor may already fuse part of this chain, which is why the estimate stays near 1% rather than the ~2.5% the raw traffic suggests. The two greppable lines are in the patch: the install line names the site and what it replaced, the 'active' line prints the first time the rewritten rope runs (it runs in the very first update, so no active_from_update is needed), and a replacement that kept the old path would print nothing."
+    },
+    {
+      "mechanism": "Resolve the value embeddings into a static per-layer list once at init, so the compiled forward no longer formats a dict key and tests ModuleDict membership in every layer",
+      "change": {},
+      "patch": {},
+      "site": "train.py GPT.forward: `ve = self.value_embeds[str(i)](idx) if str(i) in self.value_embeds else None` inside `for i, block in enumerate(self.transformer.h)`, i.e. per layer per micro-step, 8 layers x 2 micro-steps x 60 updates of string formatting plus a ModuleDict membership test and a second keyed lookup in the traced region. Evidence: `model = torch.compile(model, dynamic=False)` compiles the whole 8-block stack, and the measured update has no non-compute phase to hide Python dispatch in (compute 891.1 ms of 898.4 ms, comm 0.0 ms, optimizer 4.4 ms, residual 3.0 ms), so any graph split or interpreter work at this per-layer statement is paid inside the 891 ms.",
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "        self.value_embeds = nn.ModuleDict({\n            str(i): nn.Embedding(config.vocab_size, kv_dim)\n            for i in range(config.n_layer) if has_ve(i, config.n_layer)\n        })",
+          "new": "        self.value_embeds = nn.ModuleDict({\n            str(i): nn.Embedding(config.vocab_size, kv_dim)\n            for i in range(config.n_layer) if has_ve(i, config.n_layer)\n        })\n        # Static layer -> module dispatch: the compiled forward indexes a list instead of\n        # formatting a dict key and testing ModuleDict membership on every layer.\n        self._ve_by_layer = [self.value_embeds[str(i)] if str(i) in self.value_embeds else None\n                             for i in range(config.n_layer)]\n        self._ve_dispatch_note = [True]\n        print(f\"[infrarsi-patch] gpt.ve-dispatch: found value_embeds ModuleDict lookup+membership per layer -> set static list of {len(self._ve_by_layer)} entries\", flush=True)"
+        },
+        {
+          "file": "train.py",
+          "old": "            ve = self.value_embeds[str(i)](idx) if str(i) in self.value_embeds else None",
+          "new": "            ve_mod = self._ve_by_layer[i]\n            if self._ve_dispatch_note[0]:\n                self._ve_dispatch_note[0] = False\n                print(\"[infrarsi-patch] gpt.ve-dispatch: active\", flush=True)\n            ve = ve_mod(idx) if ve_mod is not None else None"
+        }
+      ],
+      "predicted_gain_pct": 0.7,
+      "uncertainty_pct": 0.8,
+      "p_feasible": 0.9,
+      "change_class": "execution",
+      "memory": {
+        "direction": "neutral",
+        "gib": 0.0
+      },
+      "rationale": "The same modules feed the same `v` update, only the dispatch changes (list index vs formatted key plus two dict operations), so the arithmetic and the loss are untouched. It is not in the ledger: no entry touches the value-embedding dispatch, and the code review lists only the logits, the attention implementation, rope/contiguous, the optimizer and the dataloader. The reason it is worth a screen now is that the job has nothing else to hide dispatch behind - 99.18% of the 898.4 ms update is the compute phase - and dynamic=False means Dynamo specialises this statement per layer; a membership test on a ModuleDict is the kind of call that ends the trace, and every resulting graph boundary in an 8-block stack costs both a Python re-entry per micro-step and the cross-layer fusion that the neighbouring GEMMs and norms would otherwise get. The estimate is deliberately below 1%: if Dynamo already evaluates membership as a constant, the gain is zero, and the cost of a printed once-flag is a recompile in the warm-up only (the scored window is steps 21-60). The patch carries both required lines: the install line prints from GPT.__init__ what it found (the ModuleDict lookup) and what it set (the static list, with its length), and `active` prints the first time the new dispatch runs in the forward, which is update 1."
+    },
+    {
+      "mechanism": "Land the value-embedding gate mix on the c_v output in place (v.add_(gate*ve)) instead of building a third 256 MiB tensor per layer",
+      "change": {},
+      "patch": {},
+      "site": "train.py CausalSelfAttention.forward: `v = v + gate.unsqueeze(-1) * ve` with v (128x2048x4x128 bf16 = 256 MiB) in the 4 value-embedding layers x 2 micro-steps, forward and backward: the out-of-place add allocates one more full-size buffer and writes it where the product could land on the projection's output, ~2 GiB per update. Evidence: compute is 891.1 ms of 898.4 ms (share 0.9918) with no comm (0.0 ms) and optimizer 4.4 ms, so element-wise buffers of this size are paid in full inside the measured phase, and the code review's own per-layer copy finding puts this class of element-wise buffer traffic at about 2% of the phase - this instance is the smaller part of it, one tensor in 4 of the 8 layers.",
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "class CausalSelfAttention(nn.Module):\n    def __init__(self, config, layer_idx):",
+          "new": "_VE_ADD_NOTE = [True]\nprint(\"[infrarsi-patch] attn.ve-add: found v = v + gate.unsqueeze(-1) * ve out-of-place -> set v.add_(gate.unsqueeze(-1) * ve)\", flush=True)\n\n\nclass CausalSelfAttention(nn.Module):\n    def __init__(self, config, layer_idx):"
+        },
+        {
+          "file": "train.py",
+          "old": "        if ve is not None:\n            ve = ve.view(B, T, self.n_kv_head, self.head_dim)\n            gate = 2 * torch.sigmoid(self.ve_gate(x[..., :self.ve_gate_channels]))\n            v = v + gate.unsqueeze(-1) * ve",
+          "new": "        if ve is not None:\n            ve = ve.view(B, T, self.n_kv_head, self.head_dim)\n            gate = 2 * torch.sigmoid(self.ve_gate(x[..., :self.ve_gate_channels]))\n            v.add_(gate.unsqueeze(-1) * ve)\n            if _VE_ADD_NOTE[0]:\n                _VE_ADD_NOTE[0] = False\n                print(\"[infrarsi-patch] attn.ve-add: active\", flush=True)"
+        }
+      ],
+      "predicted_gain_pct": 0.2,
+      "uncertainty_pct": 0.3,
+      "p_feasible": 0.95,
+      "change_class": "execution",
+      "memory": {
+        "direction": "frees",
+        "gib": 0.25
+      },
+      "rationale": "v = v + gate*ve and v.add_(gate*ve) compute the same values element by element; only the destination changes, so the loss must not move, and autograd is fine with the in-place write because the tensor that attention saves is the modified one. Nothing in the ledger covers it (p4 is the head, p7 the compile mode, p8/p11/p12 the attention kernel choice, p10 the MLP blocking, the rest are knobs), and it is a cheap screen: two edits and two proof lines on a site the review already flags as element-wise buffer traffic. The gain is small because it is only one buffer in 4 of the 8 layers - the c_v output is 256 MiB and it is written twice per value-embedding layer per micro-step instead of once, roughly 2 GiB of the update, and at the A100's ~1.5 TB/s that is about 1.5 ms. It is the last of the per-layer element-wise copies that a patch can remove without touching the head, the compile mode or the attention call, which is why it is worth taking after the two larger byte-shaving moves."
+    }
+  ]
+}
