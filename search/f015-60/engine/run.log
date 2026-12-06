@@ -1,0 +1,151 @@
+18:48:34 [infrarsi] autoresearch-infra-fixed-steps-60-20261206-094834: reference run of the current configuration (progress: $RUN/ws/.infrarsi/runs/autoresearch-infra-fixed-steps-60-20261206-094834/run.log)
+18:48:34 autoresearch-infra-fixed-steps-60-20261206-094834/c0: reference -> AR_STEPS=60 $BENCH/venv/bin/python train.py 
+18:50:00 autoresearch-infra-fixed-steps-60-20261206-094834/c0: GPUs not free: node0: 1 GPU(s) in use before the run (0.0 GiB)
+18:50:00 autoresearch-infra-fixed-steps-60-20261206-094834/c0: reference exit=0 step_time=0.8842706561088562
+18:50:00 [infrarsi] the log shows no phases: one short profiled run of the reference configuration
+18:50:00 autoresearch-infra-fixed-steps-60-20261206-094834/c0: profile -> export PYTHONPATH=$RUN/ws/.infrarsi/runs/autoresearch-infra-fixed-steps-60-20261206-094834/attempts/autoresearch-infra-fixed-steps-60-20261206-094834/c0-profile-a90144eb/tree/.infrarsi_profhook"${PYTHONPATH:+:$PYTHONPATH}" && AR_STEPS=11 $BENCH/venv/bin/python train.py 
+18:50:46 autoresearch-infra-fixed-steps-60-20261206-094834/c0: GPUs not free: node0: 1 GPU(s) in use before the run (0.0 GiB)
+18:50:46 autoresearch-infra-fixed-steps-60-20261206-094834/c0: profile exit=0 step_time=0.9343226253986359
+18:50:46 [infrarsi] phases (profile run): compute 99.2 %, comm 0.0 %, optimizer 0.5 %, idle 0.3 %
+18:50:46 [infrarsi] experience: 11 packs; evidence for the 1 knob moves of this project: covered 0, null 0, partial 0, none 1; no mechanism known for DEVICE_BATCH_SIZE (knobs.<name>.mechanism / states)
+18:50:46 [infrarsi] search: strategy bcomp; budget 16 full runs, 5 h, no GPU-hour cap, no token cap; model deepseek-flash, capability 0.50 (inferred from the model name)
+18:50:46 [infrarsi] code patches on: the search may edit train.py; frozen: prepare.py
+18:50:46 [infrarsi] Ctrl-C stops the search and re-verifies the best candidate so far; Ctrl-C again stops without that
+18:51:23 autoresearch-infra-fixed-steps-60-20261206-094834/c1: screen -> AR_STEPS=60 $BENCH/venv/bin/python train.py 
+18:51:38 autoresearch-infra-fixed-steps-60-20261206-094834/c1: screen exit=1 step_time=None
+18:51:38 [infrarsi] run 1 of 16: c1: invalid (completes): exit code 1, 0/60 updates; the log: torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 512.00 MiB. GPU 0 has a total capacity of 79.14 GiB of which 1; nothing faster than the reference so far
+18:51:38 [search] bcomp: DEVICE_BATCH_SIZE=256 -> invalid (completes: exit code 1, 0/60 updates; the log: torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 512.00 MiB. GPU 0 has a total capacity of 79.14 GiB)
+18:51:55 autoresearch-infra-fixed-steps-60-20261206-094834/c2: screen -> AR_STEPS=60 $BENCH/venv/bin/python train.py 
+18:53:22 autoresearch-infra-fixed-steps-60-20261206-094834/c2: screen exit=0 step_time=0.8913696944713593
+18:53:22 [infrarsi] run 2 of 16: c2: valid, 0.8914 s per update (x0.992 vs the reference); nothing faster than the reference so far
+18:53:22 [search] bcomp: DEVICE_BATCH_SIZE=64 -> screened, -0.80 % vs its base
+18:53:22 autoresearch-infra-fixed-steps-60-20261206-094834/c3: screen -> AR_STEPS=60 $BENCH/venv/bin/python train.py 
+18:53:58 autoresearch-infra-fixed-steps-60-20261206-094834/c3: screen: peak memory unknown - no process wrote it (a full run reads it at its interpreter exit only)
+18:53:58 autoresearch-infra-fixed-steps-60-20261206-094834/c3: GPUs not free: node0: 1 GPU(s) in use before the run (0.0 GiB); node0: 1 GPU(s) in use after the run (0.0 GiB)
+18:53:58 autoresearch-infra-fixed-steps-60-20261206-094834/c3: screen exit=-15 step_time=0.9051545461018881
+18:53:58 [infrarsi] run 3 of 16: c3: stopped early, slower than the best so far; nothing faster than the reference so far
+18:53:58 [search] bcomp: DEVICE_BATCH_SIZE=32 -> aborted (aborted: slower than the incumbent)
+18:57:15 [search] code review: patch, 5 findings, 1 patches queued (train.py): The update is 881 ms of which compute is 874 ms (99.2%), the optimizer 4.3 ms and the residual 2.8 ms, so only work inside the compiled forward/backward can matter and every non-compute cost found (da
+19:02:24 autoresearch-infra-fixed-steps-60-20261206-094834/c4: probe -> AR_STEPS=60 $BENCH/venv/bin/python train.py 
+19:03:01 autoresearch-infra-fixed-steps-60-20261206-094834/c4: probe exit=1 step_time=None
+19:03:01 [infrarsi] probe run of c4 (3 updates): invalid (completes): exit code 1, 0/60 updates; nothing faster than the reference so far
+19:03:01 [search] bcomp: review: train.py: GPT.forward computes the whole micro-batch's logits in fp32: logits = self.lm_head(x); logits = logits -> infeasible (completes: exit code 1, 0/60 updates)
+19:03:01 autoresearch-infra-fixed-steps-60-20261206-094834/c5: probe -> AR_STEPS=60 $BENCH/venv/bin/python train.py 
+19:03:36 autoresearch-infra-fixed-steps-60-20261206-094834/c5: probe: the stopped run: its GPUs are not free yet; waiting up to 300 s
+19:03:46 autoresearch-infra-fixed-steps-60-20261206-094834/c5: probe: the stopped run: the GPUs were free after 10 s
+19:03:46 autoresearch-infra-fixed-steps-60-20261206-094834/c5: probe stopped as planned after 3 updates (exit=-15 from the stop) step_time=0.9547516107559204
+19:03:46 [infrarsi] probe run of c5 (3 updates): valid, 0.9548 s per update (x0.926 vs the reference); nothing faster than the reference so far
+19:03:46 autoresearch-infra-fixed-steps-60-20261206-094834/c5: screen -> AR_STEPS=60 $BENCH/venv/bin/python train.py 
+19:05:38 autoresearch-infra-fixed-steps-60-20261206-094834/c5: screen exit=0 step_time=0.8702035427093506
+19:05:38 [infrarsi] run 4 of 16: c5: valid, 0.8702 s per update (x1.016 vs the reference); the best so far
+19:05:38 [search] bcomp: inductor max-autotune: let torch.compile choose autotuned Triton GEMM configurations and fuse the ReLU^2/square epilogue -> screened, +1.60 % vs its base -> new incumbent
+19:08:40 autoresearch-infra-fixed-steps-60-20261206-094834/c6: probe -> AR_STEPS=60 $BENCH/venv/bin/python train.py 
+19:09:48 autoresearch-infra-fixed-steps-60-20261206-094834/c6: probe: the stopped run: its GPUs are not free yet; waiting up to 300 s
+19:09:58 autoresearch-infra-fixed-steps-60-20261206-094834/c6: probe: the stopped run: the GPUs were free after 10 s
+19:09:58 autoresearch-infra-fixed-steps-60-20261206-094834/c6: probe stopped as planned after 3 updates (exit=-15 from the stop) step_time=1.0720741748809814
+19:09:58 [infrarsi] probe run of c6 (3 updates): valid, 1.072 s per update (x0.825 vs the reference); best so far c5 (x1.016 vs the reference)
+19:09:58 autoresearch-infra-fixed-steps-60-20261206-094834/c6: screen -> AR_STEPS=60 $BENCH/venv/bin/python train.py 
+19:11:55 autoresearch-infra-fixed-steps-60-20261206-094834/c6: screen exit=0 step_time=0.870666790008545
+19:11:55 [infrarsi] run 5 of 16: c6: valid, 0.8707 s per update (x1.016 vs the reference); best so far c5 (x1.016 vs the reference)
+19:11:55 [search] bcomp: Keep the vocab head's softcapped logits in bf16 instead of casting the whole 128*2048*8192 tensor to fp32 before cross_e -> screened, -0.05 % vs its base
+19:11:55 autoresearch-infra-fixed-steps-60-20261206-094834/c7: probe -> AR_STEPS=60 $BENCH/venv/bin/python train.py 
+19:12:53 autoresearch-infra-fixed-steps-60-20261206-094834/c7: probe: the stopped run: its GPUs are not free yet; waiting up to 300 s
+19:13:03 autoresearch-infra-fixed-steps-60-20261206-094834/c7: probe: the stopped run: the GPUs were free after 10 s
+19:13:03 autoresearch-infra-fixed-steps-60-20261206-094834/c7: probe stopped as planned after 3 updates (exit=-15 from the stop) step_time=1.0837115049362183
+19:13:03 [infrarsi] probe run of c7 (3 updates): valid, 1.084 s per update (x0.816 vs the reference); best so far c5 (x1.016 vs the reference)
+19:13:03 autoresearch-infra-fixed-steps-60-20261206-094834/c7: screen -> AR_STEPS=60 $BENCH/venv/bin/python train.py 
+19:15:06 autoresearch-infra-fixed-steps-60-20261206-094834/c7: screen exit=0 step_time=0.8716887056827545
+19:15:06 [infrarsi] run 6 of 16: c7: valid, 0.8717 s per update (x1.014 vs the reference); best so far c5 (x1.016 vs the reference)
+19:15:06 [search] bcomp: Run the two full-window layers (the 'L' positions of the SSSL pattern, layers 3 and 7) through PyTorch's own SDPA flash  -> screened, -0.17 % vs its base
+19:18:29 autoresearch-infra-fixed-steps-60-20261206-094834/c8: probe -> AR_STEPS=60 $BENCH/venv/bin/python train.py 
+19:19:08 autoresearch-infra-fixed-steps-60-20261206-094834/c8: probe exit=1 step_time=None
+19:19:08 [infrarsi] probe run of c8 (3 updates): invalid (completes): exit code 1, 0/60 updates; the log: RuntimeError: Error: accessing tensor output of CUDAGraphs that has been overwritten by a subsequent run. Stack trace: File ; best so far c5 (x1.016 vs the reference)
+19:19:08 [search] bcomp: CUDA graphs: compile in inductor's max-autotune mode with graph capture (mode="max-autotune" instead of "max-autotune-no -> infeasible (completes: exit code 1, 0/60 updates; the log: RuntimeError: Error: accessing tensor output of CUDAGraphs that has been overwritten by a subsequent run. Stack t)
+19:19:08 autoresearch-infra-fixed-steps-60-20261206-094834/c9: probe -> AR_STEPS=60 $BENCH/venv/bin/python train.py 
+19:20:02 autoresearch-infra-fixed-steps-60-20261206-094834/c9: probe: the stopped run: its GPUs are not free yet; waiting up to 300 s
+19:20:12 autoresearch-infra-fixed-steps-60-20261206-094834/c9: probe: the stopped run: the GPUs were free after 10 s
+19:20:12 autoresearch-infra-fixed-steps-60-20261206-094834/c9: probe stopped as planned after 3 updates (exit=-15 from the stop) step_time=1.0707178115844727
+19:20:12 [infrarsi] probe run of c9 (3 updates): valid, 1.071 s per update (x0.826 vs the reference); best so far c5 (x1.016 vs the reference)
+19:20:12 autoresearch-infra-fixed-steps-60-20261206-094834/c9: screen -> AR_STEPS=60 $BENCH/venv/bin/python train.py 
+19:22:14 autoresearch-infra-fixed-steps-60-20261206-094834/c9: screen exit=0 step_time=0.8709294676780701
+19:22:14 [infrarsi] run 7 of 16: c9: valid, 0.8709 s per update (x1.015 vs the reference); best so far c5 (x1.016 vs the reference)
+19:22:14 [search] bcomp: Dense-window dispatch for the two full-window layers (the 'L' positions of the SSSL pattern, layers 3 and 7): give them  -> screened, -0.08 % vs its base
+19:22:15 autoresearch-infra-fixed-steps-60-20261206-094834/c10: probe -> AR_STEPS=60 $BENCH/venv/bin/python train.py 
+19:23:56 autoresearch-infra-fixed-steps-60-20261206-094834/c10: probe: the stopped run: its GPUs are not free yet; waiting up to 300 s
+19:24:06 autoresearch-infra-fixed-steps-60-20261206-094834/c10: probe: the stopped run: the GPUs were free after 10 s
+19:24:06 autoresearch-infra-fixed-steps-60-20261206-094834/c10: probe stopped as planned after 3 updates (exit=-15 from the stop) step_time=1.0453208684921265
+19:24:06 [infrarsi] probe run of c10 (3 updates): valid, 1.045 s per update (x0.846 vs the reference); best so far c5 (x1.016 vs the reference)
+19:24:06 autoresearch-infra-fixed-steps-60-20261206-094834/c10: screen -> AR_STEPS=60 $BENCH/venv/bin/python train.py 
+19:25:04 autoresearch-infra-fixed-steps-60-20261206-094834/c10: screen: peak memory unknown - no process wrote it (a full run reads it at its interpreter exit only)
+19:25:04 autoresearch-infra-fixed-steps-60-20261206-094834/c10: screen: the stopped run: its GPUs are not free yet; waiting up to 300 s
+19:25:15 autoresearch-infra-fixed-steps-60-20261206-094834/c10: screen: the stopped run: the GPUs were free after 10 s
+19:25:15 autoresearch-infra-fixed-steps-60-20261206-094834/c10: screen exit=-15 step_time=0.8824265400568644
+19:25:15 [infrarsi] run 8 of 16: c10: stopped early, slower than the best so far; best so far c5 (x1.016 vs the reference)
+19:25:15 [search] bcomp: Token-chunked vocab head: evaluate the softcapped logits and their cross-entropy one token slice at a time (4 slices of  -> aborted (aborted: slower than the incumbent)
+19:29:50 autoresearch-infra-fixed-steps-60-20261206-094834/c11: probe -> AR_STEPS=60 $BENCH/venv/bin/python train.py 
+19:30:49 autoresearch-infra-fixed-steps-60-20261206-094834/c11: probe: the stopped run: its GPUs are not free yet; waiting up to 300 s
+19:31:00 autoresearch-infra-fixed-steps-60-20261206-094834/c11: probe: the stopped run: the GPUs were free after 10 s
+19:31:00 autoresearch-infra-fixed-steps-60-20261206-094834/c11: probe stopped as planned after 3 updates (exit=-15 from the stop) step_time=0.997604489326477
+19:31:00 [infrarsi] probe run of c11 (3 updates): valid, 0.9976 s per update (x0.886 vs the reference); best so far c5 (x1.016 vs the reference)
+19:31:00 autoresearch-infra-fixed-steps-60-20261206-094834/c11: screen -> AR_STEPS=60 $BENCH/venv/bin/python train.py 
+19:32:54 autoresearch-infra-fixed-steps-60-20261206-094834/c11: screen exit=0 step_time=0.8681089460849762
+19:32:54 [infrarsi] run 9 of 16: c11: valid, 0.8681 s per update (x1.019 vs the reference); the best so far
+19:32:54 [search] bcomp: Let inductor autotune the pointwise/reduction kernels of the already compiled model (max_autotune_pointwise=True plus co -> screened, +0.24 % vs its base
+19:32:54 autoresearch-infra-fixed-steps-60-20261206-094834/c12: probe -> AR_STEPS=60 $BENCH/venv/bin/python train.py 
+19:34:00 autoresearch-infra-fixed-steps-60-20261206-094834/c12: probe: the stopped run: its GPUs are not free yet; waiting up to 300 s
+19:34:10 autoresearch-infra-fixed-steps-60-20261206-094834/c12: probe: the stopped run: the GPUs were free after 10 s
+19:34:10 autoresearch-infra-fixed-steps-60-20261206-094834/c12: probe stopped as planned after 3 updates (exit=-15 from the stop) step_time=1.013871669769287
+19:34:10 [infrarsi] probe run of c12 (3 updates): valid, 1.014 s per update (x0.872 vs the reference); best so far c11 (x1.019 vs the reference)
+19:34:10 autoresearch-infra-fixed-steps-60-20261206-094834/c12: screen -> AR_STEPS=60 $BENCH/venv/bin/python train.py 
+19:36:14 autoresearch-infra-fixed-steps-60-20261206-094834/c12: screen exit=0 step_time=0.8557104110717774
+19:36:14 [infrarsi] run 10 of 16: c12: valid, 0.8557 s per update (x1.033 vs the reference); the best so far
+19:36:14 [search] bcomp: Write the rotary halves straight into one empty_like buffer instead of two y1/y2 temporaries that torch.cat then copies -> screened, +1.68 % vs its base -> new incumbent
+19:36:14 autoresearch-infra-fixed-steps-60-20261206-094834/c13: probe -> AR_STEPS=60 $BENCH/venv/bin/python train.py 
+19:37:48 autoresearch-infra-fixed-steps-60-20261206-094834/c13: probe: the stopped run: its GPUs are not free yet; waiting up to 300 s
+19:37:58 autoresearch-infra-fixed-steps-60-20261206-094834/c13: probe: the stopped run: the GPUs were free after 10 s
+19:37:58 autoresearch-infra-fixed-steps-60-20261206-094834/c13: probe stopped as planned after 3 updates (exit=-15 from the stop) step_time=1.090660810470581
+19:37:58 [infrarsi] probe run of c13 (3 updates): valid, 1.091 s per update (x0.811 vs the reference); best so far c12 (x1.033 vs the reference)
+19:37:58 autoresearch-infra-fixed-steps-60-20261206-094834/c13: screen -> AR_STEPS=60 $BENCH/venv/bin/python train.py 
+19:38:59 autoresearch-infra-fixed-steps-60-20261206-094834/c13: screen: peak memory unknown - no process wrote it (a full run reads it at its interpreter exit only)
+19:38:59 autoresearch-infra-fixed-steps-60-20261206-094834/c13: screen: the stopped run: its GPUs are not free yet; waiting up to 300 s
+19:39:09 autoresearch-infra-fixed-steps-60-20261206-094834/c13: screen: the stopped run: the GPUs were free after 10 s
+19:39:09 autoresearch-infra-fixed-steps-60-20261206-094834/c13: screen exit=-15 step_time=0.8977936108907064
+19:39:09 [infrarsi] run 11 of 16: c13: stopped early, slower than the best so far; best so far c12 (x1.033 vs the reference)
+19:39:09 [search] bcomp: Evaluate the softcap and cross-entropy of the vocab head one quarter of the rows at a time, keeping the lm_head GEMM who -> aborted (aborted: slower than the incumbent)
+19:42:43 autoresearch-infra-fixed-steps-60-20261206-094834/c14: probe -> AR_STEPS=60 $BENCH/venv/bin/python train.py 
+19:44:02 autoresearch-infra-fixed-steps-60-20261206-094834/c14: probe: the stopped run: its GPUs are not free yet; waiting up to 300 s
+19:44:12 autoresearch-infra-fixed-steps-60-20261206-094834/c14: probe: the stopped run: the GPUs were free after 10 s
+19:44:12 autoresearch-infra-fixed-steps-60-20261206-094834/c14: probe stopped as planned after 3 updates (exit=-15 from the stop) step_time=0.9975996017456055
+19:44:12 [infrarsi] probe run of c14 (3 updates): valid, 0.9976 s per update (x0.886 vs the reference); best so far c12 (x1.033 vs the reference)
+19:44:12 autoresearch-infra-fixed-steps-60-20261206-094834/c14: screen -> AR_STEPS=60 $BENCH/venv/bin/python train.py 
+19:46:28 autoresearch-infra-fixed-steps-60-20261206-094834/c14: screen exit=0 step_time=0.851990032196045
+19:46:28 [infrarsi] run 12 of 16: c14: valid, 0.852 s per update (x1.038 vs the reference); the best so far
+19:46:28 [search] bcomp: One fused QKV projection GEMM per layer: compute q, k and v with a single matmul on the concatenated c_q/c_k/c_v weight  -> screened, +0.44 % vs its base
+19:46:28 autoresearch-infra-fixed-steps-60-20261206-094834/c15: probe -> AR_STEPS=60 $BENCH/venv/bin/python train.py 
+20:24:07 autoresearch-infra-fixed-steps-60-20261206-094834/c15: probe stopped as planned after 3 updates (exit=-15 from the stop) step_time=3.3253772258758545
+20:24:07 [infrarsi] probe run of c15 (3 updates): valid, 3.325 s per update (x0.266 vs the reference); best so far c14 (x1.038 vs the reference)
+20:24:07 autoresearch-infra-fixed-steps-60-20261206-094834/c15: screen -> AR_STEPS=60 $BENCH/venv/bin/python train.py 
+20:27:41 autoresearch-infra-fixed-steps-60-20261206-094834/c15: GPUs not free: node0: 1 GPU(s) in use before the run (0.0 GiB); node0: 1 GPU(s) in use after the run (0.0 GiB)
+20:27:41 autoresearch-infra-fixed-steps-60-20261206-094834/c15: screen exit=0 step_time=0.858436930179596
+20:27:41 [infrarsi] run 13 of 16: c15: valid, 0.8584 s per update (x1.030 vs the reference); best so far c14 (x1.038 vs the reference)
+20:27:41 [search] bcomp: Widen inductor's GEMM autotune search space to EXHAUSTIVE for the five matmul shapes of the compiled model, on top of th -> screened, -0.32 % vs its base
+20:27:41 autoresearch-infra-fixed-steps-60-20261206-094834/c16: screen -> AR_STEPS=60 $BENCH/venv/bin/python train.py 
+20:29:25 autoresearch-infra-fixed-steps-60-20261206-094834/c16: screen: peak memory unknown - no process wrote it (a full run reads it at its interpreter exit only)
+20:29:25 autoresearch-infra-fixed-steps-60-20261206-094834/c16: GPUs not free: node0: 1 GPU(s) in use before the run (0.0 GiB); node0: 1 GPU(s) in use after the run (0.0 GiB)
+20:29:25 autoresearch-infra-fixed-steps-60-20261206-094834/c16: screen exit=-15 step_time=0.8654548525810242
+20:29:25 [infrarsi] run 14 of 16: c16: stopped early, slower than the best so far; best so far c14 (x1.038 vs the reference)
+20:29:25 [search] bcomp: DEVICE_BATCH_SIZE=64 + patch:p5 + patch:p12 -> aborted (aborted: slower than the incumbent)
+20:29:25 autoresearch-infra-fixed-steps-60-20261206-094834/c17: screen -> AR_STEPS=60 $BENCH/venv/bin/python train.py 
+20:30:57 autoresearch-infra-fixed-steps-60-20261206-094834/c17: screen: peak memory unknown - no process wrote it (a full run reads it at its interpreter exit only)
+20:30:57 autoresearch-infra-fixed-steps-60-20261206-094834/c17: GPUs not free: node0: 1 GPU(s) in use before the run (0.0 GiB); node0: 1 GPU(s) in use after the run (0.0 GiB)
+20:30:57 autoresearch-infra-fixed-steps-60-20261206-094834/c17: screen exit=-15 step_time=0.8785583178202311
+20:30:57 [infrarsi] run 15 of 16: c17: stopped early, slower than the best so far; best so far c14 (x1.038 vs the reference)
+20:30:57 [search] bcomp: DEVICE_BATCH_SIZE=32 + patch:p5 + patch:p12 -> aborted (aborted: slower than the incumbent)
+20:30:58 [infrarsi] 💾 Resume: infrarsi run --resume $RUN/ws/.infrarsi/runs/autoresearch-infra-fixed-steps-60-20261206-094834 --screens TOTAL (TOTAL includes completed runs; increase other exhausted caps too)
+20:30:58 [infrarsi] promotion: fresh re-runs of the fastest valid candidates against the reference
+20:30:58 autoresearch-infra-fixed-steps-60-20261206-094834/c0: rescore -> AR_STEPS=60 $BENCH/venv/bin/python train.py 
+20:32:24 autoresearch-infra-fixed-steps-60-20261206-094834/c0: rescore exit=0 step_time=0.8844157218933105
+20:32:24 autoresearch-infra-fixed-steps-60-20261206-094834/c14: rescore -> AR_STEPS=60 $BENCH/venv/bin/python train.py 
+20:34:20 autoresearch-infra-fixed-steps-60-20261206-094834/c14: GPUs not free: node0: 1 GPU(s) in use before the run (0.0 GiB); node0: 1 GPU(s) in use after the run (0.0 GiB)
+20:34:20 autoresearch-infra-fixed-steps-60-20261206-094834/c14: rescore exit=0 step_time=0.8520983636379242
+20:34:20 [infrarsi] improved, x1.038 on the fresh re-run; report: $RUN/ws/.infrarsi/runs/autoresearch-infra-fixed-steps-60-20261206-094834/REPORT.md

@@ -1,0 +1,631 @@
+Autotune Choices Stats:
+{"num_choices": 19, "num_triton_choices": 18, "best_kernel": "mm", "best_time": 2.437119960784912, "best_triton_pos": 1, "best_triton_time": 2.766848087310791, "best_triton_kernel": "triton_mm_87", "best_triton_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4"}
+AUTOTUNE mm(262144x512, 512x2048)
+strides: [512, 1], [1, 512]
+dtypes: torch.bfloat16, torch.bfloat16
+  mm 2.4371 ms 100.0% 
+  triton_mm_87 2.7668 ms 88.1% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_81 2.9082 ms 83.8% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_88 2.9512 ms 82.6% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_84 3.1519 ms 77.3% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_83 3.4017 ms 71.6% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_86 3.6659 ms 66.5% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=8
+  triton_mm_89 3.6833 ms 66.2% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=8
+  triton_mm_85 4.0305 ms 60.5% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+  triton_mm_78 4.0991 ms 59.5% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=4
+SingleProcess AUTOTUNE benchmarking takes 1.1783 seconds and 0.0003 seconds precompiling for 19 choices
+Autotune Choices Stats:
+{"num_choices": 19, "num_triton_choices": 18, "best_kernel": "mm", "best_time": 0.6410239934921265, "best_triton_pos": 1, "best_triton_time": 0.7208960056304932, "best_triton_kernel": "triton_mm_160", "best_triton_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4"}
+AUTOTUNE mm(262144x512, 512x512)
+strides: [512, 1], [1, 512]
+dtypes: torch.bfloat16, torch.bfloat16
+  mm 0.6410 ms 100.0% 
+  triton_mm_160 0.7209 ms 88.9% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_159 0.7229 ms 88.7% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_153 0.7690 ms 83.4% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_156 0.8540 ms 75.1% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_155 0.8643 ms 74.2% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_161 0.9472 ms 67.7% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=8
+  triton_mm_158 1.0301 ms 62.2% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=8
+  triton_mm_154 1.0404 ms 61.6% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+  triton_mm_157 1.0527 ms 60.9% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+SingleProcess AUTOTUNE benchmarking takes 0.7438 seconds and 0.0002 seconds precompiling for 19 choices
+Autotune Choices Stats:
+{"num_choices": 19, "num_triton_choices": 18, "best_kernel": "mm", "best_time": 2.1381120681762695, "best_triton_pos": 1, "best_triton_time": 2.712575912475586, "best_triton_kernel": "triton_mm_105", "best_triton_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4"}
+AUTOTUNE mm(262144x2048, 2048x512)
+strides: [2048, 1], [1, 2048]
+dtypes: torch.bfloat16, torch.bfloat16
+  mm 2.1381 ms 100.0% 
+  triton_mm_105 2.7126 ms 78.8% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_106 2.7269 ms 78.4% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_99 2.8109 ms 76.1% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_101 3.1304 ms 68.3% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_102 3.1345 ms 68.2% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_107 3.4284 ms 62.4% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=8
+  triton_mm_103 3.7796 ms 56.6% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+  triton_mm_100 3.7960 ms 56.3% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+  triton_mm_104 3.8277 ms 55.9% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=8
+SingleProcess AUTOTUNE benchmarking takes 1.1055 seconds and 0.0002 seconds precompiling for 19 choices
+Autotune Choices Stats:
+{"num_choices": 13, "num_triton_choices": 12, "best_kernel": "triton_mm_163", "best_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=32, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=2", "best_time": 0.03174399957060814, "best_triton_pos": 0}
+AUTOTUNE mm(262144x32, 32x4)
+strides: [512, 1], [1, 32]
+dtypes: torch.bfloat16, torch.bfloat16
+  triton_mm_163 0.0317 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=32, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=2
+  triton_mm_164 0.0317 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=32, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=2
+  triton_mm_165 0.0317 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=4
+  triton_mm_167 0.0317 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=4
+  triton_mm_168 0.0317 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_169 0.0317 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=4
+  triton_mm_170 0.0317 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_171 0.0317 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+  triton_mm_172 0.0317 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=8
+  triton_mm_173 0.0317 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=8
+SingleProcess AUTOTUNE benchmarking takes 0.1543 seconds and 0.0002 seconds precompiling for 13 choices
+Autotune Choices Stats:
+{"num_choices": 19, "num_triton_choices": 18, "best_kernel": "mm", "best_time": 9.754624366760254, "best_triton_pos": 1, "best_triton_time": 10.93734359741211, "best_triton_kernel": "triton_mm_927", "best_triton_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4"}
+AUTOTUNE mm(262144x512, 512x8192)
+strides: [512, 1], [1, 512]
+dtypes: torch.bfloat16, torch.bfloat16
+  mm 9.7546 ms 100.0% 
+  triton_mm_927 10.9373 ms 89.2% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_921 11.5374 ms 84.5% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_928 11.6306 ms 83.9% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_924 12.8236 ms 76.1% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_923 13.4625 ms 72.5% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_929 14.7528 ms 66.1% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=8
+  triton_mm_926 15.6129 ms 62.5% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=8
+  triton_mm_922 15.9846 ms 61.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+  triton_mm_918 16.1403 ms 60.4% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=4
+SingleProcess AUTOTUNE benchmarking takes 3.1495 seconds and 0.0002 seconds precompiling for 19 choices
+Autotune Choices Stats:
+{"num_choices": 19, "num_triton_choices": 18, "best_kernel": "mm", "best_time": 2.3664638996124268, "best_triton_pos": 1, "best_triton_time": 2.63372802734375, "best_triton_kernel": "triton_mm_999", "best_triton_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4"}
+AUTOTUNE mm(262144x512, 512x2048)
+strides: [512, 1], [2048, 1]
+dtypes: torch.bfloat16, torch.bfloat16
+  mm 2.3665 ms 100.0% 
+  triton_mm_999 2.6337 ms 89.9% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_993 2.8027 ms 84.4% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_1000 2.8621 ms 82.7% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_996 3.2532 ms 72.7% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_995 3.2891 ms 71.9% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_998 3.5533 ms 66.6% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=8
+  triton_mm_1001 3.7335 ms 63.4% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=8
+  triton_mm_994 3.8441 ms 61.6% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+  triton_mm_997 3.9363 ms 60.1% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+SingleProcess AUTOTUNE benchmarking takes 1.1449 seconds and 0.0002 seconds precompiling for 19 choices
+Autotune Choices Stats:
+{"num_choices": 24, "num_triton_choices": 18, "best_kernel": "mm", "best_time": 8.00051212310791, "best_triton_pos": 6, "best_triton_time": 12.378111839294434, "best_triton_kernel": "triton_mm_945", "best_triton_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4"}
+AUTOTUNE mm(8192x262144, 262144x512)
+strides: [1, 8192], [512, 1]
+dtypes: torch.bfloat16, torch.bfloat16
+  mm 8.0005 ms 100.0% 
+  decompose_k_mm_8_split_2 8.0660 ms 99.2% k_split=8
+  decompose_k_mm_16_split_3 8.2350 ms 97.2% k_split=16
+  decompose_k_mm_2_split_0 8.3630 ms 95.7% k_split=2
+  decompose_k_mm_4_split_1 8.4337 ms 94.9% k_split=4
+  decompose_k_mm_32_split_4 8.5760 ms 93.3% k_split=32
+  triton_mm_945 12.3781 ms 64.6% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_940 13.0171 ms 61.5% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+  triton_mm_946 13.1717 ms 60.7% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_943 13.8701 ms 57.7% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+SingleProcess AUTOTUNE benchmarking takes 9.6536 seconds and 0.0002 seconds precompiling for 24 choices
+Autotune Choices Stats:
+{"num_choices": 26, "num_triton_choices": 18, "best_kernel": "mm", "best_time": 2.141184091567993, "best_triton_pos": 8, "best_triton_time": 4.085760116577148, "best_triton_kernel": "triton_mm_983", "best_triton_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=8"}
+AUTOTUNE mm(512x262144, 262144x2048)
+strides: [1, 512], [2048, 1]
+dtypes: torch.bfloat16, torch.bfloat16
+  mm 2.1412 ms 100.0% 
+  decompose_k_mm_16_split_8 2.1617 ms 99.1% k_split=16
+  decompose_k_mm_32_split_9 2.3921 ms 89.5% k_split=32
+  decompose_k_mm_64_split_10 2.4699 ms 86.7% k_split=64
+  decompose_k_mm_4_split_6 2.4863 ms 86.1% k_split=4
+  decompose_k_mm_128_split_11 2.5098 ms 85.3% k_split=128
+  decompose_k_mm_8_split_7 2.6604 ms 80.5% k_split=8
+  decompose_k_mm_2_split_5 3.2420 ms 66.0% k_split=2
+  triton_mm_983 4.0858 ms 52.4% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=8
+  triton_mm_982 4.1226 ms 51.9% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+SingleProcess AUTOTUNE benchmarking takes 11.4383 seconds and 0.0003 seconds precompiling for 26 choices
+Autotune Choices Stats:
+{"num_choices": 26, "num_triton_choices": 18, "best_kernel": "mm", "best_time": 2.011136054992676, "best_triton_pos": 8, "best_triton_time": 4.122623920440674, "best_triton_kernel": "triton_mm_1018", "best_triton_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4"}
+AUTOTUNE mm(2048x262144, 262144x512)
+strides: [1, 2048], [512, 1]
+dtypes: torch.bfloat16, torch.bfloat16
+  mm 2.0111 ms 100.0% 
+  decompose_k_mm_8_split_14 2.1494 ms 93.6% k_split=8
+  decompose_k_mm_16_split_15 2.1606 ms 93.1% k_split=16
+  decompose_k_mm_32_split_16 2.3869 ms 84.3% k_split=32
+  decompose_k_mm_128_split_18 2.4873 ms 80.9% k_split=128
+  decompose_k_mm_4_split_13 2.5006 ms 80.4% k_split=4
+  decompose_k_mm_64_split_17 2.5088 ms 80.2% k_split=64
+  decompose_k_mm_2_split_12 3.2338 ms 62.2% k_split=2
+  triton_mm_1018 4.1226 ms 48.8% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_1019 4.1277 ms 48.7% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=8
+SingleProcess AUTOTUNE benchmarking takes 3.0650 seconds and 0.0002 seconds precompiling for 26 choices
+Autotune Choices Stats:
+{"num_choices": 28, "num_triton_choices": 18, "best_kernel": "mm", "best_time": 0.6072319746017456, "best_triton_pos": 10, "best_triton_time": 1.423359990119934, "best_triton_kernel": "triton_mm_1046", "best_triton_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=128, BLOCK_M=64, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=4"}
+AUTOTUNE mm(512x262144, 262144x512)
+strides: [1, 512], [512, 1]
+dtypes: torch.bfloat16, torch.bfloat16
+  mm 0.6072 ms 100.0% 
+  decompose_k_mm_32_split_23 0.6380 ms 95.2% k_split=32
+  decompose_k_mm_64_split_24 0.6820 ms 89.0% k_split=64
+  decompose_k_mm_128_split_25 0.6820 ms 89.0% k_split=128
+  decompose_k_mm_16_split_22 0.6953 ms 87.3% k_split=16
+  decompose_k_mm_256_split_26 0.7700 ms 78.9% k_split=256
+  decompose_k_mm_8_split_21 0.7967 ms 76.2% k_split=8
+  decompose_k_mm_2_split_19 1.0260 ms 59.2% k_split=2
+  decompose_k_mm_512_split_27 1.0701 ms 56.7% k_split=512
+  decompose_k_mm_4_split_20 1.0813 ms 56.2% k_split=4
+SingleProcess AUTOTUNE benchmarking takes 11.6232 seconds and 0.0002 seconds precompiling for 28 choices
+Autotune Choices Stats:
+{"num_choices": 22, "num_triton_choices": 11, "best_kernel": "decompose_k_mm_512_split_36", "best_kernel_desc": "k_split=512", "best_time": 0.05119999870657921, "best_triton_pos": 10, "best_triton_time": 0.9359359741210938, "best_triton_kernel": "triton_mm_1083", "best_triton_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=128, BLOCK_M=16, BLOCK_N=32, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=2"}
+AUTOTUNE mm(4x262144, 262144x32)
+strides: [1, 4], [512, 1]
+dtypes: torch.bfloat16, torch.bfloat16
+  decompose_k_mm_512_split_36 0.0512 ms 100.0% k_split=512
+  decompose_k_mm_1024_split_37 0.0512 ms 100.0% k_split=1024
+  decompose_k_mm_256_split_35 0.0522 ms 98.0% k_split=256
+  mm 0.0543 ms 94.3% 
+  decompose_k_mm_128_split_34 0.0584 ms 87.7% k_split=128
+  decompose_k_mm_64_split_33 0.0737 ms 69.4% k_split=64
+  decompose_k_mm_32_split_32 0.1311 ms 39.1% k_split=32
+  decompose_k_mm_16_split_31 0.2468 ms 20.7% k_split=16
+  decompose_k_mm_8_split_30 0.4710 ms 10.9% k_split=8
+  decompose_k_mm_4_split_29 0.9206 ms 5.6% k_split=4
+SingleProcess AUTOTUNE benchmarking takes 6.5252 seconds and 0.0002 seconds precompiling for 22 choices
+Autotune Choices Stats:
+{"num_choices": 19, "num_triton_choices": 18, "best_kernel": "mm", "best_time": 7.90118408203125, "best_triton_pos": 1, "best_triton_time": 10.459136009216309, "best_triton_kernel": "triton_mm_964", "best_triton_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4"}
+AUTOTUNE mm(262144x8192, 8192x512)
+strides: [8192, 1], [512, 1]
+dtypes: torch.bfloat16, torch.bfloat16
+  mm 7.9012 ms 100.0% 
+  triton_mm_964 10.4591 ms 75.5% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_963 10.8329 ms 72.9% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_957 11.6081 ms 68.1% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_965 12.1272 ms 65.2% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=8
+  triton_mm_959 12.6638 ms 62.4% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_960 13.1707 ms 60.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_958 13.7513 ms 57.5% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+  triton_mm_962 13.9018 ms 56.8% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=8
+  triton_mm_961 15.0856 ms 52.4% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+SingleProcess AUTOTUNE benchmarking takes 2.6901 seconds and 0.0002 seconds precompiling for 19 choices
+Autotune Choices Stats:
+{"num_choices": 19, "num_triton_choices": 18, "best_kernel": "mm", "best_time": 2.3050239086151123, "best_triton_pos": 1, "best_triton_time": 2.6408960819244385, "best_triton_kernel": "triton_mm_1035", "best_triton_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4"}
+AUTOTUNE mm(262144x2048, 2048x512)
+strides: [2048, 1], [512, 1]
+dtypes: torch.bfloat16, torch.bfloat16
+  mm 2.3050 ms 100.0% 
+  triton_mm_1035 2.6409 ms 87.3% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_1036 2.8088 ms 82.1% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_1029 2.9000 ms 79.5% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_1032 3.0228 ms 76.3% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_1031 3.1631 ms 72.9% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_1037 3.3321 ms 69.2% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=8
+  triton_mm_1030 3.4396 ms 67.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+  triton_mm_1034 3.6680 ms 62.8% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=8
+  triton_mm_1027 3.9823 ms 57.9% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=64, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=8
+SingleProcess AUTOTUNE benchmarking takes 1.0941 seconds and 0.0002 seconds precompiling for 19 choices
+Autotune Choices Stats:
+{"num_choices": 19, "num_triton_choices": 18, "best_kernel": "mm", "best_time": 0.6748160123825073, "best_triton_pos": 1, "best_triton_time": 0.7106559872627258, "best_triton_kernel": "triton_mm_1071", "best_triton_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4"}
+AUTOTUNE mm(262144x512, 512x512)
+strides: [512, 1], [512, 1]
+dtypes: torch.bfloat16, torch.bfloat16
+  mm 0.6748 ms 100.0% 
+  triton_mm_1071 0.7107 ms 95.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_1072 0.7148 ms 94.4% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_1065 0.7619 ms 88.6% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_1068 0.8161 ms 82.7% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_1067 0.8878 ms 76.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_1073 0.9830 ms 68.6% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=8
+  triton_mm_1066 0.9871 ms 68.4% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+  triton_mm_1070 1.0035 ms 67.2% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=8
+  triton_mm_1069 1.0199 ms 66.2% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+SingleProcess AUTOTUNE benchmarking takes 0.7312 seconds and 0.0002 seconds precompiling for 19 choices
+Autotune Choices Stats:
+{"num_choices": 15, "num_triton_choices": 14, "best_kernel": "triton_mm_1089", "best_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=16, BLOCK_M=64, BLOCK_N=32, EVEN_K=False, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=4", "best_time": 0.016383999958634377, "best_triton_pos": 0}
+AUTOTUNE mm(262144x4, 4x32)
+strides: [4, 1], [32, 1]
+dtypes: torch.bfloat16, torch.bfloat16
+  triton_mm_1089 0.0164 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=16, BLOCK_M=64, BLOCK_N=32, EVEN_K=False, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=4
+  triton_mm_1091 0.0164 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=16, BLOCK_M=64, BLOCK_N=32, EVEN_K=False, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=8
+  triton_mm_1092 0.0164 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=16, BLOCK_M=64, BLOCK_N=32, EVEN_K=False, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_1093 0.0164 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=16, BLOCK_M=64, BLOCK_N=32, EVEN_K=False, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+  triton_mm_1095 0.0164 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=16, BLOCK_M=128, BLOCK_N=32, EVEN_K=False, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_1096 0.0164 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=16, BLOCK_M=128, BLOCK_N=32, EVEN_K=False, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+  triton_mm_1097 0.0164 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=16, BLOCK_M=128, BLOCK_N=32, EVEN_K=False, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=8
+  triton_mm_1098 0.0164 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=16, BLOCK_M=128, BLOCK_N=32, EVEN_K=False, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=8
+  triton_mm_1085 0.0174 ms 94.1% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=16, BLOCK_M=32, BLOCK_N=32, EVEN_K=False, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=1, num_warps=2
+  triton_mm_1086 0.0174 ms 94.1% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=16, BLOCK_M=32, BLOCK_N=32, EVEN_K=False, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=4
+SingleProcess AUTOTUNE benchmarking takes 0.1615 seconds and 0.0002 seconds precompiling for 15 choices
+Vocab size: 8,192
+Model config: {'sequence_len': 2048, 'vocab_size': 8192, 'n_layer': 8, 'n_head': 4, 'n_kv_head': 4, 'n_embd': 512, 'window_pattern': 'SSSL'}
+Parameter counts:
+  wte                     : 4,194,304
+  value_embeds            : 16,777,216
+  lm_head                 : 4,194,304
+  transformer_matrices    : 25,166,336
+  scalars                 : 16
+  total                   : 50,332,176
+Estimated FLOPs per token: 2.390784e+08
+Scaling AdamW LRs by 1/sqrt(512/768) = 1.224745
+[infrarsi-patch] compile-autotune: found torch.compile(model, dynamic=False) -> set mode=max-autotune-no-cudagraphs
+[infrarsi-patch] compile-autotune: active
+Time budget: 300s
+Gradient accumulation steps: 2
+step 00000 (0.0%) | loss: 9.011578 | lrm: 1.00 | dt: 139499ms | tok/sec: 3,758 | mfu: 0.1% | epoch: 1 | remaining: 300s
+step 00001 (0.3%) | loss: 9.187579 | lrm: 1.00 | dt: 852ms | tok/sec: 615,593 | mfu: 14.9% | epoch: 1 | remaining: 300s
+step 00002 (0.6%) | loss: 8.968433 | lrm: 1.00 | dt: 857ms | tok/sec: 611,597 | mfu: 14.8% | epoch: 1 | remaining: 300s
+step 00003 (0.9%) | loss: 8.521757 | lrm: 1.00 | dt: 859ms | tok/sec: 610,665 | mfu: 14.8% | epoch: 1 | remaining: 300s
+step 00004 (1.1%) | loss: 8.144020 | lrm: 1.00 | dt: 855ms | tok/sec: 612,938 | mfu: 14.8% | epoch: 1 | remaining: 300s
+step 00005 (1.4%) | loss: 7.762156 | lrm: 1.00 | dt: 861ms | tok/sec: 609,270 | mfu: 14.7% | epoch: 1 | remaining: 300s
+step 00006 (1.7%) | loss: 7.456967 | lrm: 1.00 | dt: 860ms | tok/sec: 609,921 | mfu: 14.7% | epoch: 1 | remaining: 300s
+step 00007 (2.0%) | loss: 7.204861 | lrm: 1.00 | dt: 862ms | tok/sec: 608,326 | mfu: 14.7% | epoch: 1 | remaining: 300s
+step 00008 (2.3%) | loss: 6.991360 | lrm: 1.00 | dt: 861ms | tok/sec: 608,844 | mfu: 14.7% | epoch: 1 | remaining: 300s
+step 00009 (2.6%) | loss: 6.806590 | lrm: 1.00 | dt: 861ms | tok/sec: 608,836 | mfu: 14.7% | epoch: 1 | remaining: 300s
+step 00010 (2.9%) | loss: 6.645552 | lrm: 1.00 | dt: 863ms | tok/sec: 607,540 | mfu: 14.7% | epoch: 1 | remaining: 300s
+step 00011 (3.1%) | loss: 6.509142 | lrm: 1.00 | dt: 860ms | tok/sec: 609,357 | mfu: 14.7% | epoch: 1 | remaining: 299s
+step 00012 (3.4%) | loss: 6.387564 | lrm: 1.00 | dt: 863ms | tok/sec: 607,501 | mfu: 14.7% | epoch: 1 | remaining: 298s
+step 00013 (3.7%) | loss: 6.278666 | lrm: 1.00 | dt: 865ms | tok/sec: 606,420 | mfu: 14.7% | epoch: 1 | remaining: 297s
+step 00014 (4.0%) | loss: 6.186175 | lrm: 1.00 | dt: 864ms | tok/sec: 606,473 | mfu: 14.7% | epoch: 1 | remaining: 297s
+step 00015 (4.3%) | loss: 6.102662 | lrm: 1.00 | dt: 864ms | tok/sec: 606,990 | mfu: 14.7% | epoch: 1 | remaining: 296s
+step 00016 (4.6%) | loss: 6.030430 | lrm: 1.00 | dt: 866ms | tok/sec: 605,643 | mfu: 14.6% | epoch: 1 | remaining: 295s
+step 00017 (4.9%) | loss: 5.961723 | lrm: 1.00 | dt: 866ms | tok/sec: 605,272 | mfu: 14.6% | epoch: 1 | remaining: 294s
+step 00018 (5.1%) | loss: 5.899980 | lrm: 1.00 | dt: 867ms | tok/sec: 604,729 | mfu: 14.6% | epoch: 1 | remaining: 293s
+step 00019 (5.4%) | loss: 5.842099 | lrm: 1.00 | dt: 866ms | tok/sec: 605,430 | mfu: 14.6% | epoch: 1 | remaining: 292s
+step 00020 (5.7%) | loss: 5.789259 | lrm: 1.00 | dt: 867ms | tok/sec: 604,759 | mfu: 14.6% | epoch: 1 | remaining: 291s
+step 00021 (6.0%) | loss: 5.740069 | lrm: 1.00 | dt: 867ms | tok/sec: 604,824 | mfu: 14.6% | epoch: 1 | remaining: 290s
+step 00022 (6.3%) | loss: 5.696258 | lrm: 1.00 | dt: 866ms | tok/sec: 605,731 | mfu: 14.6% | epoch: 1 | remaining: 290s
+step 00023 (6.6%) | loss: 5.651942 | lrm: 1.00 | dt: 867ms | tok/sec: 604,610 | mfu: 14.6% | epoch: 1 | remaining: 289s
+step 00024 (6.9%) | loss: 5.610100 | lrm: 1.00 | dt: 867ms | tok/sec: 604,814 | mfu: 14.6% | epoch: 1 | remaining: 288s
+step 00025 (7.1%) | loss: 5.571575 | lrm: 1.00 | dt: 866ms | tok/sec: 605,153 | mfu: 14.6% | epoch: 1 | remaining: 287s
+step 00026 (7.4%) | loss: 5.535321 | lrm: 1.00 | dt: 868ms | tok/sec: 603,944 | mfu: 14.6% | epoch: 1 | remaining: 286s
+step 00027 (7.7%) | loss: 5.500848 | lrm: 1.00 | dt: 868ms | tok/sec: 603,952 | mfu: 14.6% | epoch: 1 | remaining: 285s
+step 00028 (8.0%) | loss: 5.469802 | lrm: 1.00 | dt: 867ms | tok/sec: 604,699 | mfu: 14.6% | epoch: 1 | remaining: 284s
+step 00029 (8.3%) | loss: 5.438408 | lrm: 1.00 | dt: 869ms | tok/sec: 603,433 | mfu: 14.6% | epoch: 1 | remaining: 284s
+step 00030 (8.6%) | loss: 5.405902 | lrm: 1.00 | dt: 867ms | tok/sec: 604,586 | mfu: 14.6% | epoch: 1 | remaining: 283s
+step 00031 (8.9%) | loss: 5.374309 | lrm: 1.00 | dt: 868ms | tok/sec: 603,679 | mfu: 14.6% | epoch: 1 | remaining: 282s
+step 00032 (9.1%) | loss: 5.345596 | lrm: 1.00 | dt: 871ms | tok/sec: 602,257 | mfu: 14.6% | epoch: 1 | remaining: 281s
+step 00033 (9.4%) | loss: 5.318002 | lrm: 1.00 | dt: 869ms | tok/sec: 603,376 | mfu: 14.6% | epoch: 1 | remaining: 280s
+step 00034 (9.7%) | loss: 5.285459 | lrm: 1.00 | dt: 869ms | tok/sec: 603,024 | mfu: 14.6% | epoch: 1 | remaining: 279s
+step 00035 (10.0%) | loss: 5.256730 | lrm: 1.00 | dt: 871ms | tok/sec: 601,967 | mfu: 14.5% | epoch: 1 | remaining: 278s
+step 00036 (10.3%) | loss: 5.229033 | lrm: 1.00 | dt: 869ms | tok/sec: 603,215 | mfu: 14.6% | epoch: 1 | remaining: 277s
+step 00037 (10.6%) | loss: 5.201159 | lrm: 1.00 | dt: 869ms | tok/sec: 603,014 | mfu: 14.6% | epoch: 1 | remaining: 277s
+step 00038 (10.9%) | loss: 5.172638 | lrm: 1.00 | dt: 870ms | tok/sec: 602,945 | mfu: 14.6% | epoch: 1 | remaining: 276s
+step 00039 (11.1%) | loss: 5.144974 | lrm: 1.00 | dt: 870ms | tok/sec: 602,397 | mfu: 14.6% | epoch: 1 | remaining: 275s
+step 00040 (11.4%) | loss: 5.116693 | lrm: 1.00 | dt: 870ms | tok/sec: 602,396 | mfu: 14.6% | epoch: 1 | remaining: 274s
+step 00041 (11.7%) | loss: 5.090357 | lrm: 1.00 | dt: 870ms | tok/sec: 602,777 | mfu: 14.6% | epoch: 1 | remaining: 273s
+step 00042 (12.0%) | loss: 5.064722 | lrm: 1.00 | dt: 869ms | tok/sec: 603,492 | mfu: 14.6% | epoch: 1 | remaining: 272s
+step 00043 (12.3%) | loss: 5.037501 | lrm: 1.00 | dt: 871ms | tok/sec: 602,152 | mfu: 14.5% | epoch: 1 | remaining: 271s
+step 00044 (12.6%) | loss: 5.011086 | lrm: 1.00 | dt: 872ms | tok/sec: 601,223 | mfu: 14.5% | epoch: 1 | remaining: 271s
+step 00045 (12.9%) | loss: 4.984401 | lrm: 1.00 | dt: 872ms | tok/sec: 601,032 | mfu: 14.5% | epoch: 1 | remaining: 270s
+step 00046 (13.1%) | loss: 4.958492 | lrm: 1.00 | dt: 872ms | tok/sec: 601,426 | mfu: 14.5% | epoch: 1 | remaining: 269s
+step 00047 (13.4%) | loss: 4.925527 | lrm: 1.00 | dt: 872ms | tok/sec: 601,192 | mfu: 14.5% | epoch: 1 | remaining: 268s
+step 00048 (13.7%) | loss: 4.904976 | lrm: 1.00 | dt: 870ms | tok/sec: 602,661 | mfu: 14.6% | epoch: 1 | remaining: 267s
+step 00049 (14.0%) | loss: 4.877525 | lrm: 1.00 | dt: 872ms | tok/sec: 601,532 | mfu: 14.5% | epoch: 1 | remaining: 266s
+step 00050 (14.3%) | loss: 4.849977 | lrm: 1.00 | dt: 873ms | tok/sec: 600,897 | mfu: 14.5% | epoch: 1 | remaining: 265s
+step 00051 (14.6%) | loss: 4.827090 | lrm: 1.00 | dt: 872ms | tok/sec: 601,294 | mfu: 14.5% | epoch: 1 | remaining: 264s
+step 00052 (14.9%) | loss: 4.802402 | lrm: 1.00 | dt: 873ms | tok/sec: 600,744 | mfu: 14.5% | epoch: 1 | remaining: 264s
+step 00053 (15.1%) | loss: 4.777730 | lrm: 1.00 | dt: 871ms | tok/sec: 601,984 | mfu: 14.5% | epoch: 1 | remaining: 263s
+step 00054 (15.4%) | loss: 4.753715 | lrm: 1.00 | dt: 873ms | tok/sec: 600,445 | mfu: 14.5% | epoch: 1 | remaining: 262s
+step 00055 (15.7%) | loss: 4.731189 | lrm: 1.00 | dt: 872ms | tok/sec: 600,995 | mfu: 14.5% | epoch: 1 | remaining: 261s
+step 00056 (16.0%) | loss: 4.710902 | lrm: 1.00 | dt: 872ms | tok/sec: 601,561 | mfu: 14.5% | epoch: 1 | remaining: 260s
+step 00057 (16.3%) | loss: 4.690049 | lrm: 1.00 | dt: 873ms | tok/sec: 600,643 | mfu: 14.5% | epoch: 1 | remaining: 259s
+step 00058 (16.6%) | loss: 4.662722 | lrm: 1.00 | dt: 873ms | tok/sec: 600,573 | mfu: 14.5% | epoch: 1 | remaining: 258s
+step 00059 (16.9%) | loss: 4.641835 | lrm: 1.00 | dt: 871ms | tok/sec: 601,906 | mfu: 14.5% | epoch: 1 | remaining: 257s
+step 00060 (17.1%) | loss: 4.619055 | lrm: 1.00 | dt: 874ms | tok/sec: 599,754 | mfu: 14.5% | epoch: 1 | remaining: 257s
+step 00061 (17.4%) | loss: 4.593979 | lrm: 1.00 | dt: 872ms | tok/sec: 601,123 | mfu: 14.5% | epoch: 1 | remaining: 256s
+step 00062 (17.7%) | loss: 4.573562 | lrm: 1.00 | dt: 873ms | tok/sec: 600,340 | mfu: 14.5% | epoch: 1 | remaining: 255s
+step 00063 (18.0%) | loss: 4.549147 | lrm: 1.00 | dt: 871ms | tok/sec: 602,034 | mfu: 14.5% | epoch: 1 | remaining: 254s
+step 00064 (18.3%) | loss: 4.525815 | lrm: 1.00 | dt: 874ms | tok/sec: 599,809 | mfu: 14.5% | epoch: 1 | remaining: 253s
+step 00065 (18.6%) | loss: 4.498475 | lrm: 1.00 | dt: 873ms | tok/sec: 600,794 | mfu: 14.5% | epoch: 1 | remaining: 252s
+step 00066 (18.9%) | loss: 4.475057 | lrm: 1.00 | dt: 874ms | tok/sec: 599,746 | mfu: 14.5% | epoch: 1 | remaining: 251s
+step 00067 (19.1%) | loss: 4.452502 | lrm: 1.00 | dt: 873ms | tok/sec: 600,635 | mfu: 14.5% | epoch: 1 | remaining: 250s
+step 00068 (19.4%) | loss: 4.432228 | lrm: 1.00 | dt: 873ms | tok/sec: 600,382 | mfu: 14.5% | epoch: 1 | remaining: 250s
+step 00069 (19.7%) | loss: 4.410079 | lrm: 1.00 | dt: 873ms | tok/sec: 600,847 | mfu: 14.5% | epoch: 1 | remaining: 249s
+step 00070 (20.0%) | loss: 4.387674 | lrm: 1.00 | dt: 874ms | tok/sec: 600,009 | mfu: 14.5% | epoch: 1 | remaining: 248s
+step 00071 (20.3%) | loss: 4.369358 | lrm: 1.00 | dt: 873ms | tok/sec: 600,682 | mfu: 14.5% | epoch: 1 | remaining: 247s
+step 00072 (20.6%) | loss: 4.345191 | lrm: 1.00 | dt: 873ms | tok/sec: 600,578 | mfu: 14.5% | epoch: 1 | remaining: 246s
+step 00073 (20.9%) | loss: 4.318270 | lrm: 1.00 | dt: 874ms | tok/sec: 600,132 | mfu: 14.5% | epoch: 1 | remaining: 245s
+step 00074 (21.1%) | loss: 4.292568 | lrm: 1.00 | dt: 873ms | tok/sec: 600,574 | mfu: 14.5% | epoch: 1 | remaining: 244s
+step 00075 (21.4%) | loss: 4.272417 | lrm: 1.00 | dt: 875ms | tok/sec: 599,477 | mfu: 14.5% | epoch: 1 | remaining: 243s
+step 00076 (21.7%) | loss: 4.252378 | lrm: 1.00 | dt: 873ms | tok/sec: 600,219 | mfu: 14.5% | epoch: 1 | remaining: 243s
+step 00077 (22.0%) | loss: 4.234214 | lrm: 1.00 | dt: 874ms | tok/sec: 600,127 | mfu: 14.5% | epoch: 1 | remaining: 242s
+step 00078 (22.3%) | loss: 4.209919 | lrm: 1.00 | dt: 873ms | tok/sec: 600,828 | mfu: 14.5% | epoch: 1 | remaining: 241s
+step 00079 (22.6%) | loss: 4.189543 | lrm: 1.00 | dt: 874ms | tok/sec: 599,838 | mfu: 14.5% | epoch: 1 | remaining: 240s
+step 00080 (22.9%) | loss: 4.169061 | lrm: 1.00 | dt: 873ms | tok/sec: 600,637 | mfu: 14.5% | epoch: 1 | remaining: 239s
+step 00081 (23.1%) | loss: 4.147378 | lrm: 1.00 | dt: 874ms | tok/sec: 600,050 | mfu: 14.5% | epoch: 1 | remaining: 238s
+step 00082 (23.4%) | loss: 4.126599 | lrm: 1.00 | dt: 873ms | tok/sec: 600,366 | mfu: 14.5% | epoch: 1 | remaining: 237s
+step 00083 (23.7%) | loss: 4.106361 | lrm: 1.00 | dt: 873ms | tok/sec: 600,858 | mfu: 14.5% | epoch: 1 | remaining: 236s
+step 00084 (24.0%) | loss: 4.088969 | lrm: 1.00 | dt: 873ms | tok/sec: 600,339 | mfu: 14.5% | epoch: 1 | remaining: 236s
+step 00085 (24.3%) | loss: 4.074643 | lrm: 1.00 | dt: 875ms | tok/sec: 599,078 | mfu: 14.5% | epoch: 1 | remaining: 235s
+step 00086 (24.6%) | loss: 4.057212 | lrm: 1.00 | dt: 872ms | tok/sec: 600,968 | mfu: 14.5% | epoch: 1 | remaining: 234s
+step 00087 (24.9%) | loss: 4.038223 | lrm: 1.00 | dt: 873ms | tok/sec: 600,648 | mfu: 14.5% | epoch: 1 | remaining: 233s
+step 00088 (25.1%) | loss: 4.015861 | lrm: 1.00 | dt: 873ms | tok/sec: 600,526 | mfu: 14.5% | epoch: 1 | remaining: 232s
+step 00089 (25.4%) | loss: 3.994866 | lrm: 1.00 | dt: 873ms | tok/sec: 600,456 | mfu: 14.5% | epoch: 1 | remaining: 231s
+step 00090 (25.7%) | loss: 3.980698 | lrm: 1.00 | dt: 873ms | tok/sec: 600,294 | mfu: 14.5% | epoch: 1 | remaining: 230s
+step 00091 (26.0%) | loss: 3.964243 | lrm: 1.00 | dt: 874ms | tok/sec: 599,938 | mfu: 14.5% | epoch: 1 | remaining: 229s
+step 00092 (26.3%) | loss: 3.945506 | lrm: 1.00 | dt: 873ms | tok/sec: 600,506 | mfu: 14.5% | epoch: 1 | remaining: 229s
+step 00093 (26.6%) | loss: 3.932579 | lrm: 1.00 | dt: 872ms | tok/sec: 600,963 | mfu: 14.5% | epoch: 1 | remaining: 228s
+step 00094 (26.9%) | loss: 3.916568 | lrm: 1.00 | dt: 872ms | tok/sec: 601,006 | mfu: 14.5% | epoch: 1 | remaining: 227s
+step 00095 (27.1%) | loss: 3.903020 | lrm: 1.00 | dt: 874ms | tok/sec: 600,036 | mfu: 14.5% | epoch: 1 | remaining: 226s
+step 00096 (27.4%) | loss: 3.892132 | lrm: 1.00 | dt: 874ms | tok/sec: 599,862 | mfu: 14.5% | epoch: 1 | remaining: 225s
+step 00097 (27.7%) | loss: 3.875377 | lrm: 1.00 | dt: 874ms | tok/sec: 599,728 | mfu: 14.5% | epoch: 1 | remaining: 224s
+step 00098 (28.0%) | loss: 3.864200 | lrm: 1.00 | dt: 875ms | tok/sec: 599,347 | mfu: 14.5% | epoch: 1 | remaining: 223s
+step 00099 (28.3%) | loss: 3.851161 | lrm: 1.00 | dt: 873ms | tok/sec: 600,411 | mfu: 14.5% | epoch: 1 | remaining: 222s
+step 00100 (28.6%) | loss: 3.840401 | lrm: 1.00 | dt: 874ms | tok/sec: 600,071 | mfu: 14.5% | epoch: 1 | remaining: 222s
+step 00101 (28.9%) | loss: 3.824756 | lrm: 1.00 | dt: 874ms | tok/sec: 600,146 | mfu: 14.5% | epoch: 1 | remaining: 221s
+step 00102 (29.1%) | loss: 3.811188 | lrm: 1.00 | dt: 874ms | tok/sec: 599,612 | mfu: 14.5% | epoch: 1 | remaining: 220s
+step 00103 (29.4%) | loss: 3.801207 | lrm: 1.00 | dt: 874ms | tok/sec: 599,699 | mfu: 14.5% | epoch: 1 | remaining: 219s
+step 00104 (29.7%) | loss: 3.781670 | lrm: 1.00 | dt: 873ms | tok/sec: 600,531 | mfu: 14.5% | epoch: 1 | remaining: 218s
+step 00105 (30.0%) | loss: 3.772087 | lrm: 1.00 | dt: 874ms | tok/sec: 599,781 | mfu: 14.5% | epoch: 1 | remaining: 217s
+step 00106 (30.3%) | loss: 3.762970 | lrm: 1.00 | dt: 874ms | tok/sec: 600,111 | mfu: 14.5% | epoch: 1 | remaining: 216s
+step 00107 (30.6%) | loss: 3.750514 | lrm: 1.00 | dt: 873ms | tok/sec: 600,466 | mfu: 14.5% | epoch: 1 | remaining: 215s
+step 00108 (30.9%) | loss: 3.743415 | lrm: 1.00 | dt: 873ms | tok/sec: 600,710 | mfu: 14.5% | epoch: 1 | remaining: 215s
+step 00109 (31.1%) | loss: 3.727700 | lrm: 1.00 | dt: 873ms | tok/sec: 600,685 | mfu: 14.5% | epoch: 1 | remaining: 214s
+step 00110 (31.4%) | loss: 3.718601 | lrm: 1.00 | dt: 873ms | tok/sec: 600,274 | mfu: 14.5% | epoch: 1 | remaining: 213s
+step 00111 (31.7%) | loss: 3.710902 | lrm: 1.00 | dt: 873ms | tok/sec: 600,701 | mfu: 14.5% | epoch: 1 | remaining: 212s
+step 00112 (32.0%) | loss: 3.702805 | lrm: 1.00 | dt: 873ms | tok/sec: 600,308 | mfu: 14.5% | epoch: 1 | remaining: 211s
+step 00113 (32.3%) | loss: 3.691550 | lrm: 1.00 | dt: 872ms | tok/sec: 601,386 | mfu: 14.5% | epoch: 1 | remaining: 210s
+step 00114 (32.6%) | loss: 3.679938 | lrm: 1.00 | dt: 875ms | tok/sec: 598,965 | mfu: 14.5% | epoch: 1 | remaining: 209s
+step 00115 (32.9%) | loss: 3.674485 | lrm: 1.00 | dt: 873ms | tok/sec: 600,300 | mfu: 14.5% | epoch: 1 | remaining: 209s
+step 00116 (33.1%) | loss: 3.666120 | lrm: 1.00 | dt: 874ms | tok/sec: 600,167 | mfu: 14.5% | epoch: 1 | remaining: 208s
+step 00117 (33.4%) | loss: 3.662256 | lrm: 1.00 | dt: 873ms | tok/sec: 600,287 | mfu: 14.5% | epoch: 1 | remaining: 207s
+step 00118 (33.7%) | loss: 3.656530 | lrm: 1.00 | dt: 872ms | tok/sec: 601,099 | mfu: 14.5% | epoch: 1 | remaining: 206s
+step 00119 (34.0%) | loss: 3.646912 | lrm: 1.00 | dt: 874ms | tok/sec: 600,186 | mfu: 14.5% | epoch: 1 | remaining: 205s
+step 00120 (34.3%) | loss: 3.641793 | lrm: 1.00 | dt: 874ms | tok/sec: 599,699 | mfu: 14.5% | epoch: 1 | remaining: 204s
+step 00121 (34.6%) | loss: 3.632477 | lrm: 1.00 | dt: 874ms | tok/sec: 599,727 | mfu: 14.5% | epoch: 1 | remaining: 203s
+step 00122 (34.9%) | loss: 3.619779 | lrm: 1.00 | dt: 873ms | tok/sec: 600,888 | mfu: 14.5% | epoch: 1 | remaining: 202s
+step 00123 (35.1%) | loss: 3.612703 | lrm: 1.00 | dt: 874ms | tok/sec: 599,854 | mfu: 14.5% | epoch: 1 | remaining: 202s
+step 00124 (35.4%) | loss: 3.610143 | lrm: 1.00 | dt: 875ms | tok/sec: 599,431 | mfu: 14.5% | epoch: 1 | remaining: 201s
+step 00125 (35.7%) | loss: 3.606083 | lrm: 1.00 | dt: 874ms | tok/sec: 599,997 | mfu: 14.5% | epoch: 1 | remaining: 200s
+step 00126 (36.0%) | loss: 3.599424 | lrm: 1.00 | dt: 873ms | tok/sec: 600,687 | mfu: 14.5% | epoch: 1 | remaining: 199s
+step 00127 (36.3%) | loss: 3.597533 | lrm: 1.00 | dt: 874ms | tok/sec: 600,106 | mfu: 14.5% | epoch: 1 | remaining: 198s
+step 00128 (36.6%) | loss: 3.590887 | lrm: 1.00 | dt: 872ms | tok/sec: 601,312 | mfu: 14.5% | epoch: 1 | remaining: 197s
+step 00129 (36.9%) | loss: 3.582556 | lrm: 1.00 | dt: 874ms | tok/sec: 599,895 | mfu: 14.5% | epoch: 1 | remaining: 196s
+step 00130 (37.1%) | loss: 3.575868 | lrm: 1.00 | dt: 873ms | tok/sec: 600,548 | mfu: 14.5% | epoch: 1 | remaining: 195s
+step 00131 (37.4%) | loss: 3.568335 | lrm: 1.00 | dt: 873ms | tok/sec: 600,694 | mfu: 14.5% | epoch: 1 | remaining: 195s
+step 00132 (37.7%) | loss: 3.562896 | lrm: 1.00 | dt: 875ms | tok/sec: 599,503 | mfu: 14.5% | epoch: 1 | remaining: 194s
+step 00133 (38.0%) | loss: 3.555861 | lrm: 1.00 | dt: 872ms | tok/sec: 601,003 | mfu: 14.5% | epoch: 1 | remaining: 193s
+step 00134 (38.3%) | loss: 3.549678 | lrm: 1.00 | dt: 873ms | tok/sec: 600,587 | mfu: 14.5% | epoch: 1 | remaining: 192s
+step 00135 (38.6%) | loss: 3.547043 | lrm: 1.00 | dt: 873ms | tok/sec: 600,860 | mfu: 14.5% | epoch: 1 | remaining: 191s
+step 00136 (38.9%) | loss: 3.539799 | lrm: 1.00 | dt: 872ms | tok/sec: 601,086 | mfu: 14.5% | epoch: 1 | remaining: 190s
+step 00137 (39.1%) | loss: 3.535888 | lrm: 1.00 | dt: 873ms | tok/sec: 600,380 | mfu: 14.5% | epoch: 1 | remaining: 189s
+step 00138 (39.4%) | loss: 3.525824 | lrm: 1.00 | dt: 875ms | tok/sec: 599,452 | mfu: 14.5% | epoch: 1 | remaining: 188s
+step 00139 (39.7%) | loss: 3.516732 | lrm: 1.00 | dt: 873ms | tok/sec: 600,299 | mfu: 14.5% | epoch: 1 | remaining: 188s
+step 00140 (40.0%) | loss: 3.510889 | lrm: 1.00 | dt: 873ms | tok/sec: 600,520 | mfu: 14.5% | epoch: 1 | remaining: 187s
+step 00141 (40.3%) | loss: 3.505014 | lrm: 1.00 | dt: 873ms | tok/sec: 600,244 | mfu: 14.5% | epoch: 1 | remaining: 186s
+step 00142 (40.6%) | loss: 3.502174 | lrm: 1.00 | dt: 873ms | tok/sec: 600,483 | mfu: 14.5% | epoch: 1 | remaining: 185s
+step 00143 (40.9%) | loss: 3.499386 | lrm: 1.00 | dt: 872ms | tok/sec: 600,961 | mfu: 14.5% | epoch: 1 | remaining: 184s
+step 00144 (41.1%) | loss: 3.493135 | lrm: 1.00 | dt: 874ms | tok/sec: 599,988 | mfu: 14.5% | epoch: 1 | remaining: 183s
+step 00145 (41.4%) | loss: 3.489428 | lrm: 1.00 | dt: 874ms | tok/sec: 600,119 | mfu: 14.5% | epoch: 1 | remaining: 182s
+step 00146 (41.7%) | loss: 3.486920 | lrm: 1.00 | dt: 873ms | tok/sec: 600,350 | mfu: 14.5% | epoch: 1 | remaining: 181s
+step 00147 (42.0%) | loss: 3.485920 | lrm: 1.00 | dt: 873ms | tok/sec: 600,346 | mfu: 14.5% | epoch: 1 | remaining: 181s
+step 00148 (42.3%) | loss: 3.485520 | lrm: 1.00 | dt: 874ms | tok/sec: 600,148 | mfu: 14.5% | epoch: 1 | remaining: 180s
+step 00149 (42.6%) | loss: 3.482133 | lrm: 1.00 | dt: 873ms | tok/sec: 600,322 | mfu: 14.5% | epoch: 1 | remaining: 179s
+step 00150 (42.9%) | loss: 3.473443 | lrm: 1.00 | dt: 873ms | tok/sec: 600,768 | mfu: 14.5% | epoch: 1 | remaining: 178s
+step 00151 (43.1%) | loss: 3.470366 | lrm: 1.00 | dt: 874ms | tok/sec: 599,810 | mfu: 14.5% | epoch: 1 | remaining: 177s
+step 00152 (43.4%) | loss: 3.466404 | lrm: 1.00 | dt: 874ms | tok/sec: 599,985 | mfu: 14.5% | epoch: 1 | remaining: 176s
+step 00153 (43.7%) | loss: 3.463600 | lrm: 1.00 | dt: 872ms | tok/sec: 601,046 | mfu: 14.5% | epoch: 1 | remaining: 175s
+step 00154 (44.0%) | loss: 3.462207 | lrm: 1.00 | dt: 873ms | tok/sec: 600,250 | mfu: 14.5% | epoch: 1 | remaining: 174s
+step 00155 (44.3%) | loss: 3.456390 | lrm: 1.00 | dt: 873ms | tok/sec: 600,249 | mfu: 14.5% | epoch: 1 | remaining: 174s
+step 00156 (44.6%) | loss: 3.450631 | lrm: 1.00 | dt: 872ms | tok/sec: 600,941 | mfu: 14.5% | epoch: 1 | remaining: 173s
+step 00157 (44.9%) | loss: 3.447354 | lrm: 1.00 | dt: 873ms | tok/sec: 600,416 | mfu: 14.5% | epoch: 1 | remaining: 172s
+step 00158 (45.1%) | loss: 3.443224 | lrm: 1.00 | dt: 873ms | tok/sec: 600,240 | mfu: 14.5% | epoch: 1 | remaining: 171s
+step 00159 (45.4%) | loss: 3.437344 | lrm: 1.00 | dt: 872ms | tok/sec: 601,200 | mfu: 14.5% | epoch: 1 | remaining: 170s
+step 00160 (45.7%) | loss: 3.430361 | lrm: 1.00 | dt: 874ms | tok/sec: 600,126 | mfu: 14.5% | epoch: 1 | remaining: 169s
+step 00161 (46.0%) | loss: 3.426165 | lrm: 1.00 | dt: 874ms | tok/sec: 599,898 | mfu: 14.5% | epoch: 1 | remaining: 168s
+step 00162 (46.3%) | loss: 3.422015 | lrm: 1.00 | dt: 873ms | tok/sec: 600,702 | mfu: 14.5% | epoch: 1 | remaining: 167s
+step 00163 (46.6%) | loss: 3.417393 | lrm: 1.00 | dt: 873ms | tok/sec: 600,519 | mfu: 14.5% | epoch: 1 | remaining: 167s
+step 00164 (46.9%) | loss: 3.415726 | lrm: 1.00 | dt: 873ms | tok/sec: 600,451 | mfu: 14.5% | epoch: 1 | remaining: 166s
+step 00165 (47.1%) | loss: 3.410444 | lrm: 1.00 | dt: 873ms | tok/sec: 600,811 | mfu: 14.5% | epoch: 1 | remaining: 165s
+step 00166 (47.4%) | loss: 3.407544 | lrm: 1.00 | dt: 874ms | tok/sec: 600,037 | mfu: 14.5% | epoch: 1 | remaining: 164s
+step 00167 (47.7%) | loss: 3.405844 | lrm: 1.00 | dt: 872ms | tok/sec: 601,369 | mfu: 14.5% | epoch: 1 | remaining: 163s
+step 00168 (48.0%) | loss: 3.406296 | lrm: 1.00 | dt: 872ms | tok/sec: 601,472 | mfu: 14.5% | epoch: 1 | remaining: 162s
+step 00169 (48.3%) | loss: 3.410373 | lrm: 1.00 | dt: 872ms | tok/sec: 601,065 | mfu: 14.5% | epoch: 1 | remaining: 161s
+step 00170 (48.6%) | loss: 3.411589 | lrm: 1.00 | dt: 874ms | tok/sec: 599,807 | mfu: 14.5% | epoch: 1 | remaining: 160s
+step 00171 (48.9%) | loss: 3.405160 | lrm: 1.00 | dt: 873ms | tok/sec: 600,484 | mfu: 14.5% | epoch: 1 | remaining: 160s
+step 00172 (49.1%) | loss: 3.405203 | lrm: 1.00 | dt: 873ms | tok/sec: 600,652 | mfu: 14.5% | epoch: 1 | remaining: 159s
+step 00173 (49.4%) | loss: 3.403355 | lrm: 1.00 | dt: 874ms | tok/sec: 600,045 | mfu: 14.5% | epoch: 1 | remaining: 158s
+step 00174 (49.7%) | loss: 3.400114 | lrm: 1.00 | dt: 873ms | tok/sec: 600,718 | mfu: 14.5% | epoch: 1 | remaining: 157s
+step 00175 (50.0%) | loss: 3.391702 | lrm: 1.00 | dt: 874ms | tok/sec: 599,852 | mfu: 14.5% | epoch: 1 | remaining: 156s
+step 00176 (50.3%) | loss: 3.393544 | lrm: 0.99 | dt: 872ms | tok/sec: 600,926 | mfu: 14.5% | epoch: 1 | remaining: 155s
+step 00177 (50.6%) | loss: 3.382862 | lrm: 0.99 | dt: 873ms | tok/sec: 600,587 | mfu: 14.5% | epoch: 1 | remaining: 154s
+step 00178 (50.9%) | loss: 3.379826 | lrm: 0.98 | dt: 873ms | tok/sec: 600,620 | mfu: 14.5% | epoch: 1 | remaining: 154s
+step 00179 (51.1%) | loss: 3.376662 | lrm: 0.98 | dt: 875ms | tok/sec: 598,940 | mfu: 14.5% | epoch: 1 | remaining: 153s
+step 00180 (51.4%) | loss: 3.367992 | lrm: 0.97 | dt: 873ms | tok/sec: 600,474 | mfu: 14.5% | epoch: 1 | remaining: 152s
+step 00181 (51.7%) | loss: 3.363396 | lrm: 0.97 | dt: 872ms | tok/sec: 601,000 | mfu: 14.5% | epoch: 1 | remaining: 151s
+step 00182 (52.0%) | loss: 3.362934 | lrm: 0.96 | dt: 872ms | tok/sec: 600,968 | mfu: 14.5% | epoch: 1 | remaining: 150s
+step 00183 (52.3%) | loss: 3.360455 | lrm: 0.95 | dt: 873ms | tok/sec: 600,419 | mfu: 14.5% | epoch: 1 | remaining: 149s
+step 00184 (52.6%) | loss: 3.351913 | lrm: 0.95 | dt: 872ms | tok/sec: 601,568 | mfu: 14.5% | epoch: 1 | remaining: 148s
+step 00185 (52.9%) | loss: 3.352719 | lrm: 0.94 | dt: 873ms | tok/sec: 600,257 | mfu: 14.5% | epoch: 1 | remaining: 147s
+step 00186 (53.1%) | loss: 3.349233 | lrm: 0.94 | dt: 873ms | tok/sec: 600,357 | mfu: 14.5% | epoch: 1 | remaining: 147s
+step 00187 (53.4%) | loss: 3.343247 | lrm: 0.93 | dt: 872ms | tok/sec: 600,945 | mfu: 14.5% | epoch: 1 | remaining: 146s
+step 00188 (53.7%) | loss: 3.336802 | lrm: 0.93 | dt: 873ms | tok/sec: 600,460 | mfu: 14.5% | epoch: 1 | remaining: 145s
+step 00189 (54.0%) | loss: 3.340802 | lrm: 0.92 | dt: 872ms | tok/sec: 600,930 | mfu: 14.5% | epoch: 1 | remaining: 144s
+step 00190 (54.3%) | loss: 3.340356 | lrm: 0.91 | dt: 874ms | tok/sec: 599,802 | mfu: 14.5% | epoch: 1 | remaining: 143s
+step 00191 (54.6%) | loss: 3.338736 | lrm: 0.91 | dt: 872ms | tok/sec: 601,431 | mfu: 14.5% | epoch: 1 | remaining: 142s
+step 00192 (54.9%) | loss: 3.336394 | lrm: 0.90 | dt: 874ms | tok/sec: 599,826 | mfu: 14.5% | epoch: 1 | remaining: 141s
+step 00193 (55.1%) | loss: 3.334176 | lrm: 0.90 | dt: 873ms | tok/sec: 600,386 | mfu: 14.5% | epoch: 1 | remaining: 140s
+step 00194 (55.4%) | loss: 3.326086 | lrm: 0.89 | dt: 873ms | tok/sec: 600,874 | mfu: 14.5% | epoch: 1 | remaining: 140s
+step 00195 (55.7%) | loss: 3.323767 | lrm: 0.89 | dt: 873ms | tok/sec: 600,699 | mfu: 14.5% | epoch: 1 | remaining: 139s
+step 00196 (56.0%) | loss: 3.322988 | lrm: 0.88 | dt: 874ms | tok/sec: 599,553 | mfu: 14.5% | epoch: 1 | remaining: 138s
+step 00197 (56.3%) | loss: 3.320686 | lrm: 0.87 | dt: 873ms | tok/sec: 600,496 | mfu: 14.5% | epoch: 1 | remaining: 137s
+step 00198 (56.6%) | loss: 3.309814 | lrm: 0.87 | dt: 873ms | tok/sec: 600,261 | mfu: 14.5% | epoch: 1 | remaining: 136s
+step 00199 (56.9%) | loss: 3.305933 | lrm: 0.86 | dt: 873ms | tok/sec: 600,464 | mfu: 14.5% | epoch: 1 | remaining: 135s
+step 00200 (57.1%) | loss: 3.302716 | lrm: 0.86 | dt: 873ms | tok/sec: 600,604 | mfu: 14.5% | epoch: 1 | remaining: 134s
+step 00201 (57.4%) | loss: 3.301091 | lrm: 0.85 | dt: 872ms | tok/sec: 601,308 | mfu: 14.5% | epoch: 1 | remaining: 133s
+step 00202 (57.7%) | loss: 3.300933 | lrm: 0.85 | dt: 873ms | tok/sec: 600,471 | mfu: 14.5% | epoch: 1 | remaining: 133s
+step 00203 (58.0%) | loss: 3.297194 | lrm: 0.84 | dt: 874ms | tok/sec: 599,603 | mfu: 14.5% | epoch: 1 | remaining: 132s
+step 00204 (58.3%) | loss: 3.292196 | lrm: 0.83 | dt: 872ms | tok/sec: 601,581 | mfu: 14.5% | epoch: 1 | remaining: 131s
+step 00205 (58.6%) | loss: 3.281029 | lrm: 0.83 | dt: 873ms | tok/sec: 600,848 | mfu: 14.5% | epoch: 1 | remaining: 130s
+step 00206 (58.9%) | loss: 3.278020 | lrm: 0.82 | dt: 871ms | tok/sec: 601,701 | mfu: 14.5% | epoch: 1 | remaining: 129s
+step 00207 (59.1%) | loss: 3.275067 | lrm: 0.82 | dt: 874ms | tok/sec: 599,944 | mfu: 14.5% | epoch: 1 | remaining: 128s
+step 00208 (59.4%) | loss: 3.274517 | lrm: 0.81 | dt: 873ms | tok/sec: 600,793 | mfu: 14.5% | epoch: 1 | remaining: 127s
+step 00209 (59.7%) | loss: 3.270324 | lrm: 0.81 | dt: 872ms | tok/sec: 601,474 | mfu: 14.5% | epoch: 1 | remaining: 126s
+step 00210 (60.0%) | loss: 3.263788 | lrm: 0.80 | dt: 872ms | tok/sec: 601,235 | mfu: 14.5% | epoch: 1 | remaining: 126s
+step 00211 (60.3%) | loss: 3.267628 | lrm: 0.79 | dt: 874ms | tok/sec: 599,926 | mfu: 14.5% | epoch: 1 | remaining: 125s
+step 00212 (60.6%) | loss: 3.261518 | lrm: 0.79 | dt: 872ms | tok/sec: 601,547 | mfu: 14.5% | epoch: 1 | remaining: 124s
+step 00213 (60.9%) | loss: 3.255772 | lrm: 0.78 | dt: 872ms | tok/sec: 600,984 | mfu: 14.5% | epoch: 1 | remaining: 123s
+step 00214 (61.1%) | loss: 3.251678 | lrm: 0.78 | dt: 873ms | tok/sec: 600,619 | mfu: 14.5% | epoch: 1 | remaining: 122s
+step 00215 (61.4%) | loss: 3.248285 | lrm: 0.77 | dt: 873ms | tok/sec: 600,702 | mfu: 14.5% | epoch: 1 | remaining: 121s
+step 00216 (61.7%) | loss: 3.248703 | lrm: 0.77 | dt: 874ms | tok/sec: 600,137 | mfu: 14.5% | epoch: 1 | remaining: 120s
+step 00217 (62.0%) | loss: 3.249454 | lrm: 0.76 | dt: 872ms | tok/sec: 601,417 | mfu: 14.5% | epoch: 1 | remaining: 119s
+step 00218 (62.3%) | loss: 3.246963 | lrm: 0.75 | dt: 872ms | tok/sec: 601,118 | mfu: 14.5% | epoch: 1 | remaining: 119s
+step 00219 (62.6%) | loss: 3.246391 | lrm: 0.75 | dt: 873ms | tok/sec: 600,808 | mfu: 14.5% | epoch: 1 | remaining: 118s
+step 00220 (62.9%) | loss: 3.248166 | lrm: 0.74 | dt: 873ms | tok/sec: 600,519 | mfu: 14.5% | epoch: 1 | remaining: 117s
+step 00221 (63.1%) | loss: 3.249930 | lrm: 0.74 | dt: 873ms | tok/sec: 600,570 | mfu: 14.5% | epoch: 1 | remaining: 116s
+step 00222 (63.4%) | loss: 3.245319 | lrm: 0.73 | dt: 872ms | tok/sec: 600,945 | mfu: 14.5% | epoch: 1 | remaining: 115s
+step 00223 (63.7%) | loss: 3.245188 | lrm: 0.73 | dt: 872ms | tok/sec: 601,481 | mfu: 14.5% | epoch: 1 | remaining: 114s
+step 00224 (64.0%) | loss: 3.242967 | lrm: 0.72 | dt: 872ms | tok/sec: 601,268 | mfu: 14.5% | epoch: 1 | remaining: 113s
+step 00225 (64.3%) | loss: 3.241934 | lrm: 0.71 | dt: 872ms | tok/sec: 601,480 | mfu: 14.5% | epoch: 1 | remaining: 112s
+step 00226 (64.6%) | loss: 3.242948 | lrm: 0.71 | dt: 872ms | tok/sec: 601,033 | mfu: 14.5% | epoch: 1 | remaining: 112s
+step 00227 (64.9%) | loss: 3.240839 | lrm: 0.70 | dt: 873ms | tok/sec: 600,885 | mfu: 14.5% | epoch: 1 | remaining: 111s
+step 00228 (65.1%) | loss: 3.237769 | lrm: 0.70 | dt: 872ms | tok/sec: 601,384 | mfu: 14.5% | epoch: 1 | remaining: 110s
+step 00229 (65.4%) | loss: 3.234279 | lrm: 0.69 | dt: 873ms | tok/sec: 600,780 | mfu: 14.5% | epoch: 1 | remaining: 109s
+step 00230 (65.7%) | loss: 3.235012 | lrm: 0.69 | dt: 872ms | tok/sec: 601,360 | mfu: 14.5% | epoch: 1 | remaining: 108s
+step 00231 (66.0%) | loss: 3.234462 | lrm: 0.68 | dt: 871ms | tok/sec: 601,770 | mfu: 14.5% | epoch: 1 | remaining: 107s
+step 00232 (66.3%) | loss: 3.230088 | lrm: 0.67 | dt: 872ms | tok/sec: 601,199 | mfu: 14.5% | epoch: 1 | remaining: 106s
+step 00233 (66.6%) | loss: 3.225401 | lrm: 0.67 | dt: 871ms | tok/sec: 601,814 | mfu: 14.5% | epoch: 1 | remaining: 106s
+step 00234 (66.9%) | loss: 3.222375 | lrm: 0.66 | dt: 872ms | tok/sec: 601,207 | mfu: 14.5% | epoch: 1 | remaining: 105s
+step 00235 (67.1%) | loss: 3.218689 | lrm: 0.66 | dt: 871ms | tok/sec: 602,128 | mfu: 14.5% | epoch: 1 | remaining: 104s
+step 00236 (67.4%) | loss: 3.215011 | lrm: 0.65 | dt: 873ms | tok/sec: 600,770 | mfu: 14.5% | epoch: 1 | remaining: 103s
+step 00237 (67.7%) | loss: 3.208307 | lrm: 0.65 | dt: 871ms | tok/sec: 601,802 | mfu: 14.5% | epoch: 1 | remaining: 102s
+step 00238 (68.0%) | loss: 3.208994 | lrm: 0.64 | dt: 872ms | tok/sec: 601,264 | mfu: 14.5% | epoch: 1 | remaining: 101s
+step 00239 (68.3%) | loss: 3.205969 | lrm: 0.63 | dt: 872ms | tok/sec: 601,222 | mfu: 14.5% | epoch: 1 | remaining: 100s
+step 00240 (68.6%) | loss: 3.199965 | lrm: 0.63 | dt: 872ms | tok/sec: 601,101 | mfu: 14.5% | epoch: 1 | remaining: 99s
+step 00241 (68.9%) | loss: 3.199061 | lrm: 0.62 | dt: 870ms | tok/sec: 602,432 | mfu: 14.6% | epoch: 1 | remaining: 99s
+step 00242 (69.1%) | loss: 3.199389 | lrm: 0.62 | dt: 872ms | tok/sec: 600,975 | mfu: 14.5% | epoch: 1 | remaining: 98s
+step 00243 (69.4%) | loss: 3.198127 | lrm: 0.61 | dt: 870ms | tok/sec: 602,294 | mfu: 14.6% | epoch: 1 | remaining: 97s
+step 00244 (69.7%) | loss: 3.196841 | lrm: 0.61 | dt: 870ms | tok/sec: 602,287 | mfu: 14.6% | epoch: 1 | remaining: 96s
+step 00245 (70.0%) | loss: 3.189111 | lrm: 0.60 | dt: 872ms | tok/sec: 601,102 | mfu: 14.5% | epoch: 1 | remaining: 95s
+step 00246 (70.3%) | loss: 3.184339 | lrm: 0.59 | dt: 874ms | tok/sec: 599,934 | mfu: 14.5% | epoch: 1 | remaining: 94s
+step 00247 (70.6%) | loss: 3.175446 | lrm: 0.59 | dt: 870ms | tok/sec: 602,558 | mfu: 14.6% | epoch: 1 | remaining: 93s
+step 00248 (70.9%) | loss: 3.176261 | lrm: 0.58 | dt: 872ms | tok/sec: 600,998 | mfu: 14.5% | epoch: 1 | remaining: 92s
+step 00249 (71.1%) | loss: 3.176396 | lrm: 0.58 | dt: 872ms | tok/sec: 601,416 | mfu: 14.5% | epoch: 1 | remaining: 92s
+step 00250 (71.4%) | loss: 3.176181 | lrm: 0.57 | dt: 871ms | tok/sec: 601,959 | mfu: 14.5% | epoch: 1 | remaining: 91s
+step 00251 (71.7%) | loss: 3.178211 | lrm: 0.57 | dt: 872ms | tok/sec: 601,399 | mfu: 14.5% | epoch: 1 | remaining: 90s
+step 00252 (72.0%) | loss: 3.179193 | lrm: 0.56 | dt: 872ms | tok/sec: 601,574 | mfu: 14.5% | epoch: 1 | remaining: 89s
+step 00253 (72.3%) | loss: 3.181197 | lrm: 0.55 | dt: 871ms | tok/sec: 601,941 | mfu: 14.5% | epoch: 1 | remaining: 88s
+step 00254 (72.6%) | loss: 3.183480 | lrm: 0.55 | dt: 872ms | tok/sec: 601,323 | mfu: 14.5% | epoch: 1 | remaining: 87s
+step 00255 (72.9%) | loss: 3.181956 | lrm: 0.54 | dt: 871ms | tok/sec: 601,775 | mfu: 14.5% | epoch: 1 | remaining: 86s
+step 00256 (73.1%) | loss: 3.176030 | lrm: 0.54 | dt: 872ms | tok/sec: 601,121 | mfu: 14.5% | epoch: 1 | remaining: 85s
+step 00257 (73.4%) | loss: 3.175912 | lrm: 0.53 | dt: 871ms | tok/sec: 601,888 | mfu: 14.5% | epoch: 1 | remaining: 85s
+step 00258 (73.7%) | loss: 3.168694 | lrm: 0.53 | dt: 872ms | tok/sec: 601,334 | mfu: 14.5% | epoch: 1 | remaining: 84s
+step 00259 (74.0%) | loss: 3.167977 | lrm: 0.52 | dt: 871ms | tok/sec: 602,106 | mfu: 14.5% | epoch: 1 | remaining: 83s
+step 00260 (74.3%) | loss: 3.165779 | lrm: 0.51 | dt: 871ms | tok/sec: 601,915 | mfu: 14.5% | epoch: 1 | remaining: 82s
+step 00261 (74.6%) | loss: 3.162802 | lrm: 0.51 | dt: 872ms | tok/sec: 601,168 | mfu: 14.5% | epoch: 1 | remaining: 81s
+step 00262 (74.9%) | loss: 3.162390 | lrm: 0.50 | dt: 872ms | tok/sec: 601,267 | mfu: 14.5% | epoch: 1 | remaining: 80s
+step 00263 (75.1%) | loss: 3.160308 | lrm: 0.50 | dt: 870ms | tok/sec: 602,594 | mfu: 14.6% | epoch: 1 | remaining: 79s
+step 00264 (75.4%) | loss: 3.159747 | lrm: 0.49 | dt: 870ms | tok/sec: 602,520 | mfu: 14.6% | epoch: 1 | remaining: 78s
+step 00265 (75.7%) | loss: 3.157089 | lrm: 0.49 | dt: 873ms | tok/sec: 600,715 | mfu: 14.5% | epoch: 1 | remaining: 78s
+step 00266 (76.0%) | loss: 3.151600 | lrm: 0.48 | dt: 872ms | tok/sec: 601,350 | mfu: 14.5% | epoch: 1 | remaining: 77s
+step 00267 (76.3%) | loss: 3.147734 | lrm: 0.47 | dt: 871ms | tok/sec: 602,124 | mfu: 14.5% | epoch: 1 | remaining: 76s
+step 00268 (76.6%) | loss: 3.146691 | lrm: 0.47 | dt: 872ms | tok/sec: 601,296 | mfu: 14.5% | epoch: 1 | remaining: 75s
+step 00269 (76.9%) | loss: 3.142237 | lrm: 0.46 | dt: 870ms | tok/sec: 602,300 | mfu: 14.6% | epoch: 1 | remaining: 74s
+step 00270 (77.1%) | loss: 3.142200 | lrm: 0.46 | dt: 871ms | tok/sec: 601,725 | mfu: 14.5% | epoch: 1 | remaining: 73s
+step 00271 (77.4%) | loss: 3.141721 | lrm: 0.45 | dt: 873ms | tok/sec: 600,656 | mfu: 14.5% | epoch: 1 | remaining: 72s
+step 00272 (77.7%) | loss: 3.142497 | lrm: 0.45 | dt: 870ms | tok/sec: 602,364 | mfu: 14.6% | epoch: 1 | remaining: 72s
+step 00273 (78.0%) | loss: 3.138129 | lrm: 0.44 | dt: 870ms | tok/sec: 602,292 | mfu: 14.6% | epoch: 1 | remaining: 71s
+step 00274 (78.3%) | loss: 3.135641 | lrm: 0.43 | dt: 872ms | tok/sec: 601,405 | mfu: 14.5% | epoch: 1 | remaining: 70s
+step 00275 (78.6%) | loss: 3.130863 | lrm: 0.43 | dt: 870ms | tok/sec: 602,370 | mfu: 14.6% | epoch: 1 | remaining: 69s
+step 00276 (78.9%) | loss: 3.135554 | lrm: 0.42 | dt: 870ms | tok/sec: 602,344 | mfu: 14.6% | epoch: 1 | remaining: 68s
+step 00277 (79.1%) | loss: 3.132807 | lrm: 0.42 | dt: 871ms | tok/sec: 602,250 | mfu: 14.6% | epoch: 1 | remaining: 67s
+step 00278 (79.4%) | loss: 3.128905 | lrm: 0.41 | dt: 872ms | tok/sec: 601,353 | mfu: 14.5% | epoch: 1 | remaining: 66s
+step 00279 (79.7%) | loss: 3.129666 | lrm: 0.41 | dt: 871ms | tok/sec: 601,734 | mfu: 14.5% | epoch: 1 | remaining: 65s
+step 00280 (80.0%) | loss: 3.128285 | lrm: 0.40 | dt: 870ms | tok/sec: 602,586 | mfu: 14.6% | epoch: 1 | remaining: 65s
+step 00281 (80.3%) | loss: 3.128777 | lrm: 0.39 | dt: 871ms | tok/sec: 602,036 | mfu: 14.5% | epoch: 1 | remaining: 64s
+step 00282 (80.6%) | loss: 3.127220 | lrm: 0.39 | dt: 870ms | tok/sec: 602,718 | mfu: 14.6% | epoch: 1 | remaining: 63s
+step 00283 (80.9%) | loss: 3.127445 | lrm: 0.38 | dt: 872ms | tok/sec: 601,342 | mfu: 14.5% | epoch: 1 | remaining: 62s
+step 00284 (81.1%) | loss: 3.123775 | lrm: 0.38 | dt: 871ms | tok/sec: 601,897 | mfu: 14.5% | epoch: 1 | remaining: 61s
+step 00285 (81.4%) | loss: 3.121594 | lrm: 0.37 | dt: 871ms | tok/sec: 601,934 | mfu: 14.5% | epoch: 1 | remaining: 60s
+step 00286 (81.7%) | loss: 3.120455 | lrm: 0.37 | dt: 871ms | tok/sec: 601,810 | mfu: 14.5% | epoch: 1 | remaining: 59s
+step 00287 (82.0%) | loss: 3.118609 | lrm: 0.36 | dt: 872ms | tok/sec: 601,099 | mfu: 14.5% | epoch: 1 | remaining: 58s
+step 00288 (82.3%) | loss: 3.122226 | lrm: 0.35 | dt: 871ms | tok/sec: 601,912 | mfu: 14.5% | epoch: 1 | remaining: 58s
+step 00289 (82.6%) | loss: 3.118877 | lrm: 0.35 | dt: 872ms | tok/sec: 601,548 | mfu: 14.5% | epoch: 1 | remaining: 57s
+step 00290 (82.9%) | loss: 3.115565 | lrm: 0.34 | dt: 871ms | tok/sec: 602,011 | mfu: 14.5% | epoch: 1 | remaining: 56s
+step 00291 (83.1%) | loss: 3.113375 | lrm: 0.34 | dt: 871ms | tok/sec: 602,207 | mfu: 14.6% | epoch: 1 | remaining: 55s
+step 00292 (83.4%) | loss: 3.111027 | lrm: 0.33 | dt: 869ms | tok/sec: 603,184 | mfu: 14.6% | epoch: 1 | remaining: 54s
+step 00293 (83.7%) | loss: 3.107841 | lrm: 0.33 | dt: 872ms | tok/sec: 601,399 | mfu: 14.5% | epoch: 1 | remaining: 53s
+step 00294 (84.0%) | loss: 3.105637 | lrm: 0.32 | dt: 872ms | tok/sec: 601,336 | mfu: 14.5% | epoch: 1 | remaining: 52s
+step 00295 (84.3%) | loss: 3.108955 | lrm: 0.31 | dt: 872ms | tok/sec: 601,424 | mfu: 14.5% | epoch: 1 | remaining: 51s
+step 00296 (84.6%) | loss: 3.110049 | lrm: 0.31 | dt: 871ms | tok/sec: 602,106 | mfu: 14.5% | epoch: 1 | remaining: 51s
+step 00297 (84.9%) | loss: 3.113700 | lrm: 0.30 | dt: 870ms | tok/sec: 602,734 | mfu: 14.6% | epoch: 1 | remaining: 50s
+step 00298 (85.1%) | loss: 3.108400 | lrm: 0.30 | dt: 871ms | tok/sec: 601,712 | mfu: 14.5% | epoch: 1 | remaining: 49s
+step 00299 (85.4%) | loss: 3.098619 | lrm: 0.29 | dt: 871ms | tok/sec: 601,819 | mfu: 14.5% | epoch: 1 | remaining: 48s
+step 00300 (85.7%) | loss: 3.097336 | lrm: 0.29 | dt: 871ms | tok/sec: 602,260 | mfu: 14.6% | epoch: 1 | remaining: 47s
+step 00301 (86.0%) | loss: 3.098219 | lrm: 0.28 | dt: 873ms | tok/sec: 600,511 | mfu: 14.5% | epoch: 1 | remaining: 46s
+step 00302 (86.3%) | loss: 3.096775 | lrm: 0.27 | dt: 870ms | tok/sec: 602,591 | mfu: 14.6% | epoch: 1 | remaining: 45s
+step 00303 (86.6%) | loss: 3.095893 | lrm: 0.27 | dt: 871ms | tok/sec: 601,713 | mfu: 14.5% | epoch: 1 | remaining: 45s
+step 00304 (86.9%) | loss: 3.092398 | lrm: 0.26 | dt: 872ms | tok/sec: 601,442 | mfu: 14.5% | epoch: 1 | remaining: 44s
+step 00305 (87.1%) | loss: 3.090345 | lrm: 0.26 | dt: 870ms | tok/sec: 602,321 | mfu: 14.6% | epoch: 1 | remaining: 43s
+step 00306 (87.4%) | loss: 3.085917 | lrm: 0.25 | dt: 871ms | tok/sec: 601,645 | mfu: 14.5% | epoch: 1 | remaining: 42s
+step 00307 (87.7%) | loss: 3.080454 | lrm: 0.25 | dt: 871ms | tok/sec: 601,998 | mfu: 14.5% | epoch: 1 | remaining: 41s
+step 00308 (88.0%) | loss: 3.077149 | lrm: 0.24 | dt: 870ms | tok/sec: 602,334 | mfu: 14.6% | epoch: 1 | remaining: 40s
+step 00309 (88.3%) | loss: 3.073635 | lrm: 0.23 | dt: 871ms | tok/sec: 602,100 | mfu: 14.5% | epoch: 1 | remaining: 39s
+step 00310 (88.6%) | loss: 3.075147 | lrm: 0.23 | dt: 870ms | tok/sec: 602,330 | mfu: 14.6% | epoch: 1 | remaining: 38s
+step 00311 (88.9%) | loss: 3.075399 | lrm: 0.22 | dt: 871ms | tok/sec: 602,277 | mfu: 14.6% | epoch: 1 | remaining: 38s
+step 00312 (89.1%) | loss: 3.074170 | lrm: 0.22 | dt: 871ms | tok/sec: 601,896 | mfu: 14.5% | epoch: 1 | remaining: 37s
+step 00313 (89.4%) | loss: 3.072315 | lrm: 0.21 | dt: 871ms | tok/sec: 601,897 | mfu: 14.5% | epoch: 1 | remaining: 36s
+step 00314 (89.7%) | loss: 3.067670 | lrm: 0.21 | dt: 870ms | tok/sec: 602,503 | mfu: 14.6% | epoch: 1 | remaining: 35s
+step 00315 (90.0%) | loss: 3.065635 | lrm: 0.20 | dt: 871ms | tok/sec: 601,896 | mfu: 14.5% | epoch: 1 | remaining: 34s
+step 00316 (90.3%) | loss: 3.067105 | lrm: 0.19 | dt: 870ms | tok/sec: 602,467 | mfu: 14.6% | epoch: 1 | remaining: 33s
+step 00317 (90.6%) | loss: 3.061912 | lrm: 0.19 | dt: 871ms | tok/sec: 601,924 | mfu: 14.5% | epoch: 1 | remaining: 32s
+step 00318 (90.9%) | loss: 3.059432 | lrm: 0.18 | dt: 869ms | tok/sec: 603,386 | mfu: 14.6% | epoch: 1 | remaining: 31s
+step 00319 (91.1%) | loss: 3.059974 | lrm: 0.18 | dt: 870ms | tok/sec: 602,349 | mfu: 14.6% | epoch: 1 | remaining: 31s
+step 00320 (91.4%) | loss: 3.058663 | lrm: 0.17 | dt: 870ms | tok/sec: 602,458 | mfu: 14.6% | epoch: 1 | remaining: 30s
+step 00321 (91.7%) | loss: 3.062560 | lrm: 0.17 | dt: 871ms | tok/sec: 602,150 | mfu: 14.5% | epoch: 1 | remaining: 29s
+step 00322 (92.0%) | loss: 3.058994 | lrm: 0.16 | dt: 870ms | tok/sec: 602,562 | mfu: 14.6% | epoch: 1 | remaining: 28s
+step 00323 (92.3%) | loss: 3.055438 | lrm: 0.15 | dt: 872ms | tok/sec: 601,547 | mfu: 14.5% | epoch: 1 | remaining: 27s
+step 00324 (92.6%) | loss: 3.055248 | lrm: 0.15 | dt: 871ms | tok/sec: 601,663 | mfu: 14.5% | epoch: 1 | remaining: 26s
+step 00325 (92.9%) | loss: 3.052986 | lrm: 0.14 | dt: 869ms | tok/sec: 603,190 | mfu: 14.6% | epoch: 1 | remaining: 25s
+step 00326 (93.1%) | loss: 3.056205 | lrm: 0.14 | dt: 870ms | tok/sec: 602,520 | mfu: 14.6% | epoch: 1 | remaining: 24s
+step 00327 (93.4%) | loss: 3.060006 | lrm: 0.13 | dt: 870ms | tok/sec: 602,595 | mfu: 14.6% | epoch: 1 | remaining: 24s
+step 00328 (93.7%) | loss: 3.054281 | lrm: 0.13 | dt: 871ms | tok/sec: 601,686 | mfu: 14.5% | epoch: 1 | remaining: 23s
+step 00329 (94.0%) | loss: 3.055702 | lrm: 0.12 | dt: 871ms | tok/sec: 602,202 | mfu: 14.6% | epoch: 1 | remaining: 22s
+step 00330 (94.3%) | loss: 3.052944 | lrm: 0.11 | dt: 870ms | tok/sec: 602,633 | mfu: 14.6% | epoch: 1 | remaining: 21s
+step 00331 (94.6%) | loss: 3.054650 | lrm: 0.11 | dt: 871ms | tok/sec: 601,801 | mfu: 14.5% | epoch: 1 | remaining: 20s
+step 00332 (94.9%) | loss: 3.053044 | lrm: 0.10 | dt: 872ms | tok/sec: 601,183 | mfu: 14.5% | epoch: 1 | remaining: 19s
+step 00333 (95.1%) | loss: 3.051339 | lrm: 0.10 | dt: 871ms | tok/sec: 601,861 | mfu: 14.5% | epoch: 1 | remaining: 18s
+step 00334 (95.4%) | loss: 3.049954 | lrm: 0.09 | dt: 873ms | tok/sec: 600,254 | mfu: 14.5% | epoch: 1 | remaining: 18s
+step 00335 (95.7%) | loss: 3.047783 | lrm: 0.09 | dt: 870ms | tok/sec: 602,422 | mfu: 14.6% | epoch: 1 | remaining: 17s
+step 00336 (96.0%) | loss: 3.049732 | lrm: 0.08 | dt: 872ms | tok/sec: 601,323 | mfu: 14.5% | epoch: 1 | remaining: 16s
+step 00337 (96.3%) | loss: 3.053895 | lrm: 0.07 | dt: 871ms | tok/sec: 601,921 | mfu: 14.5% | epoch: 1 | remaining: 15s
+step 00338 (96.6%) | loss: 3.051441 | lrm: 0.07 | dt: 870ms | tok/sec: 602,797 | mfu: 14.6% | epoch: 1 | remaining: 14s
+step 00339 (96.9%) | loss: 3.051350 | lrm: 0.06 | dt: 872ms | tok/sec: 601,507 | mfu: 14.5% | epoch: 1 | remaining: 13s
+step 00340 (97.1%) | loss: 3.052868 | lrm: 0.06 | dt: 871ms | tok/sec: 602,133 | mfu: 14.5% | epoch: 1 | remaining: 12s
+step 00341 (97.4%) | loss: 3.056682 | lrm: 0.05 | dt: 869ms | tok/sec: 603,143 | mfu: 14.6% | epoch: 1 | remaining: 11s
+step 00342 (97.7%) | loss: 3.057119 | lrm: 0.05 | dt: 871ms | tok/sec: 601,835 | mfu: 14.5% | epoch: 1 | remaining: 11s
+step 00343 (98.0%) | loss: 3.052553 | lrm: 0.04 | dt: 872ms | tok/sec: 601,403 | mfu: 14.5% | epoch: 1 | remaining: 10s
+step 00344 (98.3%) | loss: 3.052038 | lrm: 0.03 | dt: 871ms | tok/sec: 602,253 | mfu: 14.6% | epoch: 1 | remaining: 9s
+step 00345 (98.6%) | loss: 3.056806 | lrm: 0.03 | dt: 870ms | tok/sec: 602,890 | mfu: 14.6% | epoch: 1 | remaining: 8s
+step 00346 (98.9%) | loss: 3.052819 | lrm: 0.02 | dt: 871ms | tok/sec: 601,624 | mfu: 14.5% | epoch: 1 | remaining: 7s
+step 00347 (99.1%) | loss: 3.047760 | lrm: 0.02 | dt: 871ms | tok/sec: 602,206 | mfu: 14.6% | epoch: 1 | remaining: 6s
+step 00348 (99.4%) | loss: 3.045693 | lrm: 0.01 | dt: 870ms | tok/sec: 602,650 | mfu: 14.6% | epoch: 1 | remaining: 5s
+step 00349 (99.7%) | loss: 3.045404 | lrm: 0.01 | dt: 872ms | tok/sec: 601,396 | mfu: 14.5% | epoch: 1 | remaining: 4s
+Autotune Choices Stats:
+{"num_choices": 13, "num_triton_choices": 12, "best_kernel": "triton_bmm_2957", "best_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=32, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=2", "best_time": 0.030719999223947525, "best_triton_pos": 0}
+AUTOTUNE bmm(128x2048x32, 128x32x4)
+strides: [1048576, 512, 1], [0, 1, 32]
+dtypes: torch.bfloat16, torch.bfloat16
+  triton_bmm_2957 0.0307 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=32, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=2
+  triton_bmm_2958 0.0307 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=32, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=2
+  triton_bmm_2959 0.0307 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=4
+  triton_bmm_2961 0.0317 ms 96.8% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=4
+  triton_bmm_2962 0.0317 ms 96.8% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_bmm_2963 0.0317 ms 96.8% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=4
+  triton_bmm_2964 0.0317 ms 96.8% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_bmm_2965 0.0317 ms 96.8% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+  triton_bmm_2966 0.0317 ms 96.8% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=8
+  triton_bmm_2967 0.0317 ms 96.8% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=8
+SingleProcess AUTOTUNE benchmarking takes 0.1527 seconds and 0.0002 seconds precompiling for 13 choices
+---
+val_bpb:          1.082197
+training_seconds: 295.5
+total_seconds:    494.7
+peak_vram_mb:     49566.3
+mfu_percent:      14.57
+total_tokens_M:   183.5
+num_steps:        350
+num_params_M:     50.3
+depth:            8

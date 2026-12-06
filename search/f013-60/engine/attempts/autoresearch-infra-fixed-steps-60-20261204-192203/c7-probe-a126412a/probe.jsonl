@@ -1,0 +1,2 @@
+{"meta": {"trainable_params": 50332176, "model_digest": "5d16d56a42c71e68"}}
+{"step": 1, "t": 1796413269.1656723, "loss": 9.00998306274414, "tokens": 524288, "seq_len": 2048, "optim_step": 1, "lr": 0.004898979485566357}

@@ -1,0 +1,88 @@
+{"hypotheses": [
+  {
+    "mechanism": "inductor max-autotune: let torch.compile choose autotuned Triton GEMM configurations and fuse the ReLU^2/square epilogue after c_fc into the GEMM, instead of cuBLAS GEMMs plus separate elementwise launches (mode='max-autotune-no-cudagraphs')",
+    "change": {},
+    "patch": {},
+    "edits": [
+      {
+        "file": "train.py",
+        "old": "model = torch.compile(model, dynamic=False)",
+        "new": "print(\"[infrarsi-patch] inductor-mode: found torch.compile(dynamic=False) -> set mode=max-autotune-no-cudagraphs\", flush=True)\nmodel = torch.compile(model, dynamic=False, mode=\"max-autotune-no-cudagraphs\")"
+      },
+      {
+        "file": "train.py",
+        "old": "        with autocast_ctx:\n            loss = model(x, y)\n        train_loss = loss.detach()",
+        "new": "        with autocast_ctx:\n            loss = model(x, y)\n        if step == 0 and micro_step == 0:\n            print(\"[infrarsi-patch] inductor-mode: active\", flush=True)\n        train_loss = loss.detach()"
+      }
+    ],
+    "site": "train.py: `model = torch.compile(model, dynamic=False)` -> the compiled graph of the 8 blocks. The five matmul shapes this graph runs (c_q/c_k/c_v/c_proj 512x512, c_fc 512x2048, c_proj 2048x512, lm_head 512x8192) all go to cuBLAS in the default mode, so no epilogue is fused: every MLP layer writes and re-reads a (128,2048,2048) bf16 intermediate of 1.07 GiB for `F.relu(x).square()` (about 2.1 GiB of pure traffic per layer per micro-step, ~11 ms per micro-step over the 8 layers) and the q/k RMSNorm and residual adds after each GEMM are separate passes. The evidence that this is exposed cost: the receipt puts compute at 874.1 ms of the 881.3 ms update (99.2%) and the phase_targets give no knob for it, so only the kernels inside that graph can shrink it; measured throughput is ~1.1e14 FLOP per update in 0.881 s, i.e. roughly 35-45% of the card's 312 TFLOPs bf16 peak.",
+    "evidence_note": "",
+    "predicted_gain_pct": 2.0,
+    "uncertainty_pct": 1.5,
+    "p_feasible": 0.8,
+    "change_class": "numerics",
+    "memory": {"direction": "neutral", "gib": 0.0},
+    "active_from_update": 1,
+    "warmup_updates": 2,
+    "rationale": "Only work inside the compiled forward/backward can matter here (compute 99.2%, optimizer 4.3 ms, comm 0, residual 2.8 ms), and at ~40% MFU on these shapes the loss is in per-kernel efficiency, not in the algorithm. max-autotune benchmarks cuBLAS against autotuned Triton GEMMs per shape and can fuse a pointwise epilogue into the GEMM: the single largest fusable item is the ReLU^2 of the MLP (537M bf16 elements per layer per micro-step, one write plus one read that disappears), the next are the q/k RMSNorm and the residual adds. I predict 2% rather than more because the large GEMMs (M=262144, K=512/2048) are already in cuBLAS's sweet spot and only the fusion side is new work. Risk that sets p_feasible: autotuning runs during the first update, so the launch takes tens to ~2 minutes longer than the 86 s reference; with warmup_updates 2 the probe compares updates after the tuning, otherwise this shows up as a slow start."
+  },
+  {
+    "mechanism": "run the full-window attention layers ('L' in the SSSL pattern: layers 3 and 7) through PyTorch's built-in scaled_dot_product_attention with is_causal=True instead of the kernels-community flash-attn3 build that the sm80 capability check selects, leaving the sliding-window layers on the flash kernel",
+    "change": {},
+    "patch": {},
+    "edits": [
+      {
+        "file": "train.py",
+        "old": "from prepare import MAX_SEQ_LEN, TIME_BUDGET, Tokenizer, make_dataloader, evaluate_bpb",
+        "new": "from prepare import MAX_SEQ_LEN, TIME_BUDGET, Tokenizer, make_dataloader, evaluate_bpb\nprint(\"[infrarsi-patch] sdpa-full-window: found flash_attn_func for every layer -> set F.scaled_dot_product_attention(is_causal) for full-window layers\", flush=True)"
+      },
+      {
+        "file": "train.py",
+        "old": "        y = flash_attn_func(q, k, v, causal=True, window_size=window_size)\n        y = y.contiguous().view(B, T, -1)",
+        "new": "        if window_size[0] < 0 or window_size[0] >= T:\n            y = F.scaled_dot_product_attention(q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2), is_causal=True).transpose(1, 2)\n        else:\n            y = flash_attn_func(q, k, v, causal=True, window_size=window_size)\n        y = y.contiguous().view(B, T, -1)"
+      },
+      {
+        "file": "train.py",
+        "old": "    # Progress and schedules\n    progress = min(step / AR_STEPS, 1.0)",
+        "new": "    if step == 0:\n        print(\"[infrarsi-patch] sdpa-full-window: active\", flush=True)\n    # Progress and schedules\n    progress = min(step / AR_STEPS, 1.0)"
+      }
+    ],
+    "site": "train.py CausalSelfAttention.forward -> `y = flash_attn_func(q, k, v, causal=True, window_size=window_size)`. On this card cap == (8, 0), so the module-level check loads kernels.get_kernel('kernels-community/flash-attn3'); that package is built around the Hopper FA3 kernels and on sm80 it can only serve the calls through a compatibility path, not through the tuned Hopper/A100 kernels. Attention is the second largest block of arithmetic in this job: head_dim 128, 4 heads, T=2048, so the two full-window layers alone are ~2*2*T^2*h*d = 8.6 GFLOP per sequence, ~0.55 TFLOP of forward work per micro-step each (about 13% of the micro-step's forward FLOPs together with the six 1024-window layers at a quarter of that each).",
+    "evidence_note": "",
+    "predicted_gain_pct": 1.2,
+    "uncertainty_pct": 2.5,
+    "p_feasible": 0.8,
+    "change_class": "numerics",
+    "memory": {"direction": "neutral", "gib": 0.0},
+    "active_from_update": 1,
+    "warmup_updates": 0,
+    "rationale": "The rules note for this environment says the Hopper builds are what the kernels hub carries and that the fallback path is SDPA with the same (B,T,H,D) layout and the same causal semantics, so the swap is an exact replacement of the mask, not of the computation. PyTorch's SDPA on sm80 dispatches to its own flash-attention-2 build for head_dim 128 with is_causal=True, which is tuned for A100, while the external package has no sm90 instructions to use here. Limited to the two layers whose window covers the whole sequence because SDPA has no sliding-window argument: the six 1024-window layers would need an explicit band mask and would then compute the dense 2048x2048 product, which is slower, so they stay on the flash kernel. The transposes cost ~1.6 GiB of traffic per layer per micro-step (~0.4% of the update) and are already counted in the prediction. Uncertainty is wide because if the kernels-community build does carry a real Ampere FA2 build the swap can be a small loss."
+  },
+  {
+    "mechanism": "give the two full-window layers window_size=(-1, -1) instead of a local window of exactly the sequence length (2048, 0), so flash-attention dispatches the dense causal kernel template rather than the sliding-window template",
+    "change": {},
+    "patch": {},
+    "edits": [
+      {
+        "file": "train.py",
+        "old": "        char_to_window = {\"L\": (long_window, 0), \"S\": (short_window, 0)}\n        window_sizes = []\n        for layer_idx in range(config.n_layer):\n            char = pattern[layer_idx % len(pattern)]\n            window_sizes.append(char_to_window[char])\n        window_sizes[-1] = (long_window, 0)\n        return window_sizes",
+        "new": "        char_to_window = {\"L\": (-1, -1), \"S\": (short_window, 0)}\n        window_sizes = []\n        for layer_idx in range(config.n_layer):\n            char = pattern[layer_idx % len(pattern)]\n            window_sizes.append(char_to_window[char])\n        window_sizes[-1] = (-1, -1)\n        print(\"[infrarsi-patch] attention-window: found 'L' -> (2048, 0) local window -> set 'L' -> (-1, -1) dense causal\", flush=True)\n        return window_sizes"
+      },
+      {
+        "file": "train.py",
+        "old": "    step += 1\n\n    # Time's up — but only stop after warmup steps so we don't count compilation",
+        "new": "    step += 1\n    if step == 1:\n        print(\"[infrarsi-patch] attention-window: active\", flush=True)\n\n    # Time's up — but only stop after warmup steps so we don't count compilation"
+      }
+    ],
+    "site": "train.py GPT._compute_window_sizes (the list consumed by CausalSelfAttention.forward as `window_size`). `WINDOW_PATTERN = 'SSSL'` over 8 layers gives 6 layers with (1024, 0) and, for the two 'L' layers (3 and 7), (2048, 0) - i.e. a sliding window whose left reach equals sequence_len, the full causal mask. flash-attention selects its local/sliding-window kernel specialization whenever window_size_left >= 0, so those two layers, the most expensive attention calls in the job (2048x2048 with head_dim 128, ~4x the work of a short layer), run the masked-band template and pay its bounds logic for a mask that is dense.",
+    "evidence_note": "",
+    "predicted_gain_pct": 0.5,
+    "uncertainty_pct": 0.6,
+    "p_feasible": 0.9,
+    "change_class": "execution",
+    "memory": {"direction": "neutral", "gib": 0.0},
+    "active_from_update": 1,
+    "warmup_updates": 0,
+    "rationale": "window_size_left >= T admits exactly the same positions as no window, so the loss cannot move: this changes which kernel template serves the call, not what it computes. The gain is capped by how much attention costs: the two long layers are roughly 11% of the update's arithmetic, and the local template's extra masking can only be a fraction of that, hence 0.5% with a small uncertainty. It is one edit in eager code (window sizes are built in GPT.__init__, outside the compiled graph), it does not touch the optimizer, the data or the loss, and estimate_flops still reads window < 0 as effective_seq = t, so the logged MFU is unchanged."
+  }
+]}

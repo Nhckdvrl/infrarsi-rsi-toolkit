@@ -1,0 +1,104 @@
+{
+  "hypotheses": [
+    {
+      "mechanism": "CUDA graphs: compile in inductor's max-autotune mode with graph capture (mode=\"max-autotune\" instead of \"max-autotune-no-cudagraphs\") so the compiled forward/backward pieces of the 8-layer block stack replay from captured graphs instead of replaying host launches",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "model = torch.compile(model, dynamic=False, mode=\"max-autotune-no-cudagraphs\")",
+          "new": "print(\"[infrarsi-patch] cudagraphs: found mode=max-autotune-no-cudagraphs -> set mode=max-autotune (graph capture of the compiled fwd/bwd)\", flush=True)\nmodel = torch.compile(model, dynamic=False, mode=\"max-autotune\")"
+        },
+        {
+          "file": "train.py",
+          "old": "        if step == 0 and micro_step == 0:\n            print(\"[infrarsi-patch] inductor-mode: active\", flush=True)",
+          "new": "        if step == 0 and micro_step == 0:\n            print(\"[infrarsi-patch] inductor-mode: active\", flush=True)\n            print(\"[infrarsi-patch] cudagraphs: active\", flush=True)"
+        }
+      ],
+      "site": "train.py: the `model = torch.compile(model, dynamic=False, mode=\"max-autotune-no-cudagraphs\")` line, whose cost is the host side of the compute phase (874.1 ms of the 881.3 ms update, 99.2 %); an A100 running this 8-layer, 512-wide model issues a long chain of small kernels per block, and the micro-batch is 2 gradient-accumulation steps of 128x2048 tokens, so the same launch chain runs twice per update",
+      "evidence_note": "no job-log note is removed by this patch; the evidence is the phase split (compute 874.1 ms, optimizer 4.3 ms, comm 0 ms, residual 2.8 ms) and that the same kernel chain runs twice per update (grad_accum_steps = 2 at DEVICE_BATCH_SIZE 128)",
+      "predicted_gain_pct": 0.7,
+      "uncertainty_pct": 1.5,
+      "p_feasible": 0.75,
+      "change_class": "execution",
+      "memory": {
+        "direction": "spends",
+        "gib": 2.0
+      },
+      "warmup_updates": 1,
+      "active_from_update": 1,
+      "rationale": "The compiled region is large (whole GPT.forward and its backward) but it is cut at every flash-attn call, so each micro-step replays a dozen or more fragments by host launch; CUDA graph trees remove those launch and fragment-boundary costs and let the allocator reuse one pool. The gain is bounded by how much of the 874 ms is launch/gap rather than kernel time, hence a small prediction: the measured kernels already have 46 % MFU, so most of the phase is real work. Loss is unchanged (same kernels, same order). Inputs already come from a fixed device buffer in prepare.py, so graph capture has static addresses; 30 GiB of the 77.6 GiB card are free, so the capture pools fit."
+    },
+    {
+      "mechanism": "Dense-window dispatch for the two full-window layers (the 'L' positions of the SSSL pattern, layers 3 and 7): give them window_size=(-1, -1) instead of a local window of exactly the sequence length (2048, 0), so flash-attention takes its dense causal path instead of the windowed causal path whose band is the whole sequence",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "        char_to_window = {\"L\": (long_window, 0), \"S\": (short_window, 0)}",
+          "new": "        char_to_window = {\"L\": (-1, -1), \"S\": (short_window, 0)}\n        print(\"[infrarsi-patch] attn-dense-window: found L window (long_window, 0) -> set (-1, -1)\", flush=True)"
+        },
+        {
+          "file": "train.py",
+          "old": "        window_sizes[-1] = (long_window, 0)",
+          "new": "        window_sizes[-1] = (-1, -1)"
+        },
+        {
+          "file": "train.py",
+          "old": "        train_loss = loss.detach()",
+          "new": "        if step == 0 and micro_step == 0:\n            print(\"[infrarsi-patch] attn-dense-window: active on windows \" + str(list(getattr(model, '_orig_mod', model).window_sizes)), flush=True)\n        train_loss = loss.detach()"
+        }
+      ],
+      "site": "train.py: GPT._compute_window_sizes, the L entries and the forced last-layer window, which become the `window_size` argument of `y = flash_attn_func(q, k, v, causal=True, window_size=window_size)` in CausalSelfAttention.forward; the cost it removes is the banded-mask block loop of the kernels-community flash-attn3 Triton kernel on the two layers that cover the whole 2048-token sequence",
+      "evidence_note": "no job-log note is removed by this patch; the evidence is the phase split (compute 874.1 ms = 99.2 % of the update) and the window pattern: layers 3 and 7 attend the full sequence, so a (2048, 0) window masks nothing and only makes the kernel walk a band that equals the whole triangle",
+      "predicted_gain_pct": 1.0,
+      "uncertainty_pct": 1.0,
+      "p_feasible": 0.92,
+      "change_class": "execution",
+      "memory": {
+        "direction": "neutral",
+        "gib": 0.0
+      },
+      "warmup_updates": 1,
+      "active_from_update": 1,
+      "rationale": "For a query at position t the current window (2048, 0) admits keys 0..t exactly like the dense causal case, so the arithmetic is identical and only the kernel dispatch changes: flash-attn's dense causal path skips the window bookkeeping and is the best-tuned path on sm80, while the windowed path still enumerates the band. The two L layers hold 13.2 TFLOP of the update's 33 TFLOP of attention (12*h*q*2048 per token against 12*h*q*1024 for the six S layers), and attention is roughly a quarter of the 874 ms compute phase at the observed 46 % MFU, so a 15-20 % improvement on those two layers is about 1 %. estimate_flops already maps a negative window to the full sequence length, so the logged mfu does not change either. This is not the SDPA swap that measured -0.17 %: the kernel stays flash-attn3, only the mask argument goes from the band to the dense default."
+    },
+    {
+      "mechanism": "Token-chunked vocab head: evaluate the softcapped logits and their cross-entropy one token slice at a time (4 slices of the micro-batch) so the whole 128*2048*8192 fp32 logits, its tanh output and the fp32 CE temporaries are never materialised together",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "def norm(x):\n    return F.rms_norm(x, (x.size(-1),))",
+          "new": "# [infrarsi-patch] head-chunk: same softcapped cross-entropy, evaluated over token slices so the\n# whole micro-batch's fp32 logits never exist at once.\nLOGIT_TOKEN_CHUNKS = 4\nprint(f\"[infrarsi-patch] head-chunk: found whole-micro-batch fp32 logits -> set {LOGIT_TOKEN_CHUNKS} token chunks\", flush=True)\n\n\ndef norm(x):\n    return F.rms_norm(x, (x.size(-1),))"
+        },
+        {
+          "file": "train.py",
+          "old": "        softcap = 15\n        logits = self.lm_head(x)\n        logits = logits.float()\n        logits = softcap * torch.tanh(logits / softcap)",
+          "new": "        softcap = 15\n        if targets is not None and reduction == 'mean':\n            # [infrarsi-patch] head-chunk: the head tail of the original code, one token slice at a\n            # time: only 1/LOGIT_TOKEN_CHUNKS of the fp32 softcapped logits is alive at any point.\n            xf = x.reshape(-1, x.size(-1))\n            tf = targets.reshape(-1)\n            n_tok = xf.size(0)\n            chunk = max(1, n_tok // LOGIT_TOKEN_CHUNKS)\n            total = torch.zeros((), device=x.device, dtype=torch.float32)\n            for c in range(0, n_tok, chunk):\n                lc = self.lm_head(xf[c:c + chunk])\n                lc = lc.float()\n                lc = softcap * torch.tanh(lc / softcap)\n                part = F.cross_entropy(lc, tf[c:c + chunk], ignore_index=-1, reduction='mean')\n                total = total + part * (tf[c:c + chunk].numel() / n_tok)\n            return total\n        logits = self.lm_head(x)\n        logits = logits.float()\n        logits = softcap * torch.tanh(logits / softcap)"
+        },
+        {
+          "file": "train.py",
+          "old": "        loss = loss / grad_accum_steps",
+          "new": "        if step == 0 and micro_step == 0:\n            print(f\"[infrarsi-patch] head-chunk: active, {LOGIT_TOKEN_CHUNKS} token chunks of the vocab head\", flush=True)\n        loss = loss / grad_accum_steps"
+        }
+      ],
+      "site": "train.py: GPT.forward's head tail, `logits = self.lm_head(x)` -> `.float()` -> `softcap * torch.tanh(...)` -> `F.cross_entropy` over (128*2048) x 8192 elements; the cost it removes is holding the fp32 logits (8.6 GiB), the fp32 tanh output (8.6 GiB) and the CE log-softmax temporaries at once, which is most of the 47.66 GiB peak of the reference run",
+      "evidence_note": "no job-log note is removed by this patch; the evidence is the memory view (c0/c5 peak 47.66 GiB, of which the head's fp32 logits and tanh output are the largest pair) and the failed 256-row candidate, which was short by only 0.337 GiB at 78.46 GiB",
+      "predicted_gain_pct": 0.3,
+      "uncertainty_pct": 1.0,
+      "p_feasible": 0.85,
+      "change_class": "numerics",
+      "memory": {
+        "direction": "frees",
+        "gib": 12.0
+      },
+      "warmup_updates": 1,
+      "active_from_update": 1,
+      "rationale": "Chunking moves the same FLOPs and the same bytes, so it buys little time by itself (the bf16 head patch measured -0.05 %, which is why the estimate here is near zero and the class is numerics: the CE mean is now a weighted sum of four chunk means, a different reduction order). What it buys is memory: the head's fp32 pair drops from about 17 GiB to about 4 GiB per micro-step, so DEVICE_BATCH_SIZE=256 - the move the search predicted will not fit, short by 0.34 GiB - runs once this lands, and the tail of 128->256 is worth about +0.5 % by the 32/64/128 trend (each halving cost 0.8-2.3 %). The EVAL_TOKENS path is untouched: evaluate_bpb asks for reduction='none' and keeps the original whole-logit code, so eval, the workload and the optimizer arithmetic are unchanged."
+    }
+  ]
+}

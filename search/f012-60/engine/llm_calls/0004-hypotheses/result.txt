@@ -1,0 +1,95 @@
+{
+  "hypotheses": [
+    {
+      "mechanism": "LM-head softcap and cross-entropy in the head's bf16 instead of upcasting the whole (B*T, vocab) logits tensor to fp32",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "        softcap = 15\n        logits = self.lm_head(x)\n        logits = logits.float()\n        logits = softcap * torch.tanh(logits / softcap)",
+          "new": "        softcap = 15\n        logits = self.lm_head(x)\n        logits = softcap * torch.tanh(logits / softcap)"
+        },
+        {
+          "file": "train.py",
+          "old": "class GPT(nn.Module):\n    def __init__(self, config):\n        super().__init__()\n        self.config = config",
+          "new": "print(\"[infrarsi-patch] GPT.forward head/softcap: found logits.float() upcast of the (B*T, vocab) logits -> set the softcap and the cross-entropy on the head's bf16\", flush=True)\n\n\nclass GPT(nn.Module):\n    def __init__(self, config):\n        super().__init__()\n        self.config = config"
+        },
+        {
+          "file": "train.py",
+          "old": "        with autocast_ctx:\n            loss = model(x, y)\n        train_loss = loss.detach()",
+          "new": "        with autocast_ctx:\n            loss = model(x, y)\n        if step == 0 and micro_step == 0:\n            print(\"[infrarsi-patch] GPT.forward head/softcap: active\", flush=True)\n        train_loss = loss.detach()"
+        }
+      ],
+      "predicted_gain_pct": 2.5,
+      "uncertainty_pct": 2.0,
+      "p_feasible": 0.95,
+      "change_class": "numerics",
+      "memory": {
+        "direction": "frees",
+        "gib": 4.3
+      },
+      "site": "train.py GPT.forward: `logits = logits.float()` then `softcap * torch.tanh(logits / softcap)` over 128*2048 = 262144 rows x 8192 vocab = 2.15e9 elements; inductor writes that fp32 tensor (8.0 GiB) once and the tanh, the cross-entropy and both backwards re-read it.",
+      "rationale": "compute is 891.1 ms of the 898.4 ms update (share 0.9918), so the only removable costs are inside it, and this is the largest pure-traffic one: about 42 bytes of HBM per logit element (~90 GB per update, ~44 ms at 2.04 TB/s) against 8 bytes of payload. Keeping the logits in the head's bf16 removes the cast pass and halves every re-read (~38 GB, ~19 ms, ~2.1%), with the same softcap and the same per-row reduction, so the loss only takes bf16 rounding of the soft-capped logits (~1e-3 nats, far inside the 3% tolerance). It also frees the 8.0 GiB fp32 buffer - the memory that made DEVICE_BATCH_SIZE=256 fail, short by only 0.34 GiB - so the deferred 256 move fits after this."
+    },
+    {
+      "mechanism": "Serve the full-window (L) layers' attention with PyTorch SDPA instead of the hub FA3 kernel that is picked for this sm80 GPU",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "class CausalSelfAttention(nn.Module):\n    def __init__(self, config, layer_idx):",
+          "new": "print(\"[infrarsi-patch] CausalSelfAttention sdpa: found the hub FA3 call on every layer -> set torch SDPA for the full-window layers\", flush=True)\n\n\ndef _sdpa_full_window(q, k, v):\n    \"\"\"Same (B, T, H, D) causal attention over the whole sequence as flash_attn_func with\n    window_size=(T, 0), through PyTorch's SDPA so the sm80 flash/efficient kernels serve it.\"\"\"\n    y = F.scaled_dot_product_attention(q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2),\n                                       is_causal=True)\n    return y.transpose(1, 2)\n\n\nclass CausalSelfAttention(nn.Module):\n    def __init__(self, config, layer_idx):"
+        },
+        {
+          "file": "train.py",
+          "old": "        y = flash_attn_func(q, k, v, causal=True, window_size=window_size)\n        y = y.contiguous().view(B, T, -1)",
+          "new": "        if window_size[0] < 0 or window_size[0] >= T:\n            y = _sdpa_full_window(q, k, v)\n        else:\n            y = flash_attn_func(q, k, v, causal=True, window_size=window_size)\n        y = y.contiguous().view(B, T, -1)"
+        },
+        {
+          "file": "train.py",
+          "old": "        with autocast_ctx:\n            loss = model(x, y)\n        train_loss = loss.detach()",
+          "new": "        with autocast_ctx:\n            loss = model(x, y)\n        if step == 0 and micro_step == 0:\n            print(\"[infrarsi-patch] CausalSelfAttention sdpa: active\", flush=True)\n        train_loss = loss.detach()"
+        }
+      ],
+      "predicted_gain_pct": 3.0,
+      "uncertainty_pct": 8.0,
+      "p_feasible": 0.75,
+      "change_class": "numerics",
+      "memory": {
+        "direction": "neutral",
+        "gib": 0
+      },
+      "site": "train.py CausalSelfAttention.forward: `y = flash_attn_func(q, k, v, causal=True, window_size=window_size)` - the import-time `cap[0] <= 9` branch sends every attention call on this sm80 A100 to the hub kernel `kernels-community/flash-attn3`, whose native target is Hopper; window_pattern SSSL gives layers 3 and 7 window 2048 = T, i.e. 25.2 of the 62.9 MFLOP/token of attention.",
+      "rationale": "attention is 62.9 of the 239.5 MFLOP/token (26% of the arithmetic) and the two full-window layers are 40% of that work, so ~89 ms of the 891 ms compute phase if attention runs at ~150 TFLOPS. Those layers need no mask (window 2048 equals T), so SDPA with is_causal=True computes exactly the same causal attention through the flash/memory-efficient sm80 kernels PyTorch ships, with the same (B, T, H, D) layout as the call it replaces. The gain is the difference between the Hopper-targeted hub kernel on sm80 and those kernels; the windowed layers keep the current kernel, so no extra masked FLOPs are introduced and the loss should not move."
+    },
+    {
+      "mechanism": "Write the rotary embedding's two halves into one preallocated buffer instead of torch.cat",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "def apply_rotary_emb(x, cos, sin):\n    assert x.ndim == 4\n    d = x.shape[3] // 2\n    x1, x2 = x[..., :d], x[..., d:]\n    y1 = x1 * cos + x2 * sin\n    y2 = x1 * (-sin) + x2 * cos\n    return torch.cat([y1, y2], 3)",
+          "new": "print(\"[infrarsi-patch] apply_rotary_emb cat: found torch.cat([y1, y2], 3) -> set one preallocated output written in place\", flush=True)\n\n\ndef apply_rotary_emb(x, cos, sin):\n    assert x.ndim == 4\n    d = x.shape[3] // 2\n    x1, x2 = x[..., :d], x[..., d:]\n    y = torch.empty_like(x)\n    y[..., :d] = x1 * cos + x2 * sin\n    y[..., d:] = x1 * (-sin) + x2 * cos\n    return y"
+        },
+        {
+          "file": "train.py",
+          "old": "        with autocast_ctx:\n            loss = model(x, y)\n        train_loss = loss.detach()",
+          "new": "        with autocast_ctx:\n            loss = model(x, y)\n        if step == 0 and micro_step == 0:\n            print(\"[infrarsi-patch] apply_rotary_emb cat: active\", flush=True)\n        train_loss = loss.detach()"
+        }
+      ],
+      "predicted_gain_pct": 1.0,
+      "uncertainty_pct": 1.5,
+      "p_feasible": 0.9,
+      "change_class": "execution",
+      "memory": {
+        "direction": "frees",
+        "gib": 0.25
+      },
+      "site": "train.py apply_rotary_emb: `return torch.cat([y1, y2], 3)` on q and k (128x2048x4x128 bf16 = 256 MiB each) in all 8 layers, forward and backward, i.e. an extra full-size allocation plus one extra read and write of those tensors per layer per pass (finding 3 of the review).",
+      "rationale": "the same rotations, written straight into one output buffer, drop the concatenation pass and its 256 MiB transient per q and k per layer: about 25 GB of traffic per update, ~1-2% of the 891 ms compute phase. It cannot shrink the phase by more than that traffic, so it is the smallest of the three, but it is arithmetic-identical (execution only) and it is only two lines."
+    }
+  ]
+}

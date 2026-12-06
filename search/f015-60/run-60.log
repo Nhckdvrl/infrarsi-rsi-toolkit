@@ -1,0 +1,9 @@
+noise check: sigma_pair 0.00079 over 4 pairs: -0.0008 -0.0001 +0.0004 -0.0013
+2026-12-06T18:42:02+09:00 starting the 60-update search f015-60
+Uploading infrarsi-rsi-toolkit 0.1.2 (9 files)…
+It is in the plugin library: install it on an agent from the Plugins page (Install on Agent).
+Default model set to (provider=penguin-go, model_id=deepseek-flash).
+Agent infra_opt created in project default_project.
+Saved vault entry INFRARSI_HOME. New conversations pick it up right away; running ones after their next compaction.
+done: $WORK/runs/f015-60
+2026-12-06T20:35:41+09:00 f015-60 finished

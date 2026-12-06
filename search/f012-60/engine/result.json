@@ -1,0 +1,4522 @@
+{
+ "schema": "infrarsi-run-v1",
+ "run_id": "autoresearch-infra-fixed-steps-60-20261204-124005",
+ "run_dir": "$RUN/ws/.infrarsi/runs/autoresearch-infra-fixed-steps-60-20261204-124005",
+ "project": {
+  "name": "autoresearch-infra-fixed-steps-60",
+  "root": "$RUN/ws",
+  "knobs": [
+   "DEVICE_BATCH_SIZE"
+  ],
+  "gpus": 1,
+  "world": 1,
+  "steps": 60,
+  "window": [
+   21,
+   60
+  ],
+  "tolerance": 0.03,
+  "mutable": [
+   "train.py"
+  ],
+  "frozen": [
+   "prepare.py"
+  ],
+  "signals": "probe",
+  "execution": "local"
+ },
+ "manifest": "$RUN/ws/infrarsi.yaml",
+ "tolerance": 0.03,
+ "verifier": {
+  "kind": "Verifier",
+  "tolerance": 0.03,
+  "required": [
+   "completes",
+   "same_workload",
+   "loss_within_tolerance"
+  ],
+  "disabled": [],
+  "memory_cap_gib": 77.6
+ },
+ "reference": {
+  "config": {
+   "DEVICE_BATCH_SIZE": 128
+  },
+  "attempt_id": "ae74424a7b218",
+  "valid": true,
+  "step_time": 0.8998189926147461,
+  "reasons": [],
+  "coverage": {
+   "checked": 8,
+   "applicable": 11,
+   "unchecked": [
+    "memory_cap",
+    "same_data",
+    "grad_norm_within_tolerance"
+   ]
+  },
+  "checks": [
+   {
+    "id": "completes",
+    "status": "pass",
+    "detail": "60/60 updates, exit 0"
+   },
+   {
+    "id": "no_errors",
+    "status": "pass",
+    "detail": "no error lines, finite loss and gradient norm"
+   },
+   {
+    "id": "memory_cap",
+    "status": "unchecked",
+    "detail": "peak memory or device cap not known"
+   },
+   {
+    "id": "same_workload",
+    "status": "pass",
+    "detail": "reference run"
+   },
+   {
+    "id": "same_data",
+    "status": "pass",
+    "detail": "reference run"
+   },
+   {
+    "id": "optimizer_steps",
+    "status": "pass",
+    "detail": "reference run"
+   },
+   {
+    "id": "same_model",
+    "status": "pass",
+    "detail": "reference run"
+   },
+   {
+    "id": "frozen_files",
+    "status": "pass",
+    "detail": "1 frozen files unchanged"
+   },
+   {
+    "id": "loss_within_tolerance",
+    "status": "pass",
+    "detail": "reference run"
+   },
+   {
+    "id": "grad_norm_within_tolerance",
+    "status": "unchecked",
+    "detail": "reference run"
+   },
+   {
+    "id": "timing_consistent",
+    "status": "pass",
+    "detail": "measured on InfraRSI's clock (0.8998 s/update); the codebase reports no step time to cross-check"
+   },
+   {
+    "id": "precision",
+    "status": "info",
+    "detail": "not reported"
+   }
+  ],
+  "step_time_source": "clock",
+  "rsd_window": 0.004006899806359362,
+  "log": "$RUN/ws/.infrarsi/runs/autoresearch-infra-fixed-steps-60-20261204-124005/attempts/autoresearch-infra-fixed-steps-60-20261204-124005/c0-reference-ae74424a/train.log",
+  "phases": {
+   "unit": "ms",
+   "mean_ms": {
+    "compute": 891.065,
+    "comm": 0.0,
+    "optimizer": 4.358
+   },
+   "top": [
+    "compute",
+    "comm",
+    "optimizer"
+   ],
+   "coverage": "3 profiled updates",
+   "step_ms": 898.431,
+   "share": {
+    "compute": 0.9918,
+    "comm": 0.0,
+    "optimizer": 0.0049
+   },
+   "residual_ms": 3.009,
+   "source": "profile"
+  },
+  "step_log": null,
+  "log_tail": [
+   "step 00040 (66.7%) | loss: 5.116748 | lrm: 0.67 | dt: 900ms | tok/sec: 582,595 | mfu: 14.1% | epoch: 1 | remaining: 273s",
+   "step 00041 (68.3%) | loss: 5.090786 | lrm: 0.63 | dt: 900ms | tok/sec: 582,679 | mfu: 14.1% | epoch: 1 | remaining: 272s",
+   "step 00042 (70.0%) | loss: 5.066289 | lrm: 0.60 | dt: 901ms | tok/sec: 581,990 | mfu: 14.1% | epoch: 1 | remaining: 271s",
+   "step 00043 (71.7%) | loss: 5.040384 | lrm: 0.57 | dt: 900ms | tok/sec: 582,257 | mfu: 14.1% | epoch: 1 | remaining: 270s",
+   "step 00044 (73.3%) | loss: 5.014997 | lrm: 0.53 | dt: 901ms | tok/sec: 582,206 | mfu: 14.1% | epoch: 1 | remaining: 270s",
+   "step 00045 (75.0%) | loss: 4.990371 | lrm: 0.50 | dt: 902ms | tok/sec: 581,288 | mfu: 14.0% | epoch: 1 | remaining: 269s",
+   "step 00046 (76.7%) | loss: 4.966633 | lrm: 0.47 | dt: 901ms | tok/sec: 581,596 | mfu: 14.1% | epoch: 1 | remaining: 268s",
+   "step 00047 (78.3%) | loss: 4.936754 | lrm: 0.43 | dt: 903ms | tok/sec: 580,656 | mfu: 14.0% | epoch: 1 | remaining: 267s",
+   "step 00048 (80.0%) | loss: 4.919222 | lrm: 0.40 | dt: 902ms | tok/sec: 580,936 | mfu: 14.0% | epoch: 1 | remaining: 266s",
+   "step 00049 (81.7%) | loss: 4.895463 | lrm: 0.37 | dt: 901ms | tok/sec: 581,869 | mfu: 14.1% | epoch: 1 | remaining: 265s",
+   "step 00050 (83.3%) | loss: 4.872286 | lrm: 0.33 | dt: 903ms | tok/sec: 580,776 | mfu: 14.0% | epoch: 1 | remaining: 264s",
+   "step 00051 (85.0%) | loss: 4.853364 | lrm: 0.30 | dt: 905ms | tok/sec: 579,593 | mfu: 14.0% | epoch: 1 | remaining: 263s",
+   "step 00052 (86.7%) | loss: 4.834323 | lrm: 0.27 | dt: 902ms | tok/sec: 581,275 | mfu: 14.0% | epoch: 1 | remaining: 262s",
+   "step 00053 (88.3%) | loss: 4.815911 | lrm: 0.23 | dt: 906ms | tok/sec: 578,916 | mfu: 14.0% | epoch: 1 | remaining: 261s",
+   "step 00054 (90.0%) | loss: 4.798035 | lrm: 0.20 | dt: 904ms | tok/sec: 580,014 | mfu: 14.0% | epoch: 1 | remaining: 261s",
+   "step 00055 (91.7%) | loss: 4.782570 | lrm: 0.17 | dt: 904ms | tok/sec: 580,282 | mfu: 14.0% | epoch: 1 | remaining: 260s",
+   "step 00056 (93.3%) | loss: 4.770207 | lrm: 0.13 | dt: 905ms | tok/sec: 579,092 | mfu: 14.0% | epoch: 1 | remaining: 259s",
+   "step 00057 (95.0%) | loss: 4.758022 | lrm: 0.10 | dt: 905ms | tok/sec: 579,456 | mfu: 14.0% | epoch: 1 | remaining: 258s",
+   "step 00058 (96.7%) | loss: 4.740039 | lrm: 0.07 | dt: 905ms | tok/sec: 579,293 | mfu: 14.0% | epoch: 1 | remaining: 257s",
+   "step 00059 (98.3%) | loss: 4.729133 | lrm: 0.03 | dt: 906ms | tok/sec: 578,860 | mfu: 14.0% | epoch: 1 | remaining: 256s",
+   "---",
+   "val_bpb:          1.645235",
+   "training_seconds: 44.0",
+   "total_seconds:    84.8",
+   "peak_vram_mb:     45012.5",
+   "mfu_percent:      14.39",
+   "total_tokens_M:   31.5",
+   "num_steps:        60",
+   "num_params_M:     50.3",
+   "depth:            8"
+  ],
+  "gpu_hours": 0.024522500000000003,
+  "loss_repeat": {
+   "noise": 0.0030134071423890273,
+   "updates": 40,
+   "tolerance": 0.03,
+   "repeat": 0.0003854861876212978,
+   "draws_vary": false,
+   "paired": false
+  }
+ },
+ "interconnect": {
+  "intra": "nvlink"
+ },
+ "outcome": "no_change",
+ "strategy": "bcomp",
+ "promotion": {
+  "promoted": null,
+  "tried": [
+   {
+    "candidate": "c5",
+    "step_time": 0.8788464069366455,
+    "items": [
+     {
+      "id": "speed_reproduces",
+      "status": "fail",
+      "detail": "re-run speedup x1.007 vs required > x1.024 (noise margin)",
+      "evidence": {
+       "speedup": 1.0074195248513074,
+       "margin": 0.023597752331828127
+      },
+      "hint": "The gain was noise or node state; prefer larger, mechanistic gains."
+     },
+     {
+      "id": "resume_continues",
+      "status": "unchecked",
+      "detail": "no checkpoint commands configured"
+     },
+     {
+      "id": "eval_matches",
+      "status": "unchecked",
+      "detail": "no eval command (or no checkpoint commands) configured"
+     },
+     {
+      "id": "user_tests",
+      "status": "unchecked",
+      "detail": "no test commands in the manifest"
+     }
+    ],
+    "passed": false,
+    "rescore": [
+     "a9fd3ab4b46e0",
+     "a9cb2afed9935"
+    ],
+    "rerun_vs_screen": {
+     "screen": 0.8788464069366455,
+     "rerun": 0.8914927482604981,
+     "log_ratio": 0.01429,
+     "beyond_margin": false
+    },
+    "reference_repeat": -0.0019,
+    "reference_repeat_loss_deviation": 2.243712664884434e-05,
+    "candidate_repeat_loss_deviation": 0.00022194644410822306
+   },
+   {
+    "candidate": "c6",
+    "step_time": 0.8838968515396118,
+    "items": [
+     {
+      "id": "speed_reproduces",
+      "status": "fail",
+      "detail": "re-run speedup x1.013 vs required > x1.020 (noise margin)",
+      "evidence": {
+       "speedup": 1.0125256711801243,
+       "margin": 0.020202017777141087
+      },
+      "hint": "The gain was noise or node state; prefer larger, mechanistic gains."
+     },
+     {
+      "id": "resume_continues",
+      "status": "unchecked",
+      "detail": "no checkpoint commands configured"
+     },
+     {
+      "id": "eval_matches",
+      "status": "unchecked",
+      "detail": "no eval command (or no checkpoint commands) configured"
+     },
+     {
+      "id": "user_tests",
+      "status": "unchecked",
+      "detail": "no test commands in the manifest"
+     }
+    ],
+    "passed": false,
+    "rescore": [
+     "af0c2ae299690",
+     "a394bb65aaced"
+    ],
+    "rerun_vs_screen": {
+     "screen": 0.8838968515396118,
+     "rerun": 0.8934045732021332,
+     "log_ratio": 0.0107,
+     "beyond_margin": false
+    },
+    "reference_repeat": 0.00529,
+    "reference_repeat_loss_deviation": 0.0002520250916228095,
+    "candidate_repeat_loss_deviation": 0.00019595730205590467
+   },
+   {
+    "candidate": "c4",
+    "step_time": 0.8844344854354859,
+    "items": [
+     {
+      "id": "speed_reproduces",
+      "status": "fail",
+      "detail": "re-run speedup x0.999 vs required > x1.019 (noise margin)",
+      "evidence": {
+       "speedup": 0.9986824121792176,
+       "margin": 0.018622612270598103
+      },
+      "hint": "The gain was noise or node state; prefer larger, mechanistic gains."
+     },
+     {
+      "id": "resume_continues",
+      "status": "unchecked",
+      "detail": "no checkpoint commands configured"
+     },
+     {
+      "id": "eval_matches",
+      "status": "unchecked",
+      "detail": "no eval command (or no checkpoint commands) configured"
+     },
+     {
+      "id": "user_tests",
+      "status": "unchecked",
+      "detail": "no test commands in the manifest"
+     }
+    ],
+    "passed": false,
+    "rescore": [
+     "a62255b2f9e38",
+     "a64ac18fb02c2"
+    ],
+    "rerun_vs_screen": {
+     "screen": 0.8844344854354859,
+     "rerun": 0.9067535400390625,
+     "log_ratio": 0.02492,
+     "beyond_margin": true
+    },
+    "reference_repeat": 0.00636,
+    "reference_repeat_loss_deviation": 5.481888723790629e-05,
+    "candidate_repeat_loss_deviation": 5.637746438136304e-06
+   }
+  ],
+  "gpu_hours": 0.16316555555555554,
+  "ref_offsets": [
+   0.0019041852521152667,
+   0.0052937779279888224,
+   0.0063586018684165645
+  ],
+  "why": "no candidate passed promotion"
+ },
+ "experience": {
+  "packs": [
+   "diffusion-h100-2026-10",
+   "diffusion-h100-ib-multinode-2026-10",
+   "diffusion-h20-2026-10",
+   "diffusion-h200-2026-10",
+   "diffusion-h200-tcp-multinode-2026-10",
+   "diffusion-software-2026-10",
+   "h20-harvest-2026-10",
+   "h200-harvest-2026-10",
+   "harvest-software-2026-10",
+   "infrarsi-h200-megatron-2026-10",
+   "textbook-2026-10"
+  ],
+  "skipped": [],
+  "noise_pct": null,
+  "levels": {
+   "none": 1
+  },
+  "coverage": {
+   "DEVICE_BATCH_SIZE": {
+    "level": "none"
+   }
+  },
+  "composite": null,
+  "nearest": [
+   {
+    "env": "diffusion-h100-2026-10/h100-dit-s2-256-g256-full",
+    "distance": 3.5009,
+    "gpu": "H100-SXM-80GB",
+    "nodes": 1,
+    "model": "DiT-S/2",
+    "params_b": 0.033,
+    "seq_len": 256,
+    "pack": "diffusion-h100-2026-10",
+    "differences": [
+     "gpu H100-SXM-80GB -> A100-SXM-80GB (memory_gib 79.6 -> 79.2, bf16_tflops_measured 740 -> None, bf16_tflops_peak 989 -> 312, hbm_tbps 3.35 -> 2.04, intra_link_gbps 450 -> 300)",
+     "gpus_per_node 8 -> 1",
+     "params_b 0.033 -> 0.0503",
+     "seq_len 256 -> 2048",
+     "global_batch_tokens 65536 -> 524288"
+    ]
+   },
+   {
+    "env": "diffusion-h20-2026-10/h20-dit-s2-256-g256-full",
+    "distance": 3.5009,
+    "gpu": "H20-96GB",
+    "nodes": 1,
+    "model": "DiT-S/2",
+    "params_b": 0.033,
+    "seq_len": 256,
+    "pack": "diffusion-h20-2026-10",
+    "differences": [
+     "gpu H20-96GB -> A100-SXM-80GB (memory_gib 95.1 -> 79.2, bf16_tflops_measured 140 -> None, bf16_tflops_peak 148 -> 312, hbm_tbps 4.0 -> 2.04, intra_link_gbps 450 -> 300)",
+     "gpus_per_node 8 -> 1",
+     "params_b 0.033 -> 0.0503",
+     "seq_len 256 -> 2048",
+     "global_batch_tokens 65536 -> 524288"
+    ]
+   },
+   {
+    "env": "diffusion-h200-2026-10/h200-dit-s2-256-g256-full",
+    "distance": 3.5009,
+    "gpu": "H200-141GB",
+    "nodes": 1,
+    "model": "DiT-S/2",
+    "params_b": 0.033,
+    "seq_len": 256,
+    "pack": "diffusion-h200-2026-10",
+    "differences": [
+     "gpu H200-141GB -> A100-SXM-80GB (memory_gib 140.4 -> 79.2, bf16_tflops_measured 700 -> None, bf16_tflops_peak 989 -> 312, hbm_tbps 4.8 -> 2.04, intra_link_gbps 450 -> 300)",
+     "gpus_per_node 8 -> 1",
+     "params_b 0.033 -> 0.0503",
+     "seq_len 256 -> 2048",
+     "global_batch_tokens 65536 -> 524288"
+    ]
+   }
+  ],
+  "search": {},
+  "written": "$RUN/infrarsi-home/experience/runs/autoresearch-infra-fixed-steps-60-20261204-124005.jsonl"
+ },
+ "research": {
+  "ablate": [],
+  "phase_cap": false
+ },
+ "accounting": {
+  "basis": "closed-form, per GPU, +-25 %; ideal update = model FLOPs at the GPUs' bf16 peak matrix throughput (no communication, no recompute)",
+  "memory_gib": 7.85,
+  "capacity_gib": 77.6,
+  "margin_gib": 69.75,
+  "terms_gib": {
+   "weights_grads_optimizer": 0.75,
+   "activations": 0.5,
+   "logits": 0.09,
+   "cuda_nccl_outside_allocator": 1.5,
+   "allocator_slack": 5.0
+  },
+  "ideal_update_s": 0.5917,
+  "tflops_basis": "bf16 peak",
+  "measured_update_s": 0.8998189926147461,
+  "mfu": 0.6576,
+  "notes": []
+ },
+ "knob_phases": {},
+ "search": {
+  "stop_reason": "budget:screens",
+  "used": {
+   "screens": 8,
+   "llm_tokens": 3828752,
+   "llm_usd": 0.0,
+   "gpu_hours": 0.4559225,
+   "trials": 12,
+   "wall_seconds": 5452.17,
+   "accounting_complete": true
+  },
+  "budget": {
+   "screens": 8,
+   "llm_tokens": 9007199254740991,
+   "wall_seconds": 18000.0,
+   "gpu_hours": 9007199254740991.0,
+   "llm_usd": null,
+   "scoring_reserve_screens": 0.0,
+   "target_speedup": null,
+   "target_mfu": null
+  },
+  "selected": "c0",
+  "selected_step_time": 0.8998189926147461,
+  "invalid_proposals": {
+   "duplicate": 0
+  },
+  "verifier": {
+   "calls": 0,
+   "vetoes": 0,
+   "errors": 0
+  },
+  "accounting_complete": true,
+  "stop_numbers": null,
+  "noise": {
+   "mode": "measured",
+   "sigma_pair": 0.016382,
+   "pairs": [
+    -0.016382
+   ],
+   "split_halves": [
+    0.0068,
+    0.008046,
+    0.008977,
+    0.008427,
+    0.006741,
+    0.007768,
+    0.007173
+   ],
+   "split_halves_plain": [
+    0.006747,
+    0.008354,
+    0.008327,
+    0.008323,
+    0.007555,
+    0.007639,
+    0.007262
+   ],
+   "split_halves_robust": [
+    0.0068,
+    0.008046,
+    0.008977,
+    0.008427,
+    0.006741,
+    0.007768,
+    0.007173
+   ]
+  },
+  "rechecks": null,
+  "stop_rule": null,
+  "job_gpu_hours": null,
+  "design": null,
+  "code_review": {
+   "verdict": "no_patch",
+   "summary": "The reference update is 898.4 ms and 891.1 ms of it (share 0.9918) is the measured compute phase; optimizer is 4.4 ms (0.0049), comm 0, residual 3.0 ms. The GPU is therefore busy essentially the whole update, so a cost worth removing must sit inside those 891 ms of GEMM/attention work, and a change aimed at the optimizer or the loop can gain at most 0.5% and 0.3%. Per update the job runs 524288 tokens in 2 micro-steps of 128x2048 tokens, i.e. 6*(50.4M-21.0M)+62.9M = 239.5 MFLOP/token = 125.6 TFLOP, which at 0.891 s is ~141 TFLOPS, ~45% of this A100 80GB's 312 TFLOPS bf16 dense peak: the time i",
+   "findings": [
+    {
+     "file": "train.py",
+     "issue": "GPT.forward(): the LM head materialises the full fp32 soft-capped logits - `logits = logits.float()` then `logits = softcap * torch.tanh(logits / softcap)` - for 128 x 2048 = 262144 rows x 8192 vocab = 2.15e9 elements: an 8.0 GiB fp32 buffer cast from the 4.0 GiB bf16 GEMM output, built and discarde",
+     "knob": null,
+     "patch": null
+    },
+    {
+     "file": "train.py",
+     "issue": "CausalSelfAttention.forward(): the attention implementation is picked in code at import time - `cap[0] <= 9` is true on this sm80 A100, so every call goes to the hub kernel `get_kernel(\"kernels-community/flash-attn3\")`; the SDPA branch in this file is dead on this GPU. Attention accounts for ~62.9M ",
+     "knob": null,
+     "patch": null
+    },
+    {
+     "file": "train.py",
+     "issue": "apply_rotary_emb() and the attention exit: rotary returns `torch.cat([y1, y2], 3)`, materialising q and k (128x2048x4x128 bf16 = 256 MiB each) per layer through a copy, 8 layers forward and backward (~25 GB of traffic per update, ~2% of the phase), and `y = y.contiguous().view(B, T, -1)` after the k",
+     "knob": null,
+     "patch": null
+    },
+    {
+     "file": "train.py",
+     "issue": "MuonAdamW._step_adamw()/_step_muon(): Python loops over params calling one compiled kernel per parameter, plus `torch.stack([p.grad for p in params])`, `torch.stack(params)` and `torch._foreach_copy_(params, list(stacked_params.unbind(0)))` per Muon shape group (each stack/copy is ~50 MiB of matrix ",
+     "knob": null,
+     "patch": null
+    },
+    {
+     "file": "prepare.py",
+     "issue": "make_dataloader(): the data work on the training path is a pure-Python packing loop - per row, a scan of doc_buffer, `doc_buffer.pop(best_idx)` and `torch.tensor(doc)` per document - followed by two strided copies into a pinned buffer, a 4 MiB non_blocking H2D copy and a `copy_done[slot].synchronize",
+     "knob": null,
+     "patch": null
+    },
+    {
+     "file": "train.py",
+     "issue": "Outer loop: the only host-device synchronisations are the two `torch.cuda.synchronize()` calls and `train_loss.item()` that define the measured region, plus `probe_loss.item()` and the per-update probe_file.write() that exist only to log the run; they cost ~0.1 ms and are instrumentation, which must",
+     "knob": null,
+     "patch": null
+    }
+   ]
+  },
+  "residual": {
+   "posterior_top": [
+    {
+     "value": "patch:p4=true",
+     "gain_pct": 1.68
+    },
+    {
+     "value": "DEVICE_BATCH_SIZE=256",
+     "gain_pct": 1.5
+    },
+    {
+     "value": "patch:p7=true",
+     "gain_pct": 0.62
+    },
+    {
+     "value": "DEVICE_BATCH_SIZE=64",
+     "gain_pct": -0.45
+    },
+    {
+     "value": "patch:p8=true",
+     "gain_pct": -0.76
+    },
+    {
+     "value": "DEVICE_BATCH_SIZE=32",
+     "gain_pct": -2.31
+    }
+   ],
+   "observations": 8,
+   "queued_patches": 0
+  },
+  "remembered": 20,
+  "ledger": [
+   {
+    "id": "experience|1",
+    "kind": "experience",
+    "mechanism": "DEVICE_BATCH_SIZE=256",
+    "change": {
+     "DEVICE_BATCH_SIZE": 256
+    },
+    "patches": [],
+    "base": "c0",
+    "predicted_gain_pct": 1.5,
+    "sigma_pct": 2.21,
+    "p_feasible": 1.0,
+    "why_feasible": "the guide's 'dbs256' configuration; the ledger: 48.2 +- 2.7 GiB per GPU, the line 76.0 of 78",
+    "plan": [
+     "full"
+    ],
+    "status": "oom",
+    "candidate": "c1",
+    "why": "completes: exit code 1, 0/60 updates; the log: torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 512.00 MiB. GPU 0 has a total capacity of 79.14 GiB of which 167.25 MiB is free. Including "
+   },
+   {
+    "id": "guide|2",
+    "kind": "guide",
+    "mechanism": "DEVICE_BATCH_SIZE=64",
+    "change": {
+     "DEVICE_BATCH_SIZE": 64
+    },
+    "patches": [],
+    "base": "c0",
+    "predicted_gain_pct": -1.5,
+    "sigma_pct": 2.21,
+    "p_feasible": 1.0,
+    "why_feasible": "the guide's 'dbs64' configuration; the ledger: 57.7 +- 2.5 GiB per GPU, the line 76.0 of 78",
+    "plan": [
+     "full"
+    ],
+    "status": "measured",
+    "candidate": "c2",
+    "measured_gain_pct": 0.08
+   },
+   {
+    "id": "uniform|3",
+    "kind": "uniform",
+    "mechanism": "DEVICE_BATCH_SIZE=32",
+    "change": {
+     "DEVICE_BATCH_SIZE": 32
+    },
+    "patches": [],
+    "base": "c0",
+    "predicted_gain_pct": -3.5,
+    "sigma_pct": 2.54,
+    "p_feasible": 1.0,
+    "why_feasible": "the ledger: 49.1 +- 2.5 GiB per GPU, the line 76.0 of 78",
+    "plan": [
+     "full"
+    ],
+    "status": "slower",
+    "candidate": "c3",
+    "measured_gain_pct": -1.55,
+    "why": "aborted: slower than the incumbent"
+   },
+   {
+    "id": "patch|p4",
+    "kind": "patch",
+    "mechanism": "LM-head softcap and cross-entropy in the head's bf16 instead of upcasting the whole (B*T, vocab) logits tensor to fp32",
+    "change": {},
+    "patches": [
+     "p4"
+    ],
+    "base": "c0",
+    "predicted_gain_pct": 1.18,
+    "p_feasible": 0.95,
+    "plan": [
+     "probe",
+     "full"
+    ],
+    "status": "measured",
+    "site": "train.py GPT.forward: `logits = logits.float()` then `softcap * torch.tanh(logits / softcap)` over 128*2048 = 262144 rows x 8192 vocab = 2.15e9 elements; inductor writes that fp32 tensor (8.0 GiB) onc",
+    "candidate": "c4",
+    "measured_gain_pct": 1.74
+   },
+   {
+    "id": "patch|p5",
+    "kind": "patch",
+    "mechanism": "Serve the full-window (L) layers' attention with PyTorch SDPA instead of the hub FA3 kernel that is picked for this sm80 GPU",
+    "change": {},
+    "patches": [
+     "p5"
+    ],
+    "base": "c0",
+    "predicted_gain_pct": 1.41,
+    "p_feasible": 0.75,
+    "plan": [
+     "probe",
+     "full"
+    ],
+    "status": "dropped",
+    "site": "train.py CausalSelfAttention.forward: `y = flash_attn_func(q, k, v, causal=True, window_size=window_size)` - the import-time `cap[0] <= 9` branch sends every attention call on this sm80 A100 to the hu",
+    "why": "its edit does not apply on c0 with ['p4']"
+   },
+   {
+    "id": "patch|p6",
+    "kind": "patch",
+    "mechanism": "Write the rotary embedding's two halves into one preallocated buffer instead of torch.cat",
+    "change": {},
+    "patches": [
+     "p6"
+    ],
+    "base": "c0",
+    "predicted_gain_pct": 0.47,
+    "p_feasible": 0.9,
+    "plan": [
+     "probe",
+     "full"
+    ],
+    "status": "dropped",
+    "site": "train.py apply_rotary_emb: `return torch.cat([y1, y2], 3)` on q and k (128x2048x4x128 bf16 = 256 MiB each) in all 8 layers, forward and backward, i.e. an extra full-size allocation plus one extra read",
+    "why": "its edit does not apply on c0 with ['p4']"
+   },
+   {
+    "id": "patch|p7",
+    "kind": "patch",
+    "mechanism": "Compile the model with inductor max-autotune (no CUDA graphs) so the dominant GEMMs run as autotuned Triton templates with a fused pointwise epilogue (the MLP relu().square(), the head's softcap) inst",
+    "change": {},
+    "patches": [
+     "p4",
+     "p7"
+    ],
+    "base": "c0",
+    "predicted_gain_pct": 0.71,
+    "p_feasible": 0.75,
+    "plan": [
+     "probe",
+     "full"
+    ],
+    "status": "measured",
+    "site": "train.py: `model = torch.compile(model, dynamic=False)` - with default mode inductor lowers mm + pointwise as two kernels, so every layer's c_fc output is written (1 GiB) and re-read by the relu-squar",
+    "candidate": "c5",
+    "measured_gain_pct": 2.39
+   },
+   {
+    "id": "patch|p8",
+    "kind": "patch",
+    "mechanism": "Serve each full-window (L) layer's attention by PyTorch SDPA (flash backend) instead of routing it through the hub flash-attn3 kernel that the import-time `cap[0] <= 9` branch chooses on this sm80 A10",
+    "change": {},
+    "patches": [
+     "p4",
+     "p7",
+     "p8"
+    ],
+    "base": "c0",
+    "predicted_gain_pct": 1.18,
+    "p_feasible": 0.85,
+    "plan": [
+     "probe",
+     "full"
+    ],
+    "status": "measured",
+    "site": "train.py CausalSelfAttention.forward: `y = flash_attn_func(q, k, v, causal=True, window_size=window_size)` - the import-time `cap[0] <= 9` test is true on this sm80 A100, so all 8 layers x 2 micro-ste",
+    "candidate": "c6",
+    "measured_gain_pct": 1.8
+   },
+   {
+    "id": "patch|p9",
+    "kind": "patch",
+    "mechanism": "Write the rotary embedding's two halves into one preallocated output buffer instead of building them as temporaries and joining them with torch.cat",
+    "change": {},
+    "patches": [
+     "p4",
+     "p7",
+     "p9"
+    ],
+    "base": "c0",
+    "predicted_gain_pct": 0.33,
+    "p_feasible": 0.92,
+    "plan": [
+     "probe",
+     "full"
+    ],
+    "status": "dropped",
+    "site": "train.py apply_rotary_emb: `y1 = x1 * cos + x2 * sin`, `y2 = x1 * (-sin) + x2 * cos`, `return torch.cat([y1, y2], 3)` on q and k (128x2048x4x128 bf16 = 256 MiB each) in all 8 layers, forward and backw",
+    "why": "its edit does not apply on c0 with ['p4', 'p7', 'p8']"
+   },
+   {
+    "id": "patch|p10",
+    "kind": "patch",
+    "mechanism": "Token-blocked MLP: run MLP.forward on 8192-token blocks so each layer's 4x-wide c_fc intermediate (~32 MiB) stays in the A100's 40 MiB L2 instead of being written to and re-read from HBM at full batch",
+    "change": {},
+    "patches": [
+     "p10",
+     "p4",
+     "p7",
+     "p8"
+    ],
+    "base": "c0",
+    "predicted_gain_pct": 0.62,
+    "p_feasible": 0.8,
+    "plan": [
+     "probe",
+     "full"
+    ],
+    "status": "start_slow",
+    "site": "train.py MLP.forward: `x = self.c_fc(x); x = F.relu(x).square(); x = self.c_proj(x)` - the c_fc output is 128*2048 = 262144 rows x 2048 bf16 = 1.07 GiB per layer per micro-step, written by the GEMM+re",
+    "candidate": "c7",
+    "why": "completes: killed at the timeout after 0/60 updates"
+   },
+   {
+    "id": "patch|p11",
+    "kind": "patch",
+    "mechanism": "Serve the sliding-window (S) layers' attention with PyTorch SDPA (causal-window mask cached once) instead of the hub flash-attn3 kernel - the other half of what p8 did for the full-window layers",
+    "change": {},
+    "patches": [
+     "p11",
+     "p4",
+     "p7",
+     "p8"
+    ],
+    "base": "c0",
+    "predicted_gain_pct": 0.28,
+    "p_feasible": 0.75,
+    "plan": [
+     "probe",
+     "full"
+    ],
+    "status": "thrash at its probe",
+    "site": "train.py CausalSelfAttention.forward: `y = flash_attn_func(q, k, v, causal=True, window_size=window_size)` - the import-time `cap[0] <= 9` branch binds the hub kernels-community FA3 kernel on this sm8",
+    "candidate": "c8",
+    "why": "thrash at its probe: its measured peak 76.4 GiB is 98 % of the 78 GiB card (95 % or more): no full run"
+   },
+   {
+    "id": "patch|p12",
+    "kind": "patch",
+    "mechanism": "Serve the sliding-window (S) layers with flex_attention over a block-sparse causal-window mask, so the fully masked blocks of the 1024 window are never computed or read",
+    "change": {},
+    "patches": [
+     "p12",
+     "p4",
+     "p7",
+     "p8"
+    ],
+    "base": "c0",
+    "predicted_gain_pct": 0.47,
+    "p_feasible": 0.5,
+    "plan": [
+     "probe",
+     "full"
+    ],
+    "status": "start_slow",
+    "site": "train.py CausalSelfAttention.forward: `y = flash_attn_func(q, k, v, causal=True, window_size=window_size)` - the hub kernels-community FA3 kernel serves the 6 short-window layers (window (1024, 0), 19",
+    "candidate": "c9",
+    "why": "completes: killed at the timeout after 0/60 updates"
+   },
+   {
+    "id": "patch|p13",
+    "kind": "patch",
+    "mechanism": "Resolve the value embeddings into a static per-layer list once at init, so the compiled forward no longer formats a dict key and tests ModuleDict membership in every layer",
+    "change": {},
+    "patches": [
+     "p13",
+     "p4",
+     "p7",
+     "p8"
+    ],
+    "base": "c0",
+    "predicted_gain_pct": 0.33,
+    "p_feasible": 0.9,
+    "plan": [
+     "probe",
+     "full"
+    ],
+    "status": "thrash at its probe",
+    "site": "train.py GPT.forward: `ve = self.value_embeds[str(i)](idx) if str(i) in self.value_embeds else None` inside `for i, block in enumerate(self.transformer.h)`, i.e. per layer per micro-step, 8 layers x 2",
+    "candidate": "c10",
+    "why": "thrash at its probe: its measured peak 76.1 GiB is 98 % of the 78 GiB card (95 % or more): no full run"
+   },
+   {
+    "id": "patch|p14",
+    "kind": "patch",
+    "mechanism": "Fold the q and k RMSNorm into the rotary write: compute the two rotary halves and normalise them in one pass, so q and k are written once per layer instead of cat-then-rms_norm reading and writing the",
+    "change": {},
+    "patches": [
+     "p14",
+     "p4",
+     "p7",
+     "p8"
+    ],
+    "base": "c0",
+    "predicted_gain_pct": 0.62,
+    "p_feasible": 0.75,
+    "plan": [
+     "probe",
+     "full"
+    ],
+    "status": "compiler",
+    "site": "train.py CausalSelfAttention.forward: `q, k = apply_rotary_emb(q, cos, sin), apply_rotary_emb(k, cos, sin)` immediately followed by `q, k = norm(q), norm(k)` - the rms_norm pass reads 256 MiB and writ",
+    "candidate": "c11",
+    "why": "completes: exit code 1, 0/60 updates; the log: torch._dynamo.exc.TorchRuntimeError: Dynamo failed to run FX node with fake tensors: call_method copy_(*(FakeTensor(..., device='cuda:0', size=(128, 2048"
+   },
+   {
+    "id": "patch|p15",
+    "kind": "patch",
+    "mechanism": "Replace the per-parameter AdamW update (one compiled adamw_step_fused launch and six CPU fill_ calls per tensor) with one torch._foreach_* update per AdamW param group",
+    "change": {},
+    "patches": [
+     "p15",
+     "p4",
+     "p7",
+     "p8"
+    ],
+    "base": "c0",
+    "predicted_gain_pct": 0.14,
+    "p_feasible": 0.9,
+    "plan": [
+     "probe",
+     "full"
+    ],
+    "status": "crash",
+    "site": "train.py MuonAdamW._step_adamw: `for p in group['params']: ... self._adamw_*.fill_(...)` - six single-element CPU-tensor fills and one compiled adamw_step_fused kernel launch per AdamW parameter (lm_h",
+    "candidate": "c12",
+    "why": "completes: exit code 1, 0/60 updates; the log: AttributeError: module 'torch' has no attribute '_foreach_square'"
+   },
+   {
+    "id": "patch|p16",
+    "kind": "patch",
+    "mechanism": "Serve the sliding-window (S) layers' attention with PyTorch SDPA over 512-token query blocks, each masked only over its contiguous key band, instead of the hub kernels-community flash-attn3 kernel",
+    "change": {},
+    "patches": [
+     "p16",
+     "p4",
+     "p7",
+     "p8"
+    ],
+    "base": "c0",
+    "predicted_gain_pct": 1.13,
+    "p_feasible": 0.45,
+    "plan": [
+     "probe",
+     "full"
+    ],
+    "status": "thrash at its probe",
+    "site": "train.py import-time kernel binding `flash_attn_func = fa3.flash_attn_func` (cap[0] <= 9 on this sm80 A100), reached from CausalSelfAttention.forward `y = flash_attn_func(q, k, v, causal=True, window_",
+    "candidate": "c13",
+    "why": "thrash at its probe: its measured peak 77.7 GiB is 100 % of the 78 GiB card (95 % or more): no full run"
+   },
+   {
+    "id": "patch|p17",
+    "kind": "patch",
+    "mechanism": "Fuse q/k rotary and RMSNorm into one write by normalising with the pre-rotation vector: the rotary rotation is orthogonal, so rms(rot(x)) == rms(x) and norm(rot(x)) == rot(norm(x))",
+    "change": {},
+    "patches": [
+     "p17",
+     "p4",
+     "p7",
+     "p8"
+    ],
+    "base": "c0",
+    "predicted_gain_pct": 0.76,
+    "p_feasible": 0.6,
+    "plan": [
+     "probe",
+     "full"
+    ],
+    "status": "thrash at its probe",
+    "site": "train.py CausalSelfAttention.forward: `q, k = apply_rotary_emb(q, cos, sin), apply_rotary_emb(k, cos, sin)` then `q, k = norm(q), norm(k)` - per layer per micro-step q and k are 128x2048x4x128 bf16 = ",
+    "candidate": "c14",
+    "why": "thrash at its probe: its measured peak 76.1 GiB is 98 % of the 78 GiB card (95 % or more): no full run"
+   },
+   {
+    "id": "patch|p18",
+    "kind": "patch",
+    "mechanism": "Compute the soft-capped cross-entropy from the head's bf16 logits directly (compiled logsumexp minus the gathered target logit) instead of letting F.cross_entropy write and re-read a full (B*T, vocab)",
+    "change": {},
+    "patches": [
+     "p18",
+     "p4",
+     "p7",
+     "p8"
+    ],
+    "base": "c0",
+    "predicted_gain_pct": 0.33,
+    "p_feasible": 0.7,
+    "plan": [
+     "probe",
+     "full"
+    ],
+    "status": "inert_at_start",
+    "site": "train.py GPT.forward: `loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1), ignore_index=-1, reduction=reduction)` over 128*2048 = 262144 rows x 8192 vocab = 2.15e9 elements per ",
+    "candidate": "c15",
+    "why": "train.py GPT.forward cross-entropy: no `active` line - the patched code never ran within the probe"
+   },
+   {
+    "id": "draw|19",
+    "kind": "draw",
+    "mechanism": "DEVICE_BATCH_SIZE=64 + patch:p4 + patch:p7 + patch:p8",
+    "change": {
+     "DEVICE_BATCH_SIZE": 64
+    },
+    "patches": [
+     "p4",
+     "p7",
+     "p8"
+    ],
+    "base": "c0",
+    "predicted_gain_pct": 1.62,
+    "sigma_pct": 1.54,
+    "p_feasible": 1.0,
+    "why_feasible": "the ledger: 46.9 +- 7.4 GiB per GPU, the line 76.0 of 78",
+    "plan": [
+     "full"
+    ],
+    "status": "measured",
+    "candidate": "c16",
+    "measured_gain_pct": 0.79
+   },
+   {
+    "id": "draw|20",
+    "kind": "draw",
+    "mechanism": "DEVICE_BATCH_SIZE=32 + patch:p4 + patch:p7 + patch:p8",
+    "change": {
+     "DEVICE_BATCH_SIZE": 32
+    },
+    "patches": [
+     "p4",
+     "p7",
+     "p8"
+    ],
+    "base": "c0",
+    "predicted_gain_pct": -0.79,
+    "sigma_pct": 2.04,
+    "p_feasible": 1.0,
+    "why_feasible": "the ledger: 56.6 +- 4.0 GiB per GPU, the line 76.0 of 78",
+    "plan": [
+     "full"
+    ],
+    "status": "measured",
+    "candidate": "c17",
+    "measured_gain_pct": -0.82
+   }
+  ],
+  "bundle_numerics": [],
+  "doctor_repeat_loss_deviation": 0.00030262174376938233,
+  "llm_calls": 9,
+  "llm_errors": [],
+  "bcomp": {
+   "name": "bcomp",
+   "wcs_off": [],
+   "prior": {
+    "source": "model",
+    "values": 3,
+    "known": 3,
+    "declared_memory": 3,
+    "pairs": [],
+    "configs": [
+     {
+      "name": "dbs256",
+      "change": {
+       "DEVICE_BATCH_SIZE": 256
+      },
+      "gain_pct": 1.5
+     },
+     {
+      "name": "dbs64",
+      "change": {
+       "DEVICE_BATCH_SIZE": 64
+      },
+      "gain_pct": -1.5
+     },
+     {
+      "name": "dbs32",
+      "change": {
+       "DEVICE_BATCH_SIZE": 32
+      },
+      "gain_pct": -3.5
+     }
+    ],
+    "dropped": 0,
+    "top": [
+     {
+      "value": "DEVICE_BATCH_SIZE=256",
+      "gain_pct": 1.5,
+      "memory": "spends"
+     },
+     {
+      "value": "DEVICE_BATCH_SIZE=64",
+      "gain_pct": -1.5,
+      "memory": "frees"
+     },
+     {
+      "value": "DEVICE_BATCH_SIZE=32",
+      "gain_pct": -3.5,
+      "memory": "frees"
+     }
+    ],
+    "notes": "Only one knob, four levels: the whole table is DEVICE_BATCH_SIZE. global_batch_tokens=524288 at seq_len 2048 is invariant, so every level runs the same 256 sequences (2^19 tokens) per update and only the gradient-accumulation split changes (8/4/2/1 micro-batches for 32/64/128/256). The reference update is 898 ms with compute at 99.2 % (891 ms), optimizer 4.4 ms, comm 0, residual 3 ms; MFU 0.66 aga"
+   },
+   "table": {
+    "legal": 4,
+    "whole": true,
+    "cap": 50000
+   },
+   "counts": {
+    "prior_config": 0,
+    "rescue_probes": 0,
+    "calibrations": 0,
+    "infeasible": 0,
+    "unsure": 0,
+    "probe_first": 0,
+    "partner_probes": 0,
+    "thompson": 0,
+    "greedy": 0,
+    "coverage": 0,
+    "patches": 15,
+    "diversity_filtered": 0,
+    "jitter_thrash": 0,
+    "unprobed_skipped": 0,
+    "blocked_values": 0
+   },
+   "llm_calls": 9,
+   "llm_calls_max": 10,
+   "picks": [
+    {
+     "id": "experience|1",
+     "kind": "experience",
+     "screens_done": 0,
+     "mechanism": "DEVICE_BATCH_SIZE=256",
+     "p_feasible": 1.0,
+     "predicted_gain_pct": 1.5,
+     "outcome": "oom"
+    },
+    {
+     "id": "guide|2",
+     "kind": "guide",
+     "screens_done": 1,
+     "mechanism": "DEVICE_BATCH_SIZE=64",
+     "p_feasible": 1.0,
+     "predicted_gain_pct": -1.5,
+     "outcome": "measured",
+     "gain_vs_reference_pct": 0.08
+    },
+    {
+     "id": "uniform|3",
+     "kind": "uniform",
+     "screens_done": 2,
+     "mechanism": "DEVICE_BATCH_SIZE=32",
+     "p_feasible": 1.0,
+     "predicted_gain_pct": -3.5,
+     "outcome": "slower",
+     "gain_vs_reference_pct": -1.55
+    },
+    {
+     "id": "patch|p4",
+     "kind": "patch",
+     "screens_done": 3,
+     "mechanism": "LM-head softcap and cross-entropy in the head's bf16 instead of upcasting the whole (B*T, vocab) logits tensor to fp32",
+     "p_feasible": 0.95,
+     "predicted_gain_pct": 1.18,
+     "outcome": "measured",
+     "gain_vs_reference_pct": 1.74
+    },
+    {
+     "id": "patch|p5",
+     "kind": "patch",
+     "screens_done": 3,
+     "mechanism": "Serve the full-window (L) layers' attention with PyTorch SDPA instead of the hub FA3 kernel that is picked for this sm80 GPU",
+     "p_feasible": 0.75,
+     "predicted_gain_pct": 1.41
+    },
+    {
+     "id": "patch|p6",
+     "kind": "patch",
+     "screens_done": 3,
+     "mechanism": "Write the rotary embedding's two halves into one preallocated buffer instead of torch.cat",
+     "p_feasible": 0.9,
+     "predicted_gain_pct": 0.47
+    },
+    {
+     "id": "patch|p7",
+     "kind": "patch",
+     "screens_done": 4,
+     "mechanism": "Compile the model with inductor max-autotune (no CUDA graphs) so the dominant GEMMs run as autotuned Triton templates with a fused pointwise epilogue (the MLP relu().square(), the head's softcap) inst",
+     "p_feasible": 0.75,
+     "predicted_gain_pct": 0.71,
+     "outcome": "measured",
+     "gain_vs_reference_pct": 2.39
+    },
+    {
+     "id": "patch|p8",
+     "kind": "patch",
+     "screens_done": 4,
+     "mechanism": "Serve each full-window (L) layer's attention by PyTorch SDPA (flash backend) instead of routing it through the hub flash-attn3 kernel that the import-time `cap[0] <= 9` branch chooses on this sm80 A10",
+     "p_feasible": 0.85,
+     "predicted_gain_pct": 1.18,
+     "outcome": "measured",
+     "gain_vs_reference_pct": 1.8
+    },
+    {
+     "id": "patch|p9",
+     "kind": "patch",
+     "screens_done": 4,
+     "mechanism": "Write the rotary embedding's two halves into one preallocated output buffer instead of building them as temporaries and joining them with torch.cat",
+     "p_feasible": 0.92,
+     "predicted_gain_pct": 0.33
+    },
+    {
+     "id": "patch|p10",
+     "kind": "patch",
+     "screens_done": 6,
+     "mechanism": "Token-blocked MLP: run MLP.forward on 8192-token blocks so each layer's 4x-wide c_fc intermediate (~32 MiB) stays in the A100's 40 MiB L2 instead of being written to and re-read from HBM at full batch",
+     "p_feasible": 0.8,
+     "predicted_gain_pct": 0.62,
+     "outcome": "start_slow"
+    },
+    {
+     "id": "patch|p11",
+     "kind": "patch",
+     "screens_done": 6,
+     "mechanism": "Serve the sliding-window (S) layers' attention with PyTorch SDPA (causal-window mask cached once) instead of the hub flash-attn3 kernel - the other half of what p8 did for the full-window layers",
+     "p_feasible": 0.75,
+     "predicted_gain_pct": 0.28,
+     "outcome": "thrash"
+    },
+    {
+     "id": "patch|p12",
+     "kind": "patch",
+     "screens_done": 6,
+     "mechanism": "Serve the sliding-window (S) layers with flex_attention over a block-sparse causal-window mask, so the fully masked blocks of the 1024 window are never computed or read",
+     "p_feasible": 0.5,
+     "predicted_gain_pct": 0.47,
+     "outcome": "start_slow"
+    },
+    {
+     "id": "patch|p13",
+     "kind": "patch",
+     "screens_done": 6,
+     "mechanism": "Resolve the value embeddings into a static per-layer list once at init, so the compiled forward no longer formats a dict key and tests ModuleDict membership in every layer",
+     "p_feasible": 0.9,
+     "predicted_gain_pct": 0.33,
+     "outcome": "thrash"
+    },
+    {
+     "id": "patch|p14",
+     "kind": "patch",
+     "screens_done": 6,
+     "mechanism": "Fold the q and k RMSNorm into the rotary write: compute the two rotary halves and normalise them in one pass, so q and k are written once per layer instead of cat-then-rms_norm reading and writing the",
+     "p_feasible": 0.75,
+     "predicted_gain_pct": 0.62,
+     "outcome": "compiler"
+    },
+    {
+     "id": "patch|p15",
+     "kind": "patch",
+     "screens_done": 6,
+     "mechanism": "Replace the per-parameter AdamW update (one compiled adamw_step_fused launch and six CPU fill_ calls per tensor) with one torch._foreach_* update per AdamW param group",
+     "p_feasible": 0.9,
+     "predicted_gain_pct": 0.14,
+     "outcome": "crash"
+    },
+    {
+     "id": "patch|p16",
+     "kind": "patch",
+     "screens_done": 6,
+     "mechanism": "Serve the sliding-window (S) layers' attention with PyTorch SDPA over 512-token query blocks, each masked only over its contiguous key band, instead of the hub kernels-community flash-attn3 kernel",
+     "p_feasible": 0.45,
+     "predicted_gain_pct": 1.13,
+     "outcome": "thrash"
+    },
+    {
+     "id": "patch|p17",
+     "kind": "patch",
+     "screens_done": 6,
+     "mechanism": "Fuse q/k rotary and RMSNorm into one write by normalising with the pre-rotation vector: the rotary rotation is orthogonal, so rms(rot(x)) == rms(x) and norm(rot(x)) == rot(norm(x))",
+     "p_feasible": 0.6,
+     "predicted_gain_pct": 0.76,
+     "outcome": "thrash"
+    },
+    {
+     "id": "patch|p18",
+     "kind": "patch",
+     "screens_done": 6,
+     "mechanism": "Compute the soft-capped cross-entropy from the head's bf16 logits directly (compiled logsumexp minus the gathered target logit) instead of letting F.cross_entropy write and re-read a full (B*T, vocab)",
+     "p_feasible": 0.7,
+     "predicted_gain_pct": 0.33,
+     "outcome": "inert_at_start"
+    },
+    {
+     "id": "draw|19",
+     "kind": "draw",
+     "screens_done": 6,
+     "mechanism": "DEVICE_BATCH_SIZE=64 + patch:p4 + patch:p7 + patch:p8",
+     "p_feasible": 1.0,
+     "predicted_gain_pct": 1.62,
+     "outcome": "measured",
+     "gain_vs_reference_pct": 0.79
+    },
+    {
+     "id": "draw|20",
+     "kind": "draw",
+     "screens_done": 7,
+     "mechanism": "DEVICE_BATCH_SIZE=32 + patch:p4 + patch:p7 + patch:p8",
+     "p_feasible": 1.0,
+     "predicted_gain_pct": -0.79,
+     "outcome": "measured",
+     "gain_vs_reference_pct": -0.82
+    }
+   ],
+   "runs": {
+    "c1": {
+     "kind": "oom",
+     "origin": "bcomp",
+     "status": "invalid",
+     "fidelity": "full"
+    },
+    "c2": {
+     "kind": "ok",
+     "origin": "bcomp",
+     "status": "screened",
+     "fidelity": "full",
+     "gain_vs_reference_pct": 0.08
+    },
+    "c3": {
+     "kind": "slower",
+     "origin": "bcomp",
+     "status": "aborted",
+     "fidelity": "full",
+     "gain_vs_reference_pct": -1.55
+    },
+    "c4": {
+     "kind": "ok",
+     "origin": "wcs-patch",
+     "status": "screened",
+     "fidelity": "full",
+     "gain_vs_reference_pct": 1.74
+    },
+    "c5": {
+     "kind": "ok",
+     "origin": "wcs-patch",
+     "status": "screened",
+     "fidelity": "full",
+     "gain_vs_reference_pct": 2.39
+    },
+    "c6": {
+     "kind": "ok",
+     "origin": "wcs-patch",
+     "status": "screened",
+     "fidelity": "full",
+     "gain_vs_reference_pct": 1.8
+    },
+    "c7": {
+     "kind": "start_slow",
+     "origin": "wcs-patch",
+     "status": "infeasible",
+     "fidelity": "probe"
+    },
+    "c8": {
+     "kind": "thrash",
+     "origin": "wcs-patch",
+     "status": "infeasible",
+     "fidelity": "probe"
+    },
+    "c9": {
+     "kind": "start_slow",
+     "origin": "wcs-patch",
+     "status": "infeasible",
+     "fidelity": "probe"
+    },
+    "c10": {
+     "kind": "thrash",
+     "origin": "wcs-patch",
+     "status": "infeasible",
+     "fidelity": "probe"
+    },
+    "c11": {
+     "kind": "compiler",
+     "origin": "wcs-patch",
+     "status": "infeasible",
+     "fidelity": "probe"
+    },
+    "c12": {
+     "kind": "crash",
+     "origin": "wcs-patch",
+     "status": "infeasible",
+     "fidelity": "probe"
+    },
+    "c13": {
+     "kind": "thrash",
+     "origin": "wcs-patch",
+     "status": "infeasible",
+     "fidelity": "probe"
+    },
+    "c14": {
+     "kind": "thrash",
+     "origin": "wcs-patch",
+     "status": "infeasible",
+     "fidelity": "probe"
+    },
+    "c15": {
+     "kind": "inert_at_start",
+     "origin": "wcs-patch",
+     "status": "infeasible",
+     "fidelity": "probe"
+    },
+    "c16": {
+     "kind": "ok",
+     "origin": "bcomp",
+     "status": "screened",
+     "fidelity": "full",
+     "gain_vs_reference_pct": 0.79
+    },
+    "c17": {
+     "kind": "ok",
+     "origin": "bcomp",
+     "status": "screened",
+     "fidelity": "full",
+     "gain_vs_reference_pct": -0.82
+    }
+   },
+   "failures": [
+    {
+     "candidate": "c1",
+     "class": "oom",
+     "mechanism": "DEVICE_BATCH_SIZE=256",
+     "detail": "tried to allocate 0.50 GiB: short by at least 0.34 GiB"
+    },
+    {
+     "candidate": "c7",
+     "class": "start_slow",
+     "mechanism": "Token-blocked MLP: run MLP.forward on 8192-token blocks so each layer's 4x-wide c_fc intermediate (~32 MiB) stays in the",
+     "detail": "stopped at its start cap after 140.36020770506002 s, before its updates"
+    },
+    {
+     "candidate": "c8",
+     "class": "thrash",
+     "mechanism": "Serve the sliding-window (S) layers' attention with PyTorch SDPA (causal-window mask cached once) instead of the hub fla",
+     "detail": "thrash at its probe: measured peak 76.4 GiB of 78"
+    },
+    {
+     "candidate": "c9",
+     "class": "start_slow",
+     "mechanism": "Serve the sliding-window (S) layers with flex_attention over a block-sparse causal-window mask, so the fully masked bloc",
+     "detail": "stopped at its start cap after 140.2851741318591 s, before its updates"
+    },
+    {
+     "candidate": "c10",
+     "class": "thrash",
+     "mechanism": "Resolve the value embeddings into a static per-layer list once at init, so the compiled forward no longer formats a dict",
+     "detail": "thrash at its probe: measured peak 76.1 GiB of 78"
+    },
+    {
+     "candidate": "c11",
+     "class": "compiler",
+     "mechanism": "Fold the q and k RMSNorm into the rotary write: compute the two rotary halves and normalise them in one pass, so q and k",
+     "detail": "completes: exit code 1, 0/60 updates; the log: torch._dynamo.exc.TorchRuntimeError: Dynamo failed to run FX node with fake tensors: call_method copy_(*(FakeTensor(..., device='cuda:0', size=(128, 2048"
+    },
+    {
+     "candidate": "c12",
+     "class": "crash",
+     "mechanism": "Replace the per-parameter AdamW update (one compiled adamw_step_fused launch and six CPU fill_ calls per tensor) with on",
+     "detail": "completes: exit code 1, 0/60 updates; the log: AttributeError: module 'torch' has no attribute '_foreach_square'"
+    },
+    {
+     "candidate": "c13",
+     "class": "thrash",
+     "mechanism": "Serve the sliding-window (S) layers' attention with PyTorch SDPA over 512-token query blocks, each masked only over its ",
+     "detail": "thrash at its probe: measured peak 77.7 GiB of 78"
+    },
+    {
+     "candidate": "c14",
+     "class": "thrash",
+     "mechanism": "Fuse q/k rotary and RMSNorm into one write by normalising with the pre-rotation vector: the rotary rotation is orthogona",
+     "detail": "thrash at its probe: measured peak 76.1 GiB of 78"
+    },
+    {
+     "candidate": "c15",
+     "class": "inert_at_start",
+     "mechanism": "Compute the soft-capped cross-entropy from the head's bf16 logits directly (compiled logsumexp minus the gathered target",
+     "detail": "train.py GPT.forward cross-entropy: no `active` line - the patched code never ran within the probe"
+    }
+   ],
+   "pairs": [
+    {
+     "pair": "patch:p10=True + patch:p4=True",
+     "p": 0.5,
+     "why": "c7 failed to start (start_slow) with both"
+    },
+    {
+     "pair": "patch:p10=True + patch:p7=True",
+     "p": 0.5,
+     "why": "c7 failed to start (start_slow) with both"
+    },
+    {
+     "pair": "patch:p10=True + patch:p8=True",
+     "p": 0.5,
+     "why": "c7 failed to start (start_slow) with both"
+    },
+    {
+     "pair": "patch:p12=True + patch:p4=True",
+     "p": 0.5,
+     "why": "c9 failed to start (start_slow) with both"
+    },
+    {
+     "pair": "patch:p12=True + patch:p7=True",
+     "p": 0.5,
+     "why": "c9 failed to start (start_slow) with both"
+    },
+    {
+     "pair": "patch:p12=True + patch:p8=True",
+     "p": 0.5,
+     "why": "c9 failed to start (start_slow) with both"
+    },
+    {
+     "pair": "patch:p14=True + patch:p4=True",
+     "p": 0.5,
+     "why": "c11 failed to start (compiler) with both"
+    },
+    {
+     "pair": "patch:p14=True + patch:p7=True",
+     "p": 0.5,
+     "why": "c11 failed to start (compiler) with both"
+    },
+    {
+     "pair": "patch:p14=True + patch:p8=True",
+     "p": 0.5,
+     "why": "c11 failed to start (compiler) with both"
+    },
+    {
+     "pair": "patch:p15=True + patch:p4=True",
+     "p": 0.5,
+     "why": "c12 failed to start (crash) with both"
+    },
+    {
+     "pair": "patch:p15=True + patch:p7=True",
+     "p": 0.5,
+     "why": "c12 failed to start (crash) with both"
+    },
+    {
+     "pair": "patch:p15=True + patch:p8=True",
+     "p": 0.5,
+     "why": "c12 failed to start (crash) with both"
+    }
+   ],
+   "patches": {
+    "p4": {
+     "status": "proven",
+     "mu": 0.011728990980426462,
+     "mechanism": "LM-head softcap and cross-entropy in the head's bf16 instead of upcasting the whole (B*T, vocab) logits tensor to fp32",
+     "site": "train.py GPT.forward: `logits = logits.float()` then `softcap * torch.tanh(logits / softcap)` over 128*2048 = 262144 rows x 8192 vocab = 2.15e9 elements; inductor writes that fp32 tensor (8.0 GiB) onc",
+     "mem_dir": "frees",
+     "mem_gib": 4.3,
+     "evidence_note": null,
+     "active_from_update": null,
+     "warmup_updates": null,
+     "candidate": "c4",
+     "gain_pct": 1.74,
+     "adopted": true
+    },
+    "p5": {
+     "status": "queued",
+     "mu": 0.014040431064733589,
+     "mechanism": "Serve the full-window (L) layers' attention with PyTorch SDPA instead of the hub FA3 kernel that is picked for this sm80 GPU",
+     "site": "train.py CausalSelfAttention.forward: `y = flash_attn_func(q, k, v, causal=True, window_size=window_size)` - the import-time `cap[0] <= 9` branch sends every attention call on this sm80 A100 to the hu",
+     "mem_dir": "neutral",
+     "mem_gib": 0.0,
+     "evidence_note": null,
+     "active_from_update": null,
+     "warmup_updates": null
+    },
+    "p6": {
+     "status": "queued",
+     "mu": 0.0047264071552548395,
+     "mechanism": "Write the rotary embedding's two halves into one preallocated buffer instead of torch.cat",
+     "site": "train.py apply_rotary_emb: `return torch.cat([y1, y2], 3)` on q and k (128x2048x4x128 bf16 = 256 MiB each) in all 8 layers, forward and backward, i.e. an extra full-size allocation plus one extra read",
+     "mem_dir": "frees",
+     "mem_gib": 0.25,
+     "evidence_note": null,
+     "active_from_update": null,
+     "warmup_updates": null
+    },
+    "p7": {
+     "status": "proven",
+     "mu": 0.00707209093453156,
+     "mechanism": "Compile the model with inductor max-autotune (no CUDA graphs) so the dominant GEMMs run as autotuned Triton templates with a fused pointwise epilogue (the MLP relu().square(), the head's softcap) inst",
+     "site": "train.py: `model = torch.compile(model, dynamic=False)` - with default mode inductor lowers mm + pointwise as two kernels, so every layer's c_fc output is written (1 GiB) and re-read by the relu-squar",
+     "mem_dir": "neutral",
+     "mem_gib": null,
+     "evidence_note": "no job-log note: the weight of this path shows in the phase split (compute 891.1 ms of 898.4 ms) and in the 45% MFU of the accounting (mfu 0.6576 against the ideal 0.5917 s)",
+     "active_from_update": 1,
+     "warmup_updates": 2,
+     "candidate": "c5",
+     "gain_pct": 2.39,
+     "adopted": true
+    },
+    "p8": {
+     "status": "proven",
+     "mu": 0.011728990980426462,
+     "mechanism": "Serve each full-window (L) layer's attention by PyTorch SDPA (flash backend) instead of routing it through the hub flash-attn3 kernel that the import-time `cap[0] <= 9` branch chooses on this sm80 A10",
+     "site": "train.py CausalSelfAttention.forward: `y = flash_attn_func(q, k, v, causal=True, window_size=window_size)` - the import-time `cap[0] <= 9` test is true on this sm80 A100, so all 8 layers x 2 micro-ste",
+     "mem_dir": "neutral",
+     "mem_gib": null,
+     "evidence_note": "no job-log note: the cost sits in the compute phase (891.1 ms, share 0.9918); attention is 62.9 of the model's 239.5 MFLOP/token (estimate_flops, window pattern SSSL over 8 layers)",
+     "active_from_update": 1,
+     "warmup_updates": null,
+     "candidate": "c6",
+     "gain_pct": 1.8,
+     "adopted": true
+    },
+    "p9": {
+     "status": "queued",
+     "mu": 0.0033134165248019896,
+     "mechanism": "Write the rotary embedding's two halves into one preallocated output buffer instead of building them as temporaries and joining them with torch.cat",
+     "site": "train.py apply_rotary_emb: `y1 = x1 * cos + x2 * sin`, `y2 = x1 * (-sin) + x2 * cos`, `return torch.cat([y1, y2], 3)` on q and k (128x2048x4x128 bf16 = 256 MiB each) in all 8 layers, forward and backw",
+     "mem_dir": "frees",
+     "mem_gib": 0.5,
+     "evidence_note": "no job-log note: the review of this code puts the rotary cat and the attention exit at ~2% of the 891.1 ms compute phase",
+     "active_from_update": 1,
+     "warmup_updates": null
+    },
+    "p10": {
+     "status": "start_slow",
+     "mu": 0.006135207001609506,
+     "mechanism": "Token-blocked MLP: run MLP.forward on 8192-token blocks so each layer's 4x-wide c_fc intermediate (~32 MiB) stays in the A100's 40 MiB L2 instead of being written to and re-read from HBM at full batch",
+     "site": "train.py MLP.forward: `x = self.c_fc(x); x = F.relu(x).square(); x = self.c_proj(x)` - the c_fc output is 128*2048 = 262144 rows x 2048 bf16 = 1.07 GiB per layer per micro-step, written by the GEMM+re",
+     "mem_dir": "frees",
+     "mem_gib": 0.9,
+     "evidence_note": "no job_log_note is removed - the cost sits inside the measured compute phase (891.1 ms of the 898.4 ms update, share 0.9918); the basis is the accounting (activations term, 47.66 GiB measured peak) and mfu 0.6576, i.e. 141 TFLOPS of the 312 TFLOPS bf16 peak, which leaves memory traffic and kernels, ",
+     "active_from_update": null,
+     "warmup_updates": 2
+    },
+    "p11": {
+     "status": "thrash",
+     "mu": 0.002841484046835045,
+     "mechanism": "Serve the sliding-window (S) layers' attention with PyTorch SDPA (causal-window mask cached once) instead of the hub flash-attn3 kernel - the other half of what p8 did for the full-window layers",
+     "site": "train.py CausalSelfAttention.forward: `y = flash_attn_func(q, k, v, causal=True, window_size=window_size)` - the import-time `cap[0] <= 9` branch binds the hub kernels-community FA3 kernel on this sm8",
+     "mem_dir": "spends",
+     "mem_gib": 0.1,
+     "evidence_note": "no job_log_note is removed - the cost is inside the measured compute phase (891.1 ms, share 0.9918); the basis is ledger p8 (SDPA on the 2 full-window layers only: +1.80 % = ~16 ms on 13.2 TFLOP, i.e. the hub kernel at ~161 TFLOPS against ~200 TFLOPS for SDPA) and the phase_targets note that only th",
+     "active_from_update": null,
+     "warmup_updates": 2
+    },
+    "p12": {
+     "status": "start_slow",
+     "mu": 0.0047264071552548395,
+     "mechanism": "Serve the sliding-window (S) layers with flex_attention over a block-sparse causal-window mask, so the fully masked blocks of the 1024 window are never computed or read",
+     "site": "train.py CausalSelfAttention.forward: `y = flash_attn_func(q, k, v, causal=True, window_size=window_size)` - the hub kernels-community FA3 kernel serves the 6 short-window layers (window (1024, 0), 19",
+     "mem_dir": "spends",
+     "mem_gib": 0.2,
+     "evidence_note": "no job_log_note is removed - the cost is inside the measured compute phase (891.1 ms, share 0.9918); the basis is ledger p8 (only the 2 full-window layers moved to SDPA gave +1.80 %, so the kernel rate, not the FLOP count, is what changes here) and the accounting's attention term of 62.9 MFLOP/token",
+     "active_from_update": null,
+     "warmup_updates": 3
+    },
+    "p13": {
+     "status": "thrash",
+     "mu": 0.0033134165248019896,
+     "mechanism": "Resolve the value embeddings into a static per-layer list once at init, so the compiled forward no longer formats a dict key and tests ModuleDict membership in every layer",
+     "site": "train.py GPT.forward: `ve = self.value_embeds[str(i)](idx) if str(i) in self.value_embeds else None` inside `for i, block in enumerate(self.transformer.h)`, i.e. per layer per micro-step, 8 layers x 2",
+     "mem_dir": "neutral",
+     "mem_gib": 0.0,
+     "evidence_note": null,
+     "active_from_update": null,
+     "warmup_updates": null
+    },
+    "p14": {
+     "status": "compiler",
+     "mu": 0.006135207001609506,
+     "mechanism": "Fold the q and k RMSNorm into the rotary write: compute the two rotary halves and normalise them in one pass, so q and k are written once per layer instead of cat-then-rms_norm reading and writing the",
+     "site": "train.py CausalSelfAttention.forward: `q, k = apply_rotary_emb(q, cos, sin), apply_rotary_emb(k, cos, sin)` immediately followed by `q, k = norm(q), norm(k)` - the rms_norm pass reads 256 MiB and writ",
+     "mem_dir": "neutral",
+     "mem_gib": 0.0,
+     "evidence_note": "No job_log_notes entry in this request; the two kernels are inside the measured compute phase (891.1 ms, share 0.9918) - the 128-wide rows are the whole last dimension of q and k, so the normalisation is a full extra pass over two 256 MiB tensors per layer.",
+     "active_from_update": 1,
+     "warmup_updates": null
+    },
+    "p15": {
+     "status": "crash",
+     "mu": 0.0014228667654042773,
+     "mechanism": "Replace the per-parameter AdamW update (one compiled adamw_step_fused launch and six CPU fill_ calls per tensor) with one torch._foreach_* update per AdamW param group",
+     "site": "train.py MuonAdamW._step_adamw: `for p in group['params']: ... self._adamw_*.fill_(...)` - six single-element CPU-tensor fills and one compiled adamw_step_fused kernel launch per AdamW parameter (lm_h",
+     "mem_dir": "neutral",
+     "mem_gib": 0.0,
+     "evidence_note": "No job_log_notes entry in this request; incumbent.receipt.step_phases puts the whole optimizer at 4.4 ms (share 0.0049), so this mechanism is capped there, and code_review findings[3] names the per-parameter loop and the CPU scalar fills as its cost.",
+     "active_from_update": 1,
+     "warmup_updates": null
+    },
+    "p16": {
+     "status": "thrash",
+     "mu": 0.01126535014322512,
+     "mechanism": "Serve the sliding-window (S) layers' attention with PyTorch SDPA over 512-token query blocks, each masked only over its contiguous key band, instead of the hub kernels-community flash-attn3 kernel",
+     "site": "train.py import-time kernel binding `flash_attn_func = fa3.flash_attn_func` (cap[0] <= 9 on this sm80 A100), reached from CausalSelfAttention.forward `y = flash_attn_func(q, k, v, causal=True, window_",
+     "mem_dir": "spends",
+     "mem_gib": 0.2,
+     "evidence_note": null,
+     "active_from_update": 1,
+     "warmup_updates": 2
+    },
+    "p17": {
+     "status": "thrash",
+     "mu": 0.007539840849237821,
+     "mechanism": "Fuse q/k rotary and RMSNorm into one write by normalising with the pre-rotation vector: the rotary rotation is orthogonal, so rms(rot(x)) == rms(x) and norm(rot(x)) == rot(norm(x))",
+     "site": "train.py CausalSelfAttention.forward: `q, k = apply_rotary_emb(q, cos, sin), apply_rotary_emb(k, cos, sin)` then `q, k = norm(q), norm(k)` - per layer per micro-step q and k are 128x2048x4x128 bf16 = ",
+     "mem_dir": "frees",
+     "mem_gib": 0.3,
+     "evidence_note": null,
+     "active_from_update": 1,
+     "warmup_updates": 2
+    },
+    "p18": {
+     "status": "inert at its probe",
+     "mu": 0.0033134165248019896,
+     "mechanism": "Compute the soft-capped cross-entropy from the head's bf16 logits directly (compiled logsumexp minus the gathered target logit) instead of letting F.cross_entropy write and re-read a full (B*T, vocab)",
+     "site": "train.py GPT.forward: `loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1), ignore_index=-1, reduction=reduction)` over 128*2048 = 262144 rows x 8192 vocab = 2.15e9 elements per ",
+     "mem_dir": "frees",
+     "mem_gib": 4.3,
+     "evidence_note": null,
+     "active_from_update": 1,
+     "warmup_updates": 2
+    }
+   },
+   "chain": [
+    "p4",
+    "p7",
+    "p8"
+   ],
+   "inert": [
+    {
+     "candidate": "c15",
+     "mechanism": "Compute the soft-capped cross-entropy from the head's bf16 logits directly (compiled logsumexp minus the gathered target logit) instead of letting F.cross_entropy write and re-read a full (B*T, vocab)",
+     "site": "train.py GPT.forward: `loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1), ignore_index=-1, reduction=reduction)` over 128*2048 = 262144 rows x 8192 vocab = 2.15e9 elements per ",
+     "at": "probe",
+     "reason": "train.py GPT.forward cross-entropy: no `active` line - the patched code never ran within the probe",
+     "printed": [
+      "[infrarsi-patch] train.py GPT.forward cross-entropy: found F.cross_entropy over the (B*T, vocab) logits -> set a compiled logsumexp that needs no log_softmax temporary",
+      "[infrarsi-patch] sdpa-full-window: found flash_attn_func for window_size >= T -> set F.scaled_dot_product_attention(is_causal=True)",
+      "[infrarsi-patch] GPT.forward head/softcap: found logits.float() upcast of the (B*T, vocab) logits -> set the softcap and the cross-entropy on the head's bf16",
+      "[infrarsi-patch] compile-max-autotune: found torch.compile(model, dynamic=False) -> set mode=max-autotune-no-cudagraphs",
+      "[infrarsi-patch] train.py _chunked_cross_entropy: active",
+      "[infrarsi-patch] GPT.forward head/softcap: active"
+     ],
+     "parsed": {
+      "train.py GPT.forward cross-entropy": {
+       "found": "F.cross_entropy over the (B*T, vocab) logits",
+       "set": "a compiled logsumexp that needs no log_softmax temporary",
+       "active": false
+      },
+      "sdpa-full-window": {
+       "found": "flash_attn_func for window_size >= T",
+       "set": "F.scaled_dot_product_attention(is_causal=True)",
+       "active": true
+      },
+      "GPT.forward head/softcap": {
+       "found": "logits.float() upcast of the (B*T, vocab) logits",
+       "set": "the softcap and the cross-entropy on the head's bf16",
+       "active": true
+      },
+      "compile-max-autotune": {
+       "found": "torch.compile(model, dynamic=False)",
+       "set": "mode=max-autotune-no-cudagraphs",
+       "active": true
+      },
+      "train.py _chunked_cross_entropy": {
+       "found": null,
+       "set": null,
+       "active": true
+      }
+     }
+    }
+   ],
+   "from_store": [],
+   "posterior": [
+    {
+     "value": "patch:p4=true",
+     "gain_pct": 1.68,
+     "sd_pct": 1.1
+    },
+    {
+     "value": "DEVICE_BATCH_SIZE=256",
+     "gain_pct": 1.5,
+     "sd_pct": 2.54
+    },
+    {
+     "value": "patch:p7=true",
+     "gain_pct": 0.62,
+     "sd_pct": 1.52
+    },
+    {
+     "value": "DEVICE_BATCH_SIZE=64",
+     "gain_pct": -0.45,
+     "sd_pct": 0.87
+    },
+    {
+     "value": "patch:p8=true",
+     "gain_pct": -0.76,
+     "sd_pct": 1.36
+    },
+    {
+     "value": "DEVICE_BATCH_SIZE=32",
+     "gain_pct": -2.31,
+     "sd_pct": 1.15
+    }
+   ],
+   "ledger": {
+    "capacity_gib": 77.6,
+    "margin": 0.98,
+    "basis": 16,
+    "terms": [],
+    "dropped_terms": [],
+    "observations": {
+     "exact": 7,
+     "lower": 1,
+     "interval": 4
+    },
+    "fits": 18,
+    "moved_most": [
+     {
+      "name": "DEVICE_BATCH_SIZE=32",
+      "kind": "value",
+      "prior_gib": -0.38,
+      "fitted": -19.879
+     },
+     {
+      "name": "DEVICE_BATCH_SIZE=64",
+      "kind": "value",
+      "prior_gib": -0.25,
+      "fitted": -18.273
+     },
+     {
+      "name": "DEVICE_BATCH_SIZE=256",
+      "kind": "value",
+      "prior_gib": 1.2,
+      "fitted": 14.503
+     },
+     {
+      "name": "patch:p17",
+      "kind": "patch",
+      "prior_gib": -0.3,
+      "fitted": 8.725
+     },
+     {
+      "name": "patch:p13",
+      "kind": "patch",
+      "prior_gib": 0.0,
+      "fitted": 8.877
+     },
+     {
+      "name": "patch:p11",
+      "kind": "patch",
+      "prior_gib": 0.1,
+      "fitted": 8.928
+     },
+     {
+      "name": "patch:p16",
+      "kind": "patch",
+      "prior_gib": 0.2,
+      "fitted": 8.979
+     },
+     {
+      "name": "reference",
+      "kind": "intercept",
+      "prior_gib": 46.56,
+      "fitted": 51.822
+     }
+    ]
+   },
+   "ladder": {
+    "short_rung": false,
+    "probe_below": 0.7,
+    "promote_z": 1.0,
+    "lowfi_share": 0.5,
+    "code_reserve": 0.2,
+    "counts": {
+     "probe_first": 0,
+     "short": 0,
+     "promoted": 0,
+     "not_promoted": 0,
+     "lowfi_capped": 0
+    },
+    "transfers": [
+     {
+      "to": "code",
+      "gpu_hours": 0.0109,
+      "borrowed": true
+     },
+     {
+      "to": "code",
+      "gpu_hours": 0.0232,
+      "borrowed": true
+     },
+     {
+      "to": "code",
+      "gpu_hours": 0.0212,
+      "borrowed": true
+     },
+     {
+      "to": "code",
+      "gpu_hours": 0.0044,
+      "borrowed": true
+     },
+     {
+      "to": "code",
+      "gpu_hours": 0.0082,
+      "borrowed": true
+     },
+     {
+      "to": "code",
+      "gpu_hours": 0.0103,
+      "borrowed": true
+     },
+     {
+      "to": "code",
+      "gpu_hours": 0.0171,
+      "borrowed": true
+     }
+    ],
+    "promotions": [],
+    "account": {
+     "by_fidelity": {
+      "full": {
+       "runs": 8,
+       "gpu_hours": 0.2526
+      },
+      "probe": {
+       "runs": 12,
+       "gpu_hours": 0.2034
+      }
+     },
+     "lowfi_gpu_hours": 0.2034,
+     "lowfi_share_of_gpu_hours": 0.446,
+     "allowance_gpu_hours": 0.1558,
+     "note": "Probes and short runs are not counted as screens; their GPU-hours are counted in the search's GPU-hours (at most 50% of the screens' GPU-hours by the low-fidelity allowance). Base f1.1: the code proofs' probes are paid first by the code-probe pool (at most 4 per arm, outside the low-fidelity allowance), then as in f1.0 by the allowance's code share (CODE_RESERVE, the knob side's unspent part borrowed); three lines: code_pool_gpu_hours, code_share_gpu_hours, knob_lowfi_gpu_hours.",
+     "code_share_allowance_gpu_hours": 0.1264,
+     "knob_allowance_gpu_hours": 0.0294,
+     "code_pool_gpu_hours": 0.0855,
+     "code_pool_probes": 4,
+     "code_share_gpu_hours": 0.1179,
+     "code_share_probes": 8,
+     "knob_lowfi_gpu_hours": 0.0
+    },
+    "pool": true,
+    "borrow": true,
+    "allowance_basis": "LOWFI_SHARE x the screens x the mean full run (no GPU-hour cap)",
+    "probe_below_base": 0.7,
+    "probe_ratio": {
+     "value": 0.177,
+     "source": "the first valid probe against the first valid full run",
+     "max": 0.6,
+     "rule_on": true,
+     "applies": false
+    },
+    "code_pool": {
+     "max": 4,
+     "used": 4,
+     "left": 0,
+     "gpu_hours": 0.0855,
+     "probes": [
+      {
+       "candidate": "c4",
+       "id": "patch|p4",
+       "kind": "patch",
+       "gpu_hours": 0.004429
+      },
+      {
+       "candidate": "c5",
+       "id": "patch|p7",
+       "kind": "patch",
+       "gpu_hours": 0.020863
+      },
+      {
+       "candidate": "c6",
+       "id": "patch|p8",
+       "kind": "patch",
+       "gpu_hours": 0.021219
+      },
+      {
+       "candidate": "c7",
+       "id": "patch|p10",
+       "kind": "patch",
+       "gpu_hours": 0.038989
+      }
+     ]
+    },
+    "code_share": {
+     "probes": 8,
+     "gpu_hours": 0.1179,
+     "last": [
+      {
+       "candidate": "c12",
+       "id": "patch|p15",
+       "kind": "patch",
+       "gpu_hours": 0.010251
+      },
+      {
+       "candidate": "c13",
+       "id": "patch|p16",
+       "kind": "patch",
+       "gpu_hours": 0.010951
+      },
+      {
+       "candidate": "c14",
+       "id": "patch|p17",
+       "kind": "patch",
+       "gpu_hours": 0.017745
+      },
+      {
+       "candidate": "c15",
+       "id": "patch|p18",
+       "kind": "patch",
+       "gpu_hours": 0.014926
+      }
+     ]
+    }
+   },
+   "screens_by_purpose": {
+    "guide": 1,
+    "patch": 3,
+    "draw": 2
+   },
+   "rounds": [],
+   "archive": [],
+   "rejected": [],
+   "tail": {
+    "members": [],
+    "accepted": [],
+    "diagnostic_screens": 0,
+    "history": [],
+    "done": true
+   },
+   "llm_usd_max": 8.0,
+   "code_screens": 12,
+   "code_asks": 6,
+   "finalist": {
+    "base": "f1.1",
+    "caps": {
+     "rate_screens": 10,
+     "calls": 10,
+     "usd": 8.0,
+     "asks": 10,
+     "history_rows": 40,
+     "code_probes": 4
+    },
+    "probe_accounting": {
+     "code_pool": true,
+     "code_probes_used": 4,
+     "code_probes_max": 4,
+     "code_share_probes": 8,
+     "probe_below": 0.7,
+     "probe_ratio": 0.177
+    },
+    "parts_off": [],
+    "asks": [
+     {
+      "screens_done": 3,
+      "left": 5,
+      "why": "no knob candidate is predicted at max(2 %, 2 sigma_pair) or more with P >= 0.5",
+      "sent": true,
+      "calls": [
+       2,
+       4
+      ],
+      "queued": [
+       "p4",
+       "p5",
+       "p6"
+      ],
+      "history_rows": 3
+     },
+     {
+      "screens_done": 4,
+      "left": 4,
+      "why": "screen 5 is a protected code screen",
+      "sent": true,
+      "calls": [
+       4,
+       5
+      ],
+      "queued": [
+       "p7",
+       "p8",
+       "p9"
+      ],
+      "history_rows": 4
+     },
+     {
+      "screens_done": 6,
+      "left": 2,
+      "why": "screen 7 is a protected code screen",
+      "sent": true,
+      "calls": [
+       5,
+       6
+      ],
+      "queued": [
+       "p10",
+       "p11",
+       "p12"
+      ],
+      "history_rows": 6
+     },
+     {
+      "screens_done": 6,
+      "left": 2,
+      "why": "screen 7 is a protected code screen",
+      "sent": true,
+      "calls": [
+       6,
+       7
+      ],
+      "queued": [
+       "p13"
+      ],
+      "history_rows": 9
+     },
+     {
+      "screens_done": 6,
+      "left": 2,
+      "why": "screen 7 is a protected code screen",
+      "sent": true,
+      "calls": [
+       7,
+       8
+      ],
+      "queued": [
+       "p14",
+       "p15"
+      ],
+      "history_rows": 10
+     },
+     {
+      "screens_done": 6,
+      "left": 2,
+      "why": "screen 7 is a protected code screen",
+      "sent": true,
+      "calls": [
+       8,
+       9
+      ],
+      "queued": [
+       "p16",
+       "p17",
+       "p18"
+      ],
+      "history_rows": 12
+     }
+    ],
+    "asks_made": 6,
+    "protected_screens": [
+     5,
+     6,
+     7,
+     8
+    ],
+    "held_back_by": null,
+    "code_idle": false,
+    "counts": {
+     "held_by_knob_side": 0,
+     "knob_calls_held": 0,
+     "combo_probed": 0,
+     "combo_refused": 0,
+     "floor_reads": 0,
+     "derived": 0,
+     "derived_dropped": 0,
+     "protected_asks": 5,
+     "s6_refused": 0,
+     "s6_code_asks": 0,
+     "s6_no_knob": 0,
+     "s6_patches_dropped": 0
+    },
+    "ledger_line": 76.05,
+    "transfer": {
+     "proven": 0,
+     "inert": 0,
+     "from": {
+      "brief": 0,
+      "packs": 0
+     },
+     "target_env": {
+      "card_gib": 77.6,
+      "nodes": 1,
+      "params_b": 0.0503
+     },
+     "notes": [
+      "no transfer brief (none in the home)"
+     ]
+    },
+    "isolated_blame": [
+     {
+      "value": "DEVICE_BATCH_SIZE=256",
+      "runs": [
+       "c1"
+      ]
+     },
+     {
+      "value": "patch:p11=true",
+      "runs": [
+       "c8"
+      ]
+     },
+     {
+      "value": "patch:p13=true",
+      "runs": [
+       "c10"
+      ]
+     },
+     {
+      "value": "patch:p16=true",
+      "runs": [
+       "c13"
+      ]
+     },
+     {
+      "value": "patch:p17=true",
+      "runs": [
+       "c14"
+      ]
+     }
+    ],
+    "oom_combinations": [
+     {
+      "values": "DEVICE_BATCH_SIZE=256",
+      "run": "c1"
+     },
+     {
+      "values": "patch:p11=true, patch:p4=true, patch:p7=true, patch:p8=true",
+      "run": "c8"
+     },
+     {
+      "values": "patch:p13=true, patch:p4=true, patch:p7=true, patch:p8=true",
+      "run": "c10"
+     },
+     {
+      "values": "patch:p16=true, patch:p4=true, patch:p7=true, patch:p8=true",
+      "run": "c13"
+     },
+     {
+      "values": "patch:p17=true, patch:p4=true, patch:p7=true, patch:p8=true",
+      "run": "c14"
+     }
+    ],
+    "probe_thrash": [
+     {
+      "candidate": "c8",
+      "id": "patch|p11",
+      "peak_gib": 76.391,
+      "cap_gib": 77.6,
+      "share": 0.984,
+      "patches": [
+       "p11",
+       "p4",
+       "p7",
+       "p8"
+      ],
+      "plan": [
+       "probe",
+       "full"
+      ]
+     },
+     {
+      "candidate": "c10",
+      "id": "patch|p13",
+      "peak_gib": 76.141,
+      "cap_gib": 77.6,
+      "share": 0.981,
+      "patches": [
+       "p13",
+       "p4",
+       "p7",
+       "p8"
+      ],
+      "plan": [
+       "probe",
+       "full"
+      ]
+     },
+     {
+      "candidate": "c13",
+      "id": "patch|p16",
+      "peak_gib": 77.656,
+      "cap_gib": 77.6,
+      "share": 1.001,
+      "patches": [
+       "p16",
+       "p4",
+       "p7",
+       "p8"
+      ],
+      "plan": [
+       "probe",
+       "full"
+      ]
+     },
+     {
+      "candidate": "c14",
+      "id": "patch|p17",
+      "peak_gib": 76.141,
+      "cap_gib": 77.6,
+      "share": 0.981,
+      "patches": [
+       "p17",
+       "p4",
+       "p7",
+       "p8"
+      ],
+      "plan": [
+       "probe",
+       "full"
+      ]
+     }
+    ],
+    "fixes": {},
+    "inert_shown": [],
+    "s6": {
+     "oom_streak": 0,
+     "max_streak": 1,
+     "active": false,
+     "banned_patches": []
+    },
+    "v4": {
+     "version": "v4",
+     "applies": false,
+     "parts_off": [],
+     "counts": {
+      "floor_refused": 0,
+      "floor_to_code": 0,
+      "floor_lifted": 0,
+      "empty_to_code": 0,
+      "reasks": 0,
+      "slim_reasks": 0,
+      "stack_tests": 0,
+      "stack_adopted": 0,
+      "stack_dropped": 0,
+      "repeat_lifted": 0,
+      "slow_start_probes": 0,
+      "store_probes": 0,
+      "store_held": 0,
+      "test_kept": 0,
+      "fix_calls": 0
+     },
+     "floor": [],
+     "code_screens": [],
+     "stack": {
+      "pending": [],
+      "tests": []
+     },
+     "repriced_calls": [],
+     "spec_caps": {},
+     "fix_calls": {
+      "max": 0,
+      "per_screen": 0,
+      "pending": [],
+      "calls": []
+     },
+     "notes": []
+    }
+   },
+   "bcomp": {
+    "version": "v2",
+    "off": [],
+    "knob_screens": 4,
+    "schedule": "code track open: screens 6-10 are the code track's (v1)",
+    "starts": {
+     "experience": {
+      "state": "consumed",
+      "why": "the guide's 'dbs256' configuration",
+      "id": "experience|1",
+      "outcome": "invalid",
+      "candidate": "c1",
+      "change": {
+       "DEVICE_BATCH_SIZE": 256
+      }
+     },
+     "guide": {
+      "state": "consumed",
+      "why": "the guide's 'dbs64' configuration",
+      "id": "guide|2",
+      "outcome": "screened",
+      "candidate": "c2",
+      "change": {
+       "DEVICE_BATCH_SIZE": 64
+      }
+     },
+     "uniform": {
+      "state": "consumed",
+      "id": "uniform|3",
+      "outcome": "aborted",
+      "candidate": "c3",
+      "change": {
+       "DEVICE_BATCH_SIZE": 32
+      }
+     }
+    },
+    "config_screens": [],
+    "screens": [
+     {
+      "screen": 1,
+      "by": "experience",
+      "id": "experience|1",
+      "candidate": "c1",
+      "outcome": "oom",
+      "why": "the guide's 'dbs256' configuration"
+     },
+     {
+      "screen": 2,
+      "by": "guide",
+      "id": "guide|2",
+      "candidate": "c2",
+      "outcome": "ok",
+      "why": "the guide's 'dbs64' configuration"
+     },
+     {
+      "screen": 3,
+      "by": "uniform",
+      "id": "uniform|3",
+      "candidate": "c3",
+      "outcome": "slower",
+      "why": "the first new draw of the legal table with the arm's seed (the control start)"
+     },
+     {
+      "screen": 4,
+      "by": "code",
+      "id": "patch|p4",
+      "candidate": "c4",
+      "outcome": "ok",
+      "why": "the knob side has nothing to propose"
+     },
+     {
+      "screen": 5,
+      "by": "code",
+      "id": "patch|p7",
+      "candidate": "c5",
+      "outcome": "ok",
+      "why": "a code screen"
+     },
+     {
+      "screen": 6,
+      "by": "code",
+      "id": "patch|p8",
+      "candidate": "c6",
+      "outcome": "ok",
+      "why": "a code screen"
+     },
+     {
+      "screen": 7,
+      "by": "draw",
+      "id": "draw|19",
+      "candidate": "c16",
+      "outcome": "ok",
+      "why": "the feasibility-weighted draw"
+     },
+     {
+      "screen": 8,
+      "by": "draw",
+      "id": "draw|20",
+      "candidate": "c17",
+      "outcome": "ok",
+      "why": "the feasibility-weighted draw"
+     }
+    ],
+    "completions": [],
+    "challenges": [],
+    "contrarian": [],
+    "escapes": [],
+    "feedback": {
+     "needs_saver": [],
+     "excluded": [],
+     "conflicts": [
+      {
+       "values": "patch:p10=true, patch:p4=true",
+       "runs": [
+        "c7"
+       ],
+       "kinds": [
+        "start_slow"
+       ]
+      },
+      {
+       "values": "patch:p12=true, patch:p4=true",
+       "runs": [
+        "c9"
+       ],
+       "kinds": [
+        "start_slow"
+       ]
+      },
+      {
+       "values": "patch:p14=true, patch:p4=true",
+       "runs": [
+        "c11"
+       ],
+       "kinds": [
+        "compiler"
+       ]
+      },
+      {
+       "values": "patch:p15=true, patch:p4=true",
+       "runs": [
+        "c12"
+       ],
+       "kinds": [
+        "crash"
+       ]
+      }
+     ],
+     "queue": [],
+     "dropped": []
+    },
+    "revisions": {
+     "calls": 1,
+     "max": 2,
+     "failures_seen": 1,
+     "log": [
+      {
+       "screens_done": 1,
+       "why": "c1 failed (oom) holding DEVICE_BATCH_SIZE=256, which the guide declared to run with p_runs >= 0.7",
+       "values": [
+        "DEVICE_BATCH_SIZE=256"
+       ],
+       "calls": [
+        1,
+        2
+       ],
+       "changes": [
+        {
+         "value": "DEVICE_BATCH_SIZE=256",
+         "before": {
+          "gain_pct": 1.5,
+          "sd_pct": 2.5,
+          "p_runs": 1.0,
+          "memory": {
+           "direction": "spends",
+           "gib": 0.5
+          }
+         },
+         "after": {
+          "gain_pct": 1.5,
+          "sd_pct": 3.0,
+          "p_runs": 0.1,
+          "memory": {
+           "direction": "spends",
+           "gib": 1.2
+          }
+         },
+         "why": "Measured run OOM'd short by 0.3 GiB at a 78.5 GiB peak against the 77.6 GiB cap, so it spends at least ~0.9-1.2 GiB rather than the 0.5 GiB I estimate [revised]"
+        }
+       ],
+       "outcome": "1 value(s) revised"
+      }
+     ]
+    },
+    "admissibility": {
+     "refused": 0,
+     "last": []
+    },
+    "explore": {
+     "version": "x1.1",
+     "off": [],
+     "limits": {
+      "contrarian": 2,
+      "repair": 2,
+      "stall": 2,
+      "radius_max": 3,
+      "revise": 2
+     },
+     "screens": {
+      "contrarian": 0,
+      "escape": 0,
+      "repair": 0
+     },
+     "counts": {
+      "contrarian": 0,
+      "escape": 0,
+      "repair": 0,
+      "warm_restarts": 0,
+      "restart_no_base": 0,
+      "momentum": 0,
+      "refused_repeat": 0,
+      "refused_trust": 0,
+      "refused_tabu": 0,
+      "matched": 0
+     },
+     "stall": {
+      "stalled": false,
+      "radius": 1,
+      "stalled_screens": 0,
+      "counting": false,
+      "full_screens": 8,
+      "best_gain_pct": 0.0,
+      "best_run": "c0",
+      "warm_restart_at": 4,
+      "improvements": [],
+      "momentum": null
+     },
+     "attribution": {
+      "off": false,
+      "needs_saver": [],
+      "excluded": [],
+      "conflicts": [
+       {
+        "values": [
+         "patch:p10=true",
+         "patch:p4=true"
+        ],
+        "runs": [
+         "c7"
+        ],
+        "kinds": [
+         "start_slow"
+        ],
+        "ambiguous": [
+         [
+          "patch:p10=true",
+          "patch:p7=true"
+         ],
+         [
+          "patch:p10=true",
+          "patch:p8=true"
+         ]
+        ]
+       },
+       {
+        "values": [
+         "patch:p12=true",
+         "patch:p4=true"
+        ],
+        "runs": [
+         "c9"
+        ],
+        "kinds": [
+         "start_slow"
+        ],
+        "ambiguous": [
+         [
+          "patch:p12=true",
+          "patch:p7=true"
+         ],
+         [
+          "patch:p12=true",
+          "patch:p8=true"
+         ]
+        ]
+       },
+       {
+        "values": [
+         "patch:p14=true",
+         "patch:p4=true"
+        ],
+        "runs": [
+         "c11"
+        ],
+        "kinds": [
+         "compiler"
+        ],
+        "ambiguous": [
+         [
+          "patch:p14=true",
+          "patch:p7=true"
+         ],
+         [
+          "patch:p14=true",
+          "patch:p8=true"
+         ]
+        ]
+       },
+       {
+        "values": [
+         "patch:p15=true",
+         "patch:p4=true"
+        ],
+        "runs": [
+         "c12"
+        ],
+        "kinds": [
+         "crash"
+        ],
+        "ambiguous": [
+         [
+          "patch:p15=true",
+          "patch:p7=true"
+         ],
+         [
+          "patch:p15=true",
+          "patch:p8=true"
+         ]
+        ]
+       }
+      ],
+      "failures": 9
+     },
+     "decisions": [],
+     "refused": []
+    },
+    "steps": [
+     {
+      "screens_done": 0,
+      "pick": "experience",
+      "id": "experience|1",
+      "why": "the guide's 'dbs256' configuration"
+     },
+     {
+      "screens_done": 1,
+      "pick": "guide",
+      "id": "guide|2",
+      "why": "the guide's 'dbs64' configuration"
+     },
+     {
+      "screens_done": 2,
+      "pick": "uniform",
+      "id": "uniform|3",
+      "why": "the first new draw of the legal table with the arm's seed (the control start)"
+     },
+     {
+      "screens_done": 3,
+      "pick": "code ask",
+      "why": "the knob side has nothing to propose"
+     },
+     {
+      "screens_done": 3,
+      "pick": "code",
+      "id": "patch|p4",
+      "why": "the knob side has nothing to propose"
+     },
+     {
+      "screens_done": 4,
+      "pick": "code ask",
+      "why": "a code screen"
+     },
+     {
+      "screens_done": 4,
+      "pick": "code",
+      "id": "patch|p7",
+      "why": "a code screen"
+     },
+     {
+      "screens_done": 5,
+      "pick": "code",
+      "id": "patch|p8",
+      "why": "a code screen"
+     },
+     {
+      "screens_done": 6,
+      "pick": "code ask",
+      "why": "a code screen"
+     },
+     {
+      "screens_done": 6,
+      "pick": "code",
+      "id": "patch|p10",
+      "why": "a code screen"
+     },
+     {
+      "screens_done": 6,
+      "pick": "code",
+      "id": "patch|p11",
+      "why": "a code screen"
+     },
+     {
+      "screens_done": 6,
+      "pick": "code",
+      "id": "patch|p12",
+      "why": "a code screen"
+     },
+     {
+      "screens_done": 6,
+      "pick": "code ask",
+      "why": "a code screen"
+     },
+     {
+      "screens_done": 6,
+      "pick": "code",
+      "id": "patch|p13",
+      "why": "a code screen"
+     },
+     {
+      "screens_done": 6,
+      "pick": "code ask",
+      "why": "a code screen"
+     },
+     {
+      "screens_done": 6,
+      "pick": "code",
+      "id": "patch|p14",
+      "why": "a code screen"
+     },
+     {
+      "screens_done": 6,
+      "pick": "code",
+      "id": "patch|p15",
+      "why": "a code screen"
+     },
+     {
+      "screens_done": 6,
+      "pick": "code ask",
+      "why": "a code screen"
+     },
+     {
+      "screens_done": 6,
+      "pick": "code",
+      "id": "patch|p16",
+      "why": "a code screen"
+     },
+     {
+      "screens_done": 6,
+      "pick": "code",
+      "id": "patch|p17",
+      "why": "a code screen"
+     },
+     {
+      "screens_done": 6,
+      "pick": "code",
+      "id": "patch|p18",
+      "why": "a code screen"
+     },
+     {
+      "screens_done": 6,
+      "pick": "draw",
+      "id": "draw|19",
+      "why": "the feasibility-weighted draw"
+     },
+     {
+      "screens_done": 7,
+      "pick": "draw",
+      "id": "draw|20",
+      "why": "the feasibility-weighted draw"
+     }
+    ],
+    "notes": [
+     "no run pack in the experience: no experience start",
+     "no usable experience source: start one is the guide's best configuration"
+    ]
+   }
+  }
+ },
+ "candidates": [
+  {
+   "id": "c0",
+   "parent": null,
+   "kind": "start",
+   "origin": "start",
+   "status": "screened",
+   "change": null,
+   "overlay_files": [],
+   "template": null,
+   "valid": true,
+   "step_time": 0.8998189926147461,
+   "peak_reserved_gib": null,
+   "reasons": [],
+   "screen_index": null,
+   "config_digest": "10bd9b1eb862a757d4290e100d3f3d7c5d36a0cd3be23ab80d18356b83ec3075",
+   "overlay_digest": null,
+   "attempt_id": "ae74424a7b218",
+   "rationale": "search start (ED or FR)",
+   "loss_deviation": null,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c1",
+   "parent": "c0",
+   "kind": "L0",
+   "origin": "bcomp",
+   "status": "screened",
+   "change": {
+    "DEVICE_BATCH_SIZE": [
+     128,
+     256
+    ]
+   },
+   "overlay_files": [],
+   "template": null,
+   "valid": false,
+   "step_time": null,
+   "peak_reserved_gib": null,
+   "reasons": [
+    "completes: exit code 1, 0/60 updates; the log: torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 512.00 MiB. GPU 0 has a total capacity of 79.14 GiB of which 167.25 MiB is free. Including non-PyTorch memory, this process has 78.95 GiB memory in use. Of the allocated memory 78.46 GiB is allocated by PyTorch, and 3.87 MiB is reserved b",
+    "no_errors: 1 out-of-memory line(s); 1 traceback line(s)",
+    "loss_within_tolerance: no loss values in the signals of this run or the reference"
+   ],
+   "screen_index": 0,
+   "failed_checks": [
+    "completes",
+    "no_errors",
+    "timing_consistent"
+   ],
+   "config_digest": "4dbb9269bf49599be7ab1ea33c9ce5806f8ca6abfa47621f5b80db54909a78d9",
+   "overlay_digest": null,
+   "attempt_id": "a42ec362bdb95",
+   "rationale": "DEVICE_BATCH_SIZE=256",
+   "loss_deviation": null,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c2",
+   "parent": "c0",
+   "kind": "L0",
+   "origin": "bcomp",
+   "status": "screened",
+   "change": {
+    "DEVICE_BATCH_SIZE": [
+     128,
+     64
+    ]
+   },
+   "overlay_files": [],
+   "template": null,
+   "valid": true,
+   "step_time": 0.8991227805614471,
+   "peak_reserved_gib": null,
+   "reasons": [],
+   "screen_index": 1,
+   "config_digest": "e12d6b3e90d936ce5583288226c5ba288bc34e548d5d2e4a0fcaf206228e9657",
+   "overlay_digest": null,
+   "attempt_id": "a6ce405200c53",
+   "rationale": "DEVICE_BATCH_SIZE=64",
+   "loss_deviation": -0.0003452554299068211,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c3",
+   "parent": "c0",
+   "kind": "L0",
+   "origin": "bcomp",
+   "status": "aborted",
+   "change": {
+    "DEVICE_BATCH_SIZE": [
+     128,
+     32
+    ]
+   },
+   "overlay_files": [],
+   "template": null,
+   "valid": false,
+   "step_time": 0.9139696359634399,
+   "peak_reserved_gib": null,
+   "reasons": [
+    "completes: exit code -15, 26/60 updates"
+   ],
+   "screen_index": 2,
+   "failed_checks": [
+    "completes"
+   ],
+   "config_digest": "80b05fa77f2e3289e79a7d6834ead99afa0b7844ff7f96b436643cb3f8eba2b4",
+   "overlay_digest": null,
+   "attempt_id": "a3f450a20439f",
+   "rationale": "DEVICE_BATCH_SIZE=32",
+   "loss_deviation": null,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c4",
+   "parent": "c0",
+   "kind": "L1",
+   "origin": "wcs-patch",
+   "status": "screened",
+   "change": {},
+   "overlay_files": [
+    "train.py"
+   ],
+   "template": null,
+   "valid": true,
+   "step_time": 0.8844344854354859,
+   "peak_reserved_gib": null,
+   "reasons": [],
+   "screen_index": 4,
+   "config_digest": "10bd9b1eb862a757d4290e100d3f3d7c5d36a0cd3be23ab80d18356b83ec3075",
+   "overlay_digest": "58c2f3ebb156484b95be32ab0022a38a8dd1f65dd68fe5c3c1930dd3fd96bd3c",
+   "attempt_id": "ad34c4be99dcb",
+   "rationale": "LM-head softcap and cross-entropy in the head's bf16 instead of upcasting the whole (B*T, vocab) logits tensor to fp32",
+   "loss_deviation": -6.075663217419702e-06,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c5",
+   "parent": "c0",
+   "kind": "L1",
+   "origin": "wcs-patch",
+   "status": "screened",
+   "change": {},
+   "overlay_files": [
+    "train.py"
+   ],
+   "template": null,
+   "valid": true,
+   "step_time": 0.8788464069366455,
+   "peak_reserved_gib": null,
+   "reasons": [],
+   "screen_index": 6,
+   "config_digest": "10bd9b1eb862a757d4290e100d3f3d7c5d36a0cd3be23ab80d18356b83ec3075",
+   "overlay_digest": "79ed311ec980e407a7f12896ee192495b77c61d6eee79afea75e929c2219df76",
+   "attempt_id": "ac0cc266a8921",
+   "rationale": "Compile the model with inductor max-autotune (no CUDA graphs) so the dominant GEMMs run as autotuned Triton templates with a fused pointwise epilogue (the MLP relu().square(), the head's softcap) inst",
+   "loss_deviation": -7.467186083365274e-05,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c6",
+   "parent": "c0",
+   "kind": "L1",
+   "origin": "wcs-patch",
+   "status": "screened",
+   "change": {},
+   "overlay_files": [
+    "train.py"
+   ],
+   "template": null,
+   "valid": true,
+   "step_time": 0.8838968515396118,
+   "peak_reserved_gib": null,
+   "reasons": [],
+   "screen_index": 8,
+   "config_digest": "10bd9b1eb862a757d4290e100d3f3d7c5d36a0cd3be23ab80d18356b83ec3075",
+   "overlay_digest": "26f752a0cd24db87434e07e0bf1efbe29f2e96270289f35af7ecad59449b0736",
+   "attempt_id": "a1349cec3d496",
+   "rationale": "Serve each full-window (L) layer's attention by PyTorch SDPA (flash backend) instead of routing it through the hub flash-attn3 kernel that the import-time `cap[0] <= 9` branch chooses on this sm80 A10",
+   "loss_deviation": -9.684766863449212e-05,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c7",
+   "parent": "c0",
+   "kind": "L1",
+   "origin": "wcs-patch",
+   "status": "infeasible",
+   "change": {},
+   "overlay_files": [
+    "train.py"
+   ],
+   "template": null,
+   "valid": false,
+   "step_time": null,
+   "peak_reserved_gib": null,
+   "reasons": [
+    "completes: killed at the timeout after 0/60 updates",
+    "loss_within_tolerance: no loss values in the signals of this run or the reference",
+    "timing_consistent: the reference was timed on InfraRSI's clock, this run could not be (fewer than two stamped steps in the scoring window): its speed would rest on the code's own report"
+   ],
+   "screen_index": null,
+   "failed_checks": [
+    "completes",
+    "timing_consistent"
+   ],
+   "config_digest": "10bd9b1eb862a757d4290e100d3f3d7c5d36a0cd3be23ab80d18356b83ec3075",
+   "overlay_digest": "7a42828aef3ecaf10af4ff88005524424dde8c14c0f47dc3a9c060f4e2a9f5dc",
+   "attempt_id": null,
+   "rationale": "Token-blocked MLP: run MLP.forward on 8192-token blocks so each layer's 4x-wide c_fc intermediate (~32 MiB) stays in the A100's 40 MiB L2 instead of being written to and re-read from HBM at full batch",
+   "loss_deviation": null,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c8",
+   "parent": "c0",
+   "kind": "L1",
+   "origin": "wcs-patch",
+   "status": "proposed",
+   "change": {},
+   "overlay_files": [
+    "train.py"
+   ],
+   "template": null,
+   "valid": null,
+   "step_time": null,
+   "peak_reserved_gib": null,
+   "reasons": [],
+   "screen_index": null,
+   "probed": true,
+   "config_digest": "10bd9b1eb862a757d4290e100d3f3d7c5d36a0cd3be23ab80d18356b83ec3075",
+   "overlay_digest": "f0208a1d7a531ee9e661e273ff54a3c9deb1f54f7581e535078354026eec5a8d",
+   "attempt_id": null,
+   "rationale": "Serve the sliding-window (S) layers' attention with PyTorch SDPA (causal-window mask cached once) instead of the hub flash-attn3 kernel - the other half of what p8 did for the full-window layers",
+   "loss_deviation": null,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c9",
+   "parent": "c0",
+   "kind": "L1",
+   "origin": "wcs-patch",
+   "status": "infeasible",
+   "change": {},
+   "overlay_files": [
+    "train.py"
+   ],
+   "template": null,
+   "valid": false,
+   "step_time": null,
+   "peak_reserved_gib": null,
+   "reasons": [
+    "completes: killed at the timeout after 0/60 updates",
+    "loss_within_tolerance: no loss values in the signals of this run or the reference",
+    "timing_consistent: the reference was timed on InfraRSI's clock, this run could not be (fewer than two stamped steps in the scoring window): its speed would rest on the code's own report"
+   ],
+   "screen_index": null,
+   "failed_checks": [
+    "completes",
+    "timing_consistent"
+   ],
+   "config_digest": "10bd9b1eb862a757d4290e100d3f3d7c5d36a0cd3be23ab80d18356b83ec3075",
+   "overlay_digest": "6157fdf5ae555446a18f4d3157d5fd08f3da8d80f3150a80ec5e0fce8e2617c5",
+   "attempt_id": null,
+   "rationale": "Serve the sliding-window (S) layers with flex_attention over a block-sparse causal-window mask, so the fully masked blocks of the 1024 window are never computed or read",
+   "loss_deviation": null,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c10",
+   "parent": "c0",
+   "kind": "L1",
+   "origin": "wcs-patch",
+   "status": "proposed",
+   "change": {},
+   "overlay_files": [
+    "train.py"
+   ],
+   "template": null,
+   "valid": null,
+   "step_time": null,
+   "peak_reserved_gib": null,
+   "reasons": [],
+   "screen_index": null,
+   "probed": true,
+   "config_digest": "10bd9b1eb862a757d4290e100d3f3d7c5d36a0cd3be23ab80d18356b83ec3075",
+   "overlay_digest": "0405c1c0b29bcf151c0dfb1e40f0192c4d549698ab276de18e746babd8ddc17b",
+   "attempt_id": null,
+   "rationale": "Resolve the value embeddings into a static per-layer list once at init, so the compiled forward no longer formats a dict key and tests ModuleDict membership in every layer",
+   "loss_deviation": null,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c11",
+   "parent": "c0",
+   "kind": "L1",
+   "origin": "wcs-patch",
+   "status": "infeasible",
+   "change": {},
+   "overlay_files": [
+    "train.py"
+   ],
+   "template": null,
+   "valid": false,
+   "step_time": null,
+   "peak_reserved_gib": null,
+   "reasons": [
+    "completes: exit code 1, 0/60 updates; the log: torch._dynamo.exc.TorchRuntimeError: Dynamo failed to run FX node with fake tensors: call_method copy_(*(FakeTensor(..., device='cuda:0', size=(128, 2048, 4, 64), dtype=torch.bfloat16,",
+    "no_errors: 1 traceback line(s)",
+    "loss_within_tolerance: no loss values in the signals of this run or the reference"
+   ],
+   "screen_index": null,
+   "failed_checks": [
+    "completes",
+    "no_errors",
+    "timing_consistent"
+   ],
+   "config_digest": "10bd9b1eb862a757d4290e100d3f3d7c5d36a0cd3be23ab80d18356b83ec3075",
+   "overlay_digest": "7a38a250a0921a8620dcef2fec3e79f20905fc3ac971cc321b33b21d1fdb4663",
+   "attempt_id": null,
+   "rationale": "Fold the q and k RMSNorm into the rotary write: compute the two rotary halves and normalise them in one pass, so q and k are written once per layer instead of cat-then-rms_norm reading and writing the",
+   "loss_deviation": null,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c12",
+   "parent": "c0",
+   "kind": "L1",
+   "origin": "wcs-patch",
+   "status": "infeasible",
+   "change": {},
+   "overlay_files": [
+    "train.py"
+   ],
+   "template": null,
+   "valid": false,
+   "step_time": null,
+   "peak_reserved_gib": null,
+   "reasons": [
+    "completes: exit code 1, 0/60 updates; the log: AttributeError: module 'torch' has no attribute '_foreach_square'",
+    "no_errors: 1 traceback line(s)",
+    "loss_within_tolerance: no loss values in the signals of this run or the reference"
+   ],
+   "screen_index": null,
+   "failed_checks": [
+    "completes",
+    "no_errors",
+    "timing_consistent"
+   ],
+   "config_digest": "10bd9b1eb862a757d4290e100d3f3d7c5d36a0cd3be23ab80d18356b83ec3075",
+   "overlay_digest": "d5c068bd9697d4517be582e51e0d589ea8d50e8c9828a536b0d44baedaa00b61",
+   "attempt_id": null,
+   "rationale": "Replace the per-parameter AdamW update (one compiled adamw_step_fused launch and six CPU fill_ calls per tensor) with one torch._foreach_* update per AdamW param group",
+   "loss_deviation": null,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c13",
+   "parent": "c0",
+   "kind": "L1",
+   "origin": "wcs-patch",
+   "status": "proposed",
+   "change": {},
+   "overlay_files": [
+    "train.py"
+   ],
+   "template": null,
+   "valid": null,
+   "step_time": null,
+   "peak_reserved_gib": null,
+   "reasons": [],
+   "screen_index": null,
+   "probed": true,
+   "config_digest": "10bd9b1eb862a757d4290e100d3f3d7c5d36a0cd3be23ab80d18356b83ec3075",
+   "overlay_digest": "9c1b6fe87750504ef5c407c9f6135955b778acafb60ac64c5f4f5f296020b911",
+   "attempt_id": null,
+   "rationale": "Serve the sliding-window (S) layers' attention with PyTorch SDPA over 512-token query blocks, each masked only over its contiguous key band, instead of the hub kernels-community flash-attn3 kernel",
+   "loss_deviation": null,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c14",
+   "parent": "c0",
+   "kind": "L1",
+   "origin": "wcs-patch",
+   "status": "proposed",
+   "change": {},
+   "overlay_files": [
+    "train.py"
+   ],
+   "template": null,
+   "valid": null,
+   "step_time": null,
+   "peak_reserved_gib": null,
+   "reasons": [],
+   "screen_index": null,
+   "probed": true,
+   "config_digest": "10bd9b1eb862a757d4290e100d3f3d7c5d36a0cd3be23ab80d18356b83ec3075",
+   "overlay_digest": "f7e4a1b50f94c5ea55c1cd361113867cb49239a6775ef5355c4da80de25cff3e",
+   "attempt_id": null,
+   "rationale": "Fuse q/k rotary and RMSNorm into one write by normalising with the pre-rotation vector: the rotary rotation is orthogonal, so rms(rot(x)) == rms(x) and norm(rot(x)) == rot(norm(x))",
+   "loss_deviation": null,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c15",
+   "parent": "c0",
+   "kind": "L1",
+   "origin": "wcs-patch",
+   "status": "proposed",
+   "change": {},
+   "overlay_files": [
+    "train.py"
+   ],
+   "template": null,
+   "valid": null,
+   "step_time": null,
+   "peak_reserved_gib": null,
+   "reasons": [],
+   "screen_index": null,
+   "probed": true,
+   "config_digest": "10bd9b1eb862a757d4290e100d3f3d7c5d36a0cd3be23ab80d18356b83ec3075",
+   "overlay_digest": "a103d6ea16dcf655616085e9d26a109ca0f7e21d9b1bd7489c46f7f1fdf1d6c8",
+   "attempt_id": null,
+   "rationale": "Compute the soft-capped cross-entropy from the head's bf16 logits directly (compiled logsumexp minus the gathered target logit) instead of letting F.cross_entropy write and re-read a full (B*T, vocab)",
+   "loss_deviation": null,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c16",
+   "parent": "c2",
+   "kind": "L1",
+   "origin": "bcomp",
+   "status": "screened",
+   "change": {},
+   "overlay_files": [
+    "train.py"
+   ],
+   "template": null,
+   "valid": true,
+   "step_time": 0.8927894711494446,
+   "peak_reserved_gib": null,
+   "reasons": [],
+   "screen_index": 18,
+   "config_digest": "e12d6b3e90d936ce5583288226c5ba288bc34e548d5d2e4a0fcaf206228e9657",
+   "overlay_digest": "26f752a0cd24db87434e07e0bf1efbe29f2e96270289f35af7ecad59449b0736",
+   "attempt_id": "ad602f928cc3d",
+   "rationale": "DEVICE_BATCH_SIZE=64 + patch:p4 + patch:p7 + patch:p8",
+   "loss_deviation": -0.0003863115244799875,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c17",
+   "parent": "c3",
+   "kind": "L1",
+   "origin": "bcomp",
+   "status": "screened",
+   "change": {},
+   "overlay_files": [
+    "train.py"
+   ],
+   "template": null,
+   "valid": true,
+   "step_time": 0.9072347402572631,
+   "peak_reserved_gib": null,
+   "reasons": [],
+   "screen_index": 19,
+   "config_digest": "80b05fa77f2e3289e79a7d6834ead99afa0b7844ff7f96b436643cb3f8eba2b4",
+   "overlay_digest": "26f752a0cd24db87434e07e0bf1efbe29f2e96270289f35af7ecad59449b0736",
+   "attempt_id": "ac4bca43b9388",
+   "rationale": "DEVICE_BATCH_SIZE=32 + patch:p4 + patch:p7 + patch:p8",
+   "loss_deviation": 0.00039421883925294665,
+   "grad_norm_deviation": null
+  }
+ ],
+ "screens": [
+  {
+   "index": 0,
+   "candidate_id": "c1",
+   "kind": "L0",
+   "attempt_id": "a42ec362bdb95",
+   "fidelity": "full",
+   "aborted": false,
+   "valid": false,
+   "step_time": null,
+   "reasons": [
+    "completes: exit code 1, 0/60 updates; the log: torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 512.00 MiB. GPU 0 has a total capacity of 79.14 GiB of which 167.25 MiB is free. Including non-PyTorch memory, this process has 78.95 GiB memory in use. Of the allocated memory 78.46 GiB is allocated by PyTorch, and 3.87 MiB is reserved b",
+    "no_errors: 1 out-of-memory line(s); 1 traceback line(s)",
+    "loss_within_tolerance: no loss values in the signals of this run or the reference",
+    "timing_consistent: the reference was timed on InfraRSI's clock, this run could not be (fewer than two stamped steps in the scoring window): its speed would rest on the code's own report"
+   ],
+   "gpu_hours": 0.003315833333333333,
+   "wall_seconds": 12.188,
+   "cum": {
+    "screens": 1,
+    "llm_tokens": 57748,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.003315833333333333,
+    "wall_seconds": 60.101,
+    "accounting_complete": true
+   },
+   "fractions": {
+    "screens": 0.125,
+    "llm_tokens": 6.411315922605355e-12,
+    "gpu_hours": 3.6813145124862483e-19,
+    "wall_seconds": 0.0033389704370638358
+   },
+   "best_valid": "c0",
+   "best_step_time": 0.8998189926147461
+  },
+  {
+   "index": 1,
+   "candidate_id": "c2",
+   "kind": "L0",
+   "attempt_id": "a6ce405200c53",
+   "fidelity": "full",
+   "aborted": false,
+   "valid": true,
+   "step_time": 0.8991227805614471,
+   "reasons": [],
+   "gpu_hours": 0.02498,
+   "wall_seconds": 93.606,
+   "cum": {
+    "screens": 2,
+    "llm_tokens": 97046,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.028295833333333333,
+    "wall_seconds": 175.853,
+    "accounting_complete": true
+   },
+   "fractions": {
+    "screens": 0.25,
+    "llm_tokens": 1.0774270364777296e-11,
+    "gpu_hours": 3.141468566762266e-18,
+    "wall_seconds": 0.009769633887788384
+   },
+   "best_valid": "c2",
+   "best_step_time": 0.8991227805614471
+  },
+  {
+   "index": 2,
+   "candidate_id": "c3",
+   "kind": "L0",
+   "attempt_id": "a3f450a20439f",
+   "fidelity": "full",
+   "aborted": true,
+   "valid": false,
+   "step_time": 0.9139696359634399,
+   "reasons": [
+    "completes: exit code -15, 26/60 updates"
+   ],
+   "gpu_hours": 0.01553472222222222,
+   "wall_seconds": 66.452,
+   "cum": {
+    "screens": 3,
+    "llm_tokens": 97046,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.04383055555555555,
+    "wall_seconds": 242.42,
+    "accounting_complete": true
+   },
+   "fractions": {
+    "screens": 0.375,
+    "llm_tokens": 1.0774270364777296e-11,
+    "gpu_hours": 4.866169195988985e-18,
+    "wall_seconds": 0.013467786962011207
+   },
+   "best_valid": "c2",
+   "best_step_time": 0.8991227805614471
+  },
+  {
+   "index": 3,
+   "candidate_id": "c4",
+   "kind": "L1",
+   "fidelity": "probe",
+   "steps": 3,
+   "valid": true,
+   "step_time": 0.9517050981521606,
+   "aborted": false,
+   "reasons": [],
+   "gpu_hours": 0.004429166666666666,
+   "cum": {
+    "screens": 3,
+    "llm_tokens": 1047960,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.04825972222222222,
+    "trials": 1,
+    "wall_seconds": 902.377,
+    "accounting_complete": true
+   },
+   "best_valid": "c2",
+   "intervals": [
+    1.0402565002441406,
+    0.8631536960601807
+   ],
+   "wall_s": 15.945290499832481,
+   "perf_notes": [],
+   "patch_lines": [
+    "[infrarsi-patch] GPT.forward head/softcap: found logits.float() upcast of the (B*T, vocab) logits -> set the softcap and the cross-entropy on the head's bf16",
+    "[infrarsi-patch] GPT.forward head/softcap: active"
+   ],
+   "patch_proof": {
+    "GPT.forward head/softcap": {
+     "installs": [
+      [
+       "logits.float() upcast of the (B*T, vocab) logits",
+       "the softcap and the cross-entropy on the head's bf16",
+       1594916.063417465
+      ]
+     ],
+     "active_at": 1594924.448185127
+    }
+   },
+   "perf_note_last": {},
+   "recompiles": 0
+  },
+  {
+   "index": 4,
+   "candidate_id": "c4",
+   "kind": "L1",
+   "attempt_id": "ad34c4be99dcb",
+   "fidelity": "full",
+   "aborted": false,
+   "valid": true,
+   "step_time": 0.8844344854354859,
+   "reasons": [],
+   "gpu_hours": 0.024249722222222225,
+   "wall_seconds": 87.546,
+   "cum": {
+    "screens": 4,
+    "llm_tokens": 1047960,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.07250944444444445,
+    "trials": 1,
+    "wall_seconds": 989.933,
+    "accounting_complete": true
+   },
+   "fractions": {
+    "screens": 0.5,
+    "llm_tokens": 1.1634693208861792e-10,
+    "gpu_hours": 8.050165472500088e-18,
+    "wall_seconds": 0.054996292656675605
+   },
+   "best_valid": "c4",
+   "best_step_time": 0.8844344854354859
+  },
+  {
+   "index": 5,
+   "candidate_id": "c5",
+   "kind": "L1",
+   "fidelity": "probe",
+   "steps": 3,
+   "valid": true,
+   "step_time": 1.084132432937622,
+   "aborted": false,
+   "reasons": [],
+   "gpu_hours": 0.020862500000000003,
+   "cum": {
+    "screens": 4,
+    "llm_tokens": 1302244,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.09337194444444445,
+    "trials": 2,
+    "wall_seconds": 1279.632,
+    "accounting_complete": true
+   },
+   "best_valid": "c4",
+   "intervals": [
+    1.307342290878296,
+    0.8609225749969482
+   ],
+   "wall_s": 75.10537552903406,
+   "perf_notes": [],
+   "patch_lines": [
+    "[infrarsi-patch] GPT.forward head/softcap: found logits.float() upcast of the (B*T, vocab) logits -> set the softcap and the cross-entropy on the head's bf16",
+    "[infrarsi-patch] compile-max-autotune: found torch.compile(model, dynamic=False) -> set mode=max-autotune-no-cudagraphs",
+    "[infrarsi-patch] GPT.forward head/softcap: active",
+    "[infrarsi-patch] compile-max-autotune: active"
+   ],
+   "patch_proof": {
+    "GPT.forward head/softcap": {
+     "installs": [
+      [
+       "logits.float() upcast of the (B*T, vocab) logits",
+       "the softcap and the cross-entropy on the head's bf16",
+       1595236.500974043
+      ]
+     ],
+     "active_at": 1595261.100724588
+    },
+    "compile-max-autotune": {
+     "installs": [
+      [
+       "torch.compile(model, dynamic=False)",
+       "mode=max-autotune-no-cudagraphs",
+       1595238.16278408
+      ]
+     ],
+     "active_at": 1595302.7189567601
+    }
+   },
+   "perf_note_last": {},
+   "recompiles": 0
+  },
+  {
+   "index": 6,
+   "candidate_id": "c5",
+   "kind": "L1",
+   "attempt_id": "ac0cc266a8921",
+   "fidelity": "full",
+   "aborted": false,
+   "valid": true,
+   "step_time": 0.8788464069366455,
+   "reasons": [],
+   "gpu_hours": 0.038545,
+   "wall_seconds": 142.17,
+   "cum": {
+    "screens": 5,
+    "llm_tokens": 1302244,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.13191694444444446,
+    "trials": 2,
+    "wall_seconds": 1421.812,
+    "accounting_complete": true
+   },
+   "fractions": {
+    "screens": 0.625,
+    "llm_tokens": 1.4457812724799626e-10,
+    "gpu_hours": 1.464572290604199e-17,
+    "wall_seconds": 0.07898957253123323
+   },
+   "best_valid": "c5",
+   "best_step_time": 0.8788464069366455
+  },
+  {
+   "index": 7,
+   "candidate_id": "c6",
+   "kind": "L1",
+   "fidelity": "probe",
+   "steps": 3,
+   "valid": true,
+   "step_time": 1.050203561782837,
+   "aborted": false,
+   "reasons": [],
+   "gpu_hours": 0.02121861111111111,
+   "cum": {
+    "screens": 5,
+    "llm_tokens": 1302244,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.15313555555555558,
+    "trials": 3,
+    "wall_seconds": 1508.704,
+    "accounting_complete": true
+   },
+   "best_valid": "c5",
+   "intervals": [
+    1.2312777042388916,
+    0.8691294193267822
+   ],
+   "wall_s": 76.38679346791469,
+   "perf_notes": [],
+   "patch_lines": [
+    "[infrarsi-patch] sdpa-full-window: found flash_attn_func for window_size >= T -> set F.scaled_dot_product_attention(is_causal=True)",
+    "[infrarsi-patch] GPT.forward head/softcap: found logits.float() upcast of the (B*T, vocab) logits -> set the softcap and the cross-entropy on the head's bf16",
+    "[infrarsi-patch] compile-max-autotune: found torch.compile(model, dynamic=False) -> set mode=max-autotune-no-cudagraphs",
+    "[infrarsi-patch] GPT.forward head/softcap: active",
+    "[infrarsi-patch] sdpa-full-window: active",
+    "[infrarsi-patch] compile-max-autotune: active"
+   ],
+   "patch_proof": {
+    "sdpa-full-window": {
+     "installs": [
+      [
+       "flash_attn_func for window_size >= T",
+       "F.scaled_dot_product_attention(is_causal=True)",
+       1595460.993229151
+      ]
+     ],
+     "active_at": 1595531.7722251469
+    },
+    "GPT.forward head/softcap": {
+     "installs": [
+      [
+       "logits.float() upcast of the (B*T, vocab) logits",
+       "the softcap and the cross-entropy on the head's bf16",
+       1595460.993376967
+      ]
+     ],
+     "active_at": 1595479.4007998481
+    },
+    "compile-max-autotune": {
+     "installs": [
+      [
+       "torch.compile(model, dynamic=False)",
+       "mode=max-autotune-no-cudagraphs",
+       1595462.026488102
+      ]
+     ],
+     "active_at": 1595531.7724305738
+    }
+   },
+   "perf_note_last": {},
+   "recompiles": 0
+  },
+  {
+   "index": 8,
+   "candidate_id": "c6",
+   "kind": "L1",
+   "attempt_id": "a1349cec3d496",
+   "fidelity": "full",
+   "aborted": false,
+   "valid": true,
+   "step_time": 0.8838968515396118,
+   "reasons": [],
+   "gpu_hours": 0.03290944444444444,
+   "wall_seconds": 121.862,
+   "cum": {
+    "screens": 6,
+    "llm_tokens": 1302244,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.18604500000000002,
+    "trials": 3,
+    "wall_seconds": 1630.576,
+    "accounting_complete": true
+   },
+   "fractions": {
+    "screens": 0.75,
+    "llm_tokens": 1.4457812724799626e-10,
+    "gpu_hours": 2.065514426163873e-17,
+    "wall_seconds": 0.09058755443644866
+   },
+   "best_valid": "c5",
+   "best_step_time": 0.8788464069366455
+  },
+  {
+   "index": 9,
+   "candidate_id": "c7",
+   "kind": "L1",
+   "fidelity": "probe",
+   "steps": 3,
+   "valid": false,
+   "step_time": null,
+   "aborted": false,
+   "reasons": [
+    "completes: killed at the timeout after 0/60 updates",
+    "loss_within_tolerance: no loss values in the signals of this run or the reference",
+    "timing_consistent: the reference was timed on InfraRSI's clock, this run could not be (fewer than two stamped steps in the scoring window): its speed would rest on the code's own report"
+   ],
+   "gpu_hours": 0.03898888888888889,
+   "cum": {
+    "screens": 6,
+    "llm_tokens": 1837168,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.22503388888888892,
+    "trials": 4,
+    "wall_seconds": 2147.545,
+    "accounting_complete": true
+   },
+   "best_valid": "c5",
+   "start_slow": true,
+   "intervals": [],
+   "wall_s": 140.36020770506002,
+   "perf_notes": [],
+   "patch_lines": [
+    "[infrarsi-patch] sdpa-full-window: found flash_attn_func for window_size >= T -> set F.scaled_dot_product_attention(is_causal=True)",
+    "[infrarsi-patch] GPT.forward head/softcap: found logits.float() upcast of the (B*T, vocab) logits -> set the softcap and the cross-entropy on the head's bf16",
+    "[infrarsi-patch] compile-max-autotune: found torch.compile(model, dynamic=False) -> set mode=max-autotune-no-cudagraphs",
+    "[infrarsi-patch] mlp-block-chunk: active",
+    "[infrarsi-patch] GPT.forward head/softcap: active"
+   ],
+   "patch_proof": {
+    "sdpa-full-window": {
+     "installs": [
+      [
+       "flash_attn_func for window_size >= T",
+       "F.scaled_dot_product_attention(is_causal=True)",
+       1596035.712251907
+      ]
+     ],
+     "active_at": null
+    },
+    "GPT.forward head/softcap": {
+     "installs": [
+      [
+       "logits.float() upcast of the (B*T, vocab) logits",
+       "the softcap and the cross-entropy on the head's bf16",
+       1596035.712362961
+      ]
+     ],
+     "active_at": 1596119.306743506
+    },
+    "compile-max-autotune": {
+     "installs": [
+      [
+       "torch.compile(model, dynamic=False)",
+       "mode=max-autotune-no-cudagraphs",
+       1596036.766668847
+      ]
+     ],
+     "active_at": null
+    },
+    "mlp-block-chunk": {
+     "installs": [],
+     "active_at": 1596041.822782241
+    }
+   },
+   "perf_note_last": {},
+   "recompiles": 0
+  },
+  {
+   "index": 10,
+   "candidate_id": "c8",
+   "kind": "L1",
+   "fidelity": "probe",
+   "steps": 3,
+   "valid": true,
+   "step_time": 1.8037502765655518,
+   "aborted": false,
+   "reasons": [],
+   "gpu_hours": 0.01492388888888889,
+   "cum": {
+    "screens": 6,
+    "llm_tokens": 1837168,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.23995777777777783,
+    "trials": 5,
+    "wall_seconds": 2211.717,
+    "accounting_complete": true
+   },
+   "best_valid": "c5",
+   "intervals": [
+    1.9399051666259766,
+    1.667595386505127
+   ],
+   "wall_s": 53.72586676897481,
+   "perf_notes": [],
+   "patch_lines": [
+    "[infrarsi-patch] attention-sdpa-window: found hub flash_attn_func -> set SDPA for every window",
+    "[infrarsi-patch] sdpa-full-window: found flash_attn_func for window_size >= T -> set F.scaled_dot_product_attention(is_causal=True)",
+    "[infrarsi-patch] GPT.forward head/softcap: found logits.float() upcast of the (B*T, vocab) logits -> set the softcap and the cross-entropy on the head's bf16",
+    "[infrarsi-patch] compile-max-autotune: found torch.compile(model, dynamic=False) -> set mode=max-autotune-no-cudagraphs",
+    "[infrarsi-patch] attention-sdpa-window: active",
+    "[infrarsi-patch] GPT.forward head/softcap: active",
+    "[infrarsi-patch] sdpa-full-window: active",
+    "[infrarsi-patch] compile-max-autotune: active"
+   ],
+   "patch_proof": {
+    "attention-sdpa-window": {
+     "installs": [
+      [
+       "hub flash_attn_func",
+       "SDPA for every window",
+       1596186.547248692
+      ]
+     ],
+     "active_at": 1596193.262832829
+    },
+    "sdpa-full-window": {
+     "installs": [
+      [
+       "flash_attn_func for window_size >= T",
+       "F.scaled_dot_product_attention(is_causal=True)",
+       1596186.572805032
+      ]
+     ],
+     "active_at": 1596234.471437392
+    },
+    "GPT.forward head/softcap": {
+     "installs": [
+      [
+       "logits.float() upcast of the (B*T, vocab) logits",
+       "the softcap and the cross-entropy on the head's bf16",
+       1596186.5728909061
+      ]
+     ],
+     "active_at": 1596207.298823938
+    },
+    "compile-max-autotune": {
+     "installs": [
+      [
+       "torch.compile(model, dynamic=False)",
+       "mode=max-autotune-no-cudagraphs",
+       1596187.622128693
+      ]
+     ],
+     "active_at": 1596234.471631248
+    }
+   },
+   "perf_note_last": {},
+   "recompiles": 0
+  },
+  {
+   "index": 11,
+   "candidate_id": "c9",
+   "kind": "L1",
+   "fidelity": "probe",
+   "steps": 3,
+   "valid": false,
+   "step_time": null,
+   "aborted": false,
+   "reasons": [
+    "completes: killed at the timeout after 0/60 updates",
+    "loss_within_tolerance: no loss values in the signals of this run or the reference",
+    "timing_consistent: the reference was timed on InfraRSI's clock, this run could not be (fewer than two stamped steps in the scoring window): its speed would rest on the code's own report"
+   ],
+   "gpu_hours": 0.038968055555555554,
+   "cum": {
+    "screens": 6,
+    "llm_tokens": 1837168,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.2789258333333334,
+    "trials": 6,
+    "wall_seconds": 2362.552,
+    "accounting_complete": true
+   },
+   "best_valid": "c5",
+   "start_slow": true,
+   "intervals": [],
+   "wall_s": 140.2851741318591,
+   "perf_notes": [],
+   "patch_lines": [
+    "[infrarsi-patch] attention-flex-window: found hub flash_attn_func -> set flex_attention block-mask window",
+    "[infrarsi-patch] sdpa-full-window: found flash_attn_func for window_size >= T -> set F.scaled_dot_product_attention(is_causal=True)",
+    "[infrarsi-patch] GPT.forward head/softcap: found logits.float() upcast of the (B*T, vocab) logits -> set the softcap and the cross-entropy on the head's bf16",
+    "[infrarsi-patch] compile-max-autotune: found torch.compile(model, dynamic=False) -> set mode=max-autotune-no-cudagraphs",
+    "[infrarsi-patch] attention-flex-window: active",
+    "[infrarsi-patch] GPT.forward head/softcap: active"
+   ],
+   "patch_proof": {
+    "attention-flex-window": {
+     "installs": [
+      [
+       "hub flash_attn_func",
+       "flex_attention block-mask window",
+       1596250.602096462
+      ]
+     ],
+     "active_at": 1596273.19214134
+    },
+    "sdpa-full-window": {
+     "installs": [
+      [
+       "flash_attn_func for window_size >= T",
+       "F.scaled_dot_product_attention(is_causal=True)",
+       1596250.625059191
+      ]
+     ],
+     "active_at": null
+    },
+    "GPT.forward head/softcap": {
+     "installs": [
+      [
+       "logits.float() upcast of the (B*T, vocab) logits",
+       "the softcap and the cross-entropy on the head's bf16",
+       1596250.6251568052
+      ]
+     ],
+     "active_at": 1596279.989125615
+    },
+    "compile-max-autotune": {
+     "installs": [
+      [
+       "torch.compile(model, dynamic=False)",
+       "mode=max-autotune-no-cudagraphs",
+       1596251.665210966
+      ]
+     ],
+     "active_at": null
+    }
+   },
+   "perf_note_last": {},
+   "recompiles": 0
+  },
+  {
+   "index": 12,
+   "candidate_id": "c10",
+   "kind": "L1",
+   "fidelity": "probe",
+   "steps": 3,
+   "valid": true,
+   "step_time": 1.179814338684082,
+   "aborted": false,
+   "reasons": [],
+   "gpu_hours": 0.00870111111111111,
+   "cum": {
+    "screens": 6,
+    "llm_tokens": 2652428,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.2876269444444445,
+    "trials": 7,
+    "wall_seconds": 3605.838,
+    "accounting_complete": true
+   },
+   "best_valid": "c5",
+   "intervals": [
+    1.3048102855682373,
+    1.0548183917999268
+   ],
+   "wall_s": 31.323967915959656,
+   "perf_notes": [],
+   "patch_lines": [
+    "[infrarsi-patch] sdpa-full-window: found flash_attn_func for window_size >= T -> set F.scaled_dot_product_attention(is_causal=True)",
+    "[infrarsi-patch] GPT.forward head/softcap: found logits.float() upcast of the (B*T, vocab) logits -> set the softcap and the cross-entropy on the head's bf16",
+    "[infrarsi-patch] gpt.ve-dispatch: found value_embeds ModuleDict lookup+membership per layer -> set static list of 8 entries",
+    "[infrarsi-patch] compile-max-autotune: found torch.compile(model, dynamic=False) -> set mode=max-autotune-no-cudagraphs",
+    "[infrarsi-patch] gpt.ve-dispatch: active",
+    "[infrarsi-patch] GPT.forward head/softcap: active",
+    "[infrarsi-patch] sdpa-full-window: active",
+    "[infrarsi-patch] compile-max-autotune: active"
+   ],
+   "patch_proof": {
+    "sdpa-full-window": {
+     "installs": [
+      [
+       "flash_attn_func for window_size >= T",
+       "F.scaled_dot_product_attention(is_causal=True)",
+       1597603.117315784
+      ]
+     ],
+     "active_at": 1597629.897177286
+    },
+    "GPT.forward head/softcap": {
+     "installs": [
+      [
+       "logits.float() upcast of the (B*T, vocab) logits",
+       "the softcap and the cross-entropy on the head's bf16",
+       1597603.117423178
+      ]
+     ],
+     "active_at": 1597614.535966178
+    },
+    "gpt.ve-dispatch": {
+     "installs": [
+      [
+       "value_embeds ModuleDict lookup+membership per layer",
+       "static list of 8 entries",
+       1597603.935996847
+      ]
+     ],
+     "active_at": 1597606.009194267
+    },
+    "compile-max-autotune": {
+     "installs": [
+      [
+       "torch.compile(model, dynamic=False)",
+       "mode=max-autotune-no-cudagraphs",
+       1597604.160221915
+      ]
+     ],
+     "active_at": 1597629.8974036041
+    }
+   },
+   "perf_note_last": {},
+   "recompiles": 0
+  },
+  {
+   "index": 13,
+   "candidate_id": "c11",
+   "kind": "L1",
+   "fidelity": "probe",
+   "steps": 3,
+   "valid": false,
+   "step_time": null,
+   "aborted": false,
+   "reasons": [
+    "completes: exit code 1, 0/60 updates; the log: torch._dynamo.exc.TorchRuntimeError: Dynamo failed to run FX node with fake tensors: call_method copy_(*(FakeTensor(..., device='cuda:0', size=(128, 2048, 4, 64), dtype=torch.bfloat16,",
+    "no_errors: 1 traceback line(s)",
+    "loss_within_tolerance: no loss values in the signals of this run or the reference",
+    "timing_consistent: the reference was timed on InfraRSI's clock, this run could not be (fewer than two stamped steps in the scoring window): its speed would rest on the code's own report"
+   ],
+   "gpu_hours": 0.0013916666666666667,
+   "cum": {
+    "screens": 6,
+    "llm_tokens": 3034855,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.28901861111111116,
+    "trials": 8,
+    "wall_seconds": 4321.554,
+    "accounting_complete": true
+   },
+   "best_valid": "c5",
+   "intervals": [],
+   "wall_s": 5.010413553798571,
+   "perf_notes": [],
+   "patch_lines": [
+    "[infrarsi-patch] rotary-qk-norm: found apply_rotary_emb x2 followed by norm(q)/norm(k) in CausalSelfAttention.forward -> set one rotary_qk_norm writing the normalised output in a single pass",
+    "[infrarsi-patch] sdpa-full-window: found flash_attn_func for window_size >= T -> set F.scaled_dot_product_attention(is_causal=True)",
+    "[infrarsi-patch] GPT.forward head/softcap: found logits.float() upcast of the (B*T, vocab) logits -> set the softcap and the cross-entropy on the head's bf16",
+    "[infrarsi-patch] compile-max-autotune: found torch.compile(model, dynamic=False) -> set mode=max-autotune-no-cudagraphs"
+   ],
+   "patch_proof": {
+    "rotary-qk-norm": {
+     "installs": [
+      [
+       "apply_rotary_emb x2 followed by norm(q)/norm(k) in CausalSelfAttention.forward",
+       "one rotary_qk_norm writing the normalised output in a single pass",
+       1598355.387297568
+      ]
+     ],
+     "active_at": null
+    },
+    "sdpa-full-window": {
+     "installs": [
+      [
+       "flash_attn_func for window_size >= T",
+       "F.scaled_dot_product_attention(is_causal=True)",
+       1598355.387399852
+      ]
+     ],
+     "active_at": null
+    },
+    "GPT.forward head/softcap": {
+     "installs": [
+      [
+       "logits.float() upcast of the (B*T, vocab) logits",
+       "the softcap and the cross-entropy on the head's bf16",
+       1598355.3874348241
+      ]
+     ],
+     "active_at": null
+    },
+    "compile-max-autotune": {
+     "installs": [
+      [
+       "torch.compile(model, dynamic=False)",
+       "mode=max-autotune-no-cudagraphs",
+       1598356.432507638
+      ]
+     ],
+     "active_at": null
+    }
+   },
+   "perf_note_last": {},
+   "recompiles": 0
+  },
+  {
+   "index": 14,
+   "candidate_id": "c12",
+   "kind": "L1",
+   "fidelity": "probe",
+   "steps": 3,
+   "valid": false,
+   "step_time": null,
+   "aborted": false,
+   "reasons": [
+    "completes: exit code 1, 0/60 updates; the log: AttributeError: module 'torch' has no attribute '_foreach_square'",
+    "no_errors: 1 traceback line(s)",
+    "loss_within_tolerance: no loss values in the signals of this run or the reference",
+    "timing_consistent: the reference was timed on InfraRSI's clock, this run could not be (fewer than two stamped steps in the scoring window): its speed would rest on the code's own report"
+   ],
+   "gpu_hours": 0.01025138888888889,
+   "cum": {
+    "screens": 6,
+    "llm_tokens": 3034855,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.29927000000000004,
+    "trials": 9,
+    "wall_seconds": 4361.893,
+    "accounting_complete": true
+   },
+   "best_valid": "c5",
+   "intervals": [],
+   "wall_s": 36.9049512532074,
+   "perf_notes": [],
+   "patch_lines": [
+    "[infrarsi-patch] sdpa-full-window: found flash_attn_func for window_size >= T -> set F.scaled_dot_product_attention(is_causal=True)",
+    "[infrarsi-patch] GPT.forward head/softcap: found logits.float() upcast of the (B*T, vocab) logits -> set the softcap and the cross-entropy on the head's bf16",
+    "[infrarsi-patch] adamw-foreach: found per-parameter adamw_step_fused launches in MuonAdamW._step_adamw -> set one torch._foreach_* update per AdamW param group",
+    "[infrarsi-patch] compile-max-autotune: found torch.compile(model, dynamic=False) -> set mode=max-autotune-no-cudagraphs",
+    "[infrarsi-patch] GPT.forward head/softcap: active",
+    "[infrarsi-patch] adamw-foreach: active"
+   ],
+   "patch_proof": {
+    "sdpa-full-window": {
+     "installs": [
+      [
+       "flash_attn_func for window_size >= T",
+       "F.scaled_dot_product_attention(is_causal=True)",
+       1598360.334949437
+      ]
+     ],
+     "active_at": null
+    },
+    "GPT.forward head/softcap": {
+     "installs": [
+      [
+       "logits.float() upcast of the (B*T, vocab) logits",
+       "the softcap and the cross-entropy on the head's bf16",
+       1598360.3350938319
+      ]
+     ],
+     "active_at": 1598371.596979165
+    },
+    "adamw-foreach": {
+     "installs": [
+      [
+       "per-parameter adamw_step_fused launches in MuonAdamW._step_adamw",
+       "one torch._foreach_* update per AdamW param group",
+       1598361.104379114
+      ]
+     ],
+     "active_at": 1598392.6200317019
+    },
+    "compile-max-autotune": {
+     "installs": [
+      [
+       "torch.compile(model, dynamic=False)",
+       "mode=max-autotune-no-cudagraphs",
+       1598361.35590037
+      ]
+     ],
+     "active_at": null
+    }
+   },
+   "perf_note_last": {},
+   "recompiles": 0
+  },
+  {
+   "index": 15,
+   "candidate_id": "c13",
+   "kind": "L1",
+   "fidelity": "probe",
+   "steps": 3,
+   "valid": true,
+   "step_time": 1.4871066808700562,
+   "aborted": false,
+   "reasons": [],
+   "gpu_hours": 0.010951111111111111,
+   "cum": {
+    "screens": 6,
+    "llm_tokens": 3828752,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.31022111111111117,
+    "trials": 10,
+    "wall_seconds": 4899.473,
+    "accounting_complete": true
+   },
+   "best_valid": "c5",
+   "intervals": [
+    1.6028099060058594,
+    1.371403455734253
+   ],
+   "wall_s": 39.42420921102166,
+   "perf_notes": [],
+   "patch_lines": [
+    "[infrarsi-patch] train.py flash_attn_func: found the import-time hub FA3 binding that every attention call goes through -> set a wrapper that serves sliding-window calls with SDPA over query blocks",
+    "[infrarsi-patch] sdpa-full-window: found flash_attn_func for window_size >= T -> set F.scaled_dot_product_attention(is_causal=True)",
+    "[infrarsi-patch] GPT.forward head/softcap: found logits.float() upcast of the (B*T, vocab) logits -> set the softcap and the cross-entropy on the head's bf16",
+    "[infrarsi-patch] compile-max-autotune: found torch.compile(model, dynamic=False) -> set mode=max-autotune-no-cudagraphs",
+    "[infrarsi-patch] train.py flash_attn_func: active (window=1024, T=2048)",
+    "[infrarsi-patch] GPT.forward head/softcap: active",
+    "[infrarsi-patch] sdpa-full-window: active",
+    "[infrarsi-patch] compile-max-autotune: active"
+   ],
+   "patch_proof": {
+    "train.py flash_attn_func": {
+     "installs": [
+      [
+       "the import-time hub FA3 binding that every attention call goes through",
+       "a wrapper that serves sliding-window calls with SDPA over query blocks",
+       1598890.130522565
+      ]
+     ],
+     "active_at": 1598894.004286232
+    },
+    "sdpa-full-window": {
+     "installs": [
+      [
+       "flash_attn_func for window_size >= T",
+       "F.scaled_dot_product_attention(is_causal=True)",
+       1598890.130935577
+      ]
+     ],
+     "active_at": 1598922.853704503
+    },
+    "GPT.forward head/softcap": {
+     "installs": [
+      [
+       "logits.float() upcast of the (B*T, vocab) logits",
+       "the softcap and the cross-entropy on the head's bf16",
+       1598890.1309860102
+      ]
+     ],
+     "active_at": 1598907.073061925
+    },
+    "compile-max-autotune": {
+     "installs": [
+      [
+       "torch.compile(model, dynamic=False)",
+       "mode=max-autotune-no-cudagraphs",
+       1598891.336732313
+      ]
+     ],
+     "active_at": 1598922.85393915
+    }
+   },
+   "perf_note_last": {},
+   "recompiles": 0
+  },
+  {
+   "index": 16,
+   "candidate_id": "c14",
+   "kind": "L1",
+   "fidelity": "probe",
+   "steps": 3,
+   "valid": true,
+   "step_time": 1.1741541624069214,
+   "aborted": false,
+   "reasons": [],
+   "gpu_hours": 0.01774527777777778,
+   "cum": {
+    "screens": 6,
+    "llm_tokens": 3828752,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.32796638888888896,
+    "trials": 11,
+    "wall_seconds": 4973.874,
+    "accounting_complete": true
+   },
+   "best_valid": "c5",
+   "intervals": [
+    1.292083978652954,
+    1.0562243461608887
+   ],
+   "wall_s": 63.883326632902026,
+   "perf_notes": [],
+   "patch_lines": [
+    "[infrarsi-patch] train.py apply_rotary_emb/norm: found cat-then-rms_norm over q and k in every layer -> set one fused rotate-and-scale write",
+    "[infrarsi-patch] sdpa-full-window: found flash_attn_func for window_size >= T -> set F.scaled_dot_product_attention(is_causal=True)",
+    "[infrarsi-patch] GPT.forward head/softcap: found logits.float() upcast of the (B*T, vocab) logits -> set the softcap and the cross-entropy on the head's bf16",
+    "[infrarsi-patch] compile-max-autotune: found torch.compile(model, dynamic=False) -> set mode=max-autotune-no-cudagraphs",
+    "[infrarsi-patch] train.py rotate_and_norm: active",
+    "[infrarsi-patch] GPT.forward head/softcap: active",
+    "[infrarsi-patch] sdpa-full-window: active",
+    "[infrarsi-patch] compile-max-autotune: active"
+   ],
+   "patch_proof": {
+    "train.py apply_rotary_emb/norm": {
+     "installs": [
+      [
+       "cat-then-rms_norm over q and k in every layer",
+       "one fused rotate-and-scale write",
+       1598938.356348815
+      ]
+     ],
+     "active_at": null
+    },
+    "sdpa-full-window": {
+     "installs": [
+      [
+       "flash_attn_func for window_size >= T",
+       "F.scaled_dot_product_attention(is_causal=True)",
+       1598938.3564885
+      ]
+     ],
+     "active_at": 1598997.843915804
+    },
+    "GPT.forward head/softcap": {
+     "installs": [
+      [
+       "logits.float() upcast of the (B*T, vocab) logits",
+       "the softcap and the cross-entropy on the head's bf16",
+       1598938.356555273
+      ]
+     ],
+     "active_at": 1598955.215435468
+    },
+    "compile-max-autotune": {
+     "installs": [
+      [
+       "torch.compile(model, dynamic=False)",
+       "mode=max-autotune-no-cudagraphs",
+       1598939.401183045
+      ]
+     ],
+     "active_at": 1598997.844161072
+    },
+    "train.py rotate_and_norm": {
+     "installs": [],
+     "active_at": 1598942.431834861
+    }
+   },
+   "perf_note_last": {},
+   "recompiles": 0
+  },
+  {
+   "index": 17,
+   "candidate_id": "c15",
+   "kind": "L1",
+   "fidelity": "probe",
+   "steps": 3,
+   "valid": true,
+   "step_time": 1.0960358381271362,
+   "aborted": false,
+   "reasons": [],
+   "gpu_hours": 0.014925833333333333,
+   "cum": {
+    "screens": 6,
+    "llm_tokens": 3828752,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.34289222222222226,
+    "trials": 12,
+    "wall_seconds": 5038.13,
+    "accounting_complete": true
+   },
+   "best_valid": "c5",
+   "intervals": [
+    1.3089163303375244,
+    0.883155345916748
+   ],
+   "wall_s": 53.73308310494758,
+   "perf_notes": [],
+   "patch_lines": [
+    "[infrarsi-patch] train.py GPT.forward cross-entropy: found F.cross_entropy over the (B*T, vocab) logits -> set a compiled logsumexp that needs no log_softmax temporary",
+    "[infrarsi-patch] sdpa-full-window: found flash_attn_func for window_size >= T -> set F.scaled_dot_product_attention(is_causal=True)",
+    "[infrarsi-patch] GPT.forward head/softcap: found logits.float() upcast of the (B*T, vocab) logits -> set the softcap and the cross-entropy on the head's bf16",
+    "[infrarsi-patch] compile-max-autotune: found torch.compile(model, dynamic=False) -> set mode=max-autotune-no-cudagraphs",
+    "[infrarsi-patch] train.py _chunked_cross_entropy: active",
+    "[infrarsi-patch] GPT.forward head/softcap: active",
+    "[infrarsi-patch] sdpa-full-window: active",
+    "[infrarsi-patch] compile-max-autotune: active"
+   ],
+   "patch_proof": {
+    "train.py GPT.forward cross-entropy": {
+     "installs": [
+      [
+       "F.cross_entropy over the (B*T, vocab) logits",
+       "a compiled logsumexp that needs no log_softmax temporary",
+       1599013.090287643
+      ]
+     ],
+     "active_at": null
+    },
+    "sdpa-full-window": {
+     "installs": [
+      [
+       "flash_attn_func for window_size >= T",
+       "F.scaled_dot_product_attention(is_causal=True)",
+       1599013.0904006578
+      ]
+     ],
+     "active_at": 1599062.2763743992
+    },
+    "GPT.forward head/softcap": {
+     "installs": [
+      [
+       "logits.float() upcast of the (B*T, vocab) logits",
+       "the softcap and the cross-entropy on the head's bf16",
+       1599013.090435629
+      ]
+     ],
+     "active_at": 1599039.0076974109
+    },
+    "compile-max-autotune": {
+     "installs": [
+      [
+       "torch.compile(model, dynamic=False)",
+       "mode=max-autotune-no-cudagraphs",
+       1599014.157629184
+      ]
+     ],
+     "active_at": 1599062.276615156
+    },
+    "train.py _chunked_cross_entropy": {
+     "installs": [],
+     "active_at": 1599032.49355821
+    }
+   },
+   "perf_note_last": {},
+   "recompiles": 0
+  },
+  {
+   "index": 18,
+   "candidate_id": "c16",
+   "kind": "L1",
+   "attempt_id": "ad602f928cc3d",
+   "fidelity": "full",
+   "aborted": false,
+   "valid": true,
+   "step_time": 0.8927894711494446,
+   "reasons": [],
+   "gpu_hours": 0.05708972222222222,
+   "wall_seconds": 208.993,
+   "cum": {
+    "screens": 7,
+    "llm_tokens": 3828752,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.39998194444444446,
+    "trials": 12,
+    "wall_seconds": 5247.213,
+    "accounting_complete": true
+   },
+   "fractions": {
+    "screens": 0.875,
+    "llm_tokens": 4.250768625979618e-10,
+    "gpu_hours": 4.440691641565625e-17,
+    "wall_seconds": 0.29151183723466884
+   },
+   "best_valid": "c5",
+   "best_step_time": 0.8788464069366455
+  },
+  {
+   "index": 19,
+   "candidate_id": "c17",
+   "kind": "L1",
+   "attempt_id": "ac4bca43b9388",
+   "fidelity": "full",
+   "aborted": false,
+   "valid": true,
+   "step_time": 0.9072347402572631,
+   "reasons": [],
+   "gpu_hours": 0.055940555555555556,
+   "wall_seconds": 204.85,
+   "cum": {
+    "screens": 8,
+    "llm_tokens": 3828752,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.4559225,
+    "trials": 12,
+    "wall_seconds": 5452.121,
+    "accounting_complete": true
+   },
+   "fractions": {
+    "screens": 1.0,
+    "llm_tokens": 4.250768625979618e-10,
+    "gpu_hours": 5.06175656944663e-17,
+    "wall_seconds": 0.3028956099503363
+   },
+   "best_valid": "c5",
+   "best_step_time": 0.8788464069366455
+  }
+ ],
+ "gpu_contention": [
+  {
+   "candidate": "c0",
+   "purpose": "reference",
+   "warnings": [
+    "node0: 1 GPU(s) in use before the run (0.0 GiB)",
+    "node0: 1 GPU(s) in use after the run (0.0 GiB)"
+   ],
+   "ecc": []
+  },
+  {
+   "candidate": "c0",
+   "purpose": "profile",
+   "warnings": [
+    "node0: 1 GPU(s) in use before the run (0.0 GiB)"
+   ],
+   "ecc": []
+  },
+  {
+   "candidate": "c5",
+   "purpose": "rescore",
+   "warnings": [
+    "node0: 1 GPU(s) in use before the run (0.0 GiB)",
+    "node0: 1 GPU(s) in use after the run (0.0 GiB)"
+   ],
+   "ecc": []
+  },
+  {
+   "candidate": "c0",
+   "purpose": "rescore",
+   "warnings": [
+    "node0: 1 GPU(s) in use before the run (0.0 GiB)",
+    "node0: 1 GPU(s) in use after the run (0.0 GiB)"
+   ],
+   "ecc": []
+  },
+  {
+   "candidate": "c6",
+   "purpose": "rescore",
+   "warnings": [
+    "node0: 1 GPU(s) in use before the run (0.0 GiB)",
+    "node0: 1 GPU(s) in use after the run (0.0 GiB)"
+   ],
+   "ecc": []
+  },
+  {
+   "candidate": "c0",
+   "purpose": "rescore",
+   "warnings": [
+    "node0: 1 GPU(s) in use before the run (0.0 GiB)",
+    "node0: 1 GPU(s) in use after the run (0.0 GiB)"
+   ],
+   "ecc": []
+  },
+  {
+   "candidate": "c4",
+   "purpose": "rescore",
+   "warnings": [
+    "node0: 1 GPU(s) in use before the run (0.0 GiB)"
+   ],
+   "ecc": []
+  }
+ ],
+ "cost": {
+  "reference_gpu_hours": 0.024522500000000003,
+  "search_gpu_hours": 0.4559225,
+  "promotion_gpu_hours": 0.16316555555555554,
+  "profile_gpu_hours": 0.012632222222222222,
+  "llm_tokens": 3828752,
+  "llm_usd": 0.0,
+  "llm_usd_known": true
+ }
+}

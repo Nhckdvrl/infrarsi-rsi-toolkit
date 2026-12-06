@@ -1,0 +1,83 @@
+{
+ "hypotheses": [
+  {
+   "mechanism": "Serve all 16 attention calls of an update with FA2's native sm_80 CUDA kernel (kernels-community/flash-attn2) instead of the kernels-community/flash-attn3 build, which on sm_80 has no FA3 CUDA kernel and runs a Triton port",
+   "change": {},
+   "patch": {},
+   "edits": [
+    {
+     "file": "train.py",
+     "old": "    fa3 = get_kernel(repo).flash_attn_interface\n    flash_attn_func = fa3.flash_attn_func",
+     "new": "    fa3 = get_kernel(repo).flash_attn_interface\n    flash_attn_func = fa3.flash_attn_func\n    # [infrarsi-patch] fa2-attention: sm_80 has no FA3 CUDA build, so kernels-community/flash-attn3\n    # serves the 16 attention calls of an update with a Triton port. FA2's native CUDA kernel is\n    # built for exactly this architecture (head_dim 128, bf16, local window 1024 or full causal).\n    _fa2_impl = None\n    if cap == (8, 0):\n        try:\n            _fa2_mod = get_kernel(\"kernels-community/flash-attn2\")\n            _fa2_impl = getattr(getattr(_fa2_mod, \"flash_attn_interface\", _fa2_mod), \"flash_attn_func\", None)\n        except Exception as _fa2_err:\n            _fa2_impl = None\n            print(f\"[infrarsi-patch] fa2-attention: found FA3 Triton flash_attn_func on sm_80 -> set FA3 (flash-attn2 unavailable: {type(_fa2_err).__name__})\")\n    if _fa2_impl is not None:\n        print(\"[infrarsi-patch] fa2-attention: found kernels-community/flash-attn3 Triton flash_attn_func on sm_80 -> set kernels-community/flash-attn2 flash_attn_func\")\n        _fa2_used = [False]\n\n        def flash_attn_func(q, k, v, causal=True, window_size=(-1, -1)):\n            left, T = window_size[0], q.size(1)\n            if left < 0 or left >= T:\n                out = _fa2_impl(q, k, v, causal=causal, window_size=(-1, -1))\n            else:\n                out = _fa2_impl(q, k, v, causal=causal, window_size=(left, 0))\n            if not _fa2_used[0]:\n                _fa2_used[0] = True\n                print(\"[infrarsi-patch] fa2-attention: active\")\n            return out"
+    }
+   ],
+   "predicted_gain_pct": 3.0,
+   "uncertainty_pct": 5.0,
+   "p_feasible": 0.6,
+   "change_class": "numerics",
+   "memory": {
+    "direction": "neutral",
+    "gib": null
+   },
+   "site": "CausalSelfAttention.forward's flash_attn_func call, 16 times per update (2 micro-steps x 8 layers): the module-level `repo = 'varunneal/flash-attention-3' if cap == (9, 0) else 'kernels-community/flash-attn3'` import, which on this sm_80 A100 gives a Triton port rather than a CUDA flash kernel",
+   "evidence_note": "no job_log_notes entry for this site; the evidence is the phase split (compute 870.1 ms = 99.16 % of the 877.5 ms update, phase_targets naming no knob that shortens it) and the ledger's attention attempts (flex_attention on the 6 windowed layers -9.02 %, window_size=(-1,-1) thrash at 76.2 GiB, every SDPA variant OOM on an 8.00 GiB allocation), i.e. the kernel underneath the 26 % of FLOPs that attention core carries is the one part of the compute phase still chosen for portability, not for this card",
+   "rationale": "Attention core is 62.9 of the 238.7 MFLOP/token the model does (26 %; 33 of the 125 TFLOP of an update) and it is the only part of the 99.16 % compute phase whose kernel was never picked for sm_80: the incumbent imports the flash-attn3 package, whose only non-Hopper path is a Triton port, for q/k/v that are (B, T, 4, 128) bf16 with a 1024-band or full causal window. FA2 is the kernel written for this GPU and shape, so the same arithmetic (fp32 softmax accumulate, bf16 in/out, identical masking) should run measurably faster than a portable Triton port; the ~30 % of the update that attention occupies makes even a 15-20 % kernel improvement worth 3-5 %. The window tuples are passed through unchanged, with left >= T mapped to FA2's plain-causal path (window (2048, 0) masks nothing at T = 2048). Prediction is deliberately below the mechanical FLOP-share arithmetic because flex_attention, a comparable-quality kernel, only lost 9 % on the windowed layers, which says the incumbent kernel is serviceable rather than broken. Keep FA3 as the fallback so a missing kernel package degrades to a no-op instead of a launch failure."
+  },
+  {
+   "mechanism": "Compute the 15*tanh softcap and the cross-entropy in one Triton kernel pair straight over the bf16 lm_head output, so the (B*T, vocab) fp32 logits tensor, the separate tanh pass and the whole-tensor log_softmax never exist; the fp32 (262144, 8192) temporary it removes also frees the memory that DEVICE_BATCH_SIZE=256 was short of",
+   "change": {},
+   "patch": {},
+   "edits": [
+    {
+     "file": "train.py",
+     "old": "import torch\nimport torch.nn as nn\nimport torch.nn.functional as F",
+     "new": "import torch\nimport torch.nn as nn\nimport torch.nn.functional as F\n\nimport triton\nimport triton.language as tl\n\n\n@triton.jit\ndef _softcap_ce_fwd_kernel(logits_ptr, tgt_ptr, lse_ptr, rowloss_ptr, M, V, cap, BLOCK_V: tl.constexpr):\n    row = tl.program_id(0)\n    if row < M:\n        offs = tl.arange(0, BLOCK_V)\n        m = -float(\"inf\")\n        s = 0.0\n        for v0 in range(0, V, BLOCK_V):\n            idx = v0 + offs\n            z = tl.load(logits_ptr + row * V + idx, mask=idx < V, other=-float(\"inf\")).to(tl.float32)\n            zc = cap * tl.math.tanh(z / cap)\n            nm = tl.maximum(m, tl.max(zc, 0))\n            s = s * tl.exp(m - nm) + tl.sum(tl.exp(zc - nm), 0)\n            m = nm\n        lse = m + tl.log(s)\n        tl.store(lse_ptr + row, lse)\n        t = tl.load(tgt_ptr + row)\n        zt = tl.load(logits_ptr + row * V + t, mask=t >= 0, other=0.0).to(tl.float32)\n        zt = cap * tl.math.tanh(zt / cap)\n        tl.store(rowloss_ptr + row, tl.where(t >= 0, lse - zt, 0.0))\n\n\n@triton.jit\ndef _softcap_ce_bwd_kernel(logits_ptr, tgt_ptr, lse_ptr, grad_ptr, scale_ptr, M, V, cap, BLOCK_V: tl.constexpr):\n    row = tl.program_id(0)\n    if row < M:\n        offs = tl.arange(0, BLOCK_V)\n        lse = tl.load(lse_ptr + row)\n        t = tl.load(tgt_ptr + row)\n        scale = tl.load(scale_ptr)\n        for v0 in range(0, V, BLOCK_V):\n            idx = v0 + offs\n            mask = idx < V\n            z = tl.load(logits_ptr + row * V + idx, mask=mask, other=0.0).to(tl.float32)\n            th = tl.math.tanh(z / cap)\n            p = tl.exp(cap * th - lse)\n            p = tl.where(idx == t, p - 1.0, p)\n            g = scale * p * (1.0 - th * th)\n            g = tl.where(t >= 0, g, 0.0)\n            tl.store(grad_ptr + row * V + idx, g.to(tl.bfloat16), mask=mask)\n\n\nclass _SoftcapCrossEntropy(torch.autograd.Function):\n    \"\"\"15*tanh softcap + cross-entropy over the bf16 logits, one kernel pair, no fp32 logits.\"\"\"\n\n    @staticmethod\n    def forward(ctx, logits, targets, softcap):\n        M, V = logits.shape\n        lse = torch.empty(M, dtype=torch.float32, device=logits.device)\n        row_loss = torch.empty(M, dtype=torch.float32, device=logits.device)\n        _softcap_ce_fwd_kernel[(M,)](logits, targets, lse, row_loss, M, V, softcap, BLOCK_V=1024, num_warps=8)\n        n_valid = (targets >= 0).sum().to(torch.float32)\n        ctx.save_for_backward(logits, targets, lse, n_valid)\n        ctx.softcap = softcap\n        return row_loss.sum() / n_valid\n\n    @staticmethod\n    def backward(ctx, dloss):\n        logits, targets, lse, n_valid = ctx.saved_tensors\n        grad = torch.empty_like(logits)\n        scale = (dloss.to(torch.float32) / n_valid).contiguous()\n        M, V = logits.shape\n        _softcap_ce_bwd_kernel[(M,)](logits, targets, lse, grad, scale, M, V, ctx.softcap, BLOCK_V=1024, num_warps=8)\n        return grad, None, None\n\n\n_softcap_ce_state = {\"active\": False}\n\n\n@torch._dynamo.disable\ndef _softcap_cross_entropy(logits, targets, softcap):\n    out = _SoftcapCrossEntropy.apply(logits, targets, softcap)\n    if not _softcap_ce_state[\"active\"]:\n        _softcap_ce_state[\"active\"] = True\n        print(\"[infrarsi-patch] fused-softcap-ce: active\")\n    return out\n\n\nprint(\"[infrarsi-patch] fused-softcap-ce: found logits.float() -> 15*tanh softcap -> F.cross_entropy in GPT.forward -> set one Triton softcap+cross_entropy kernel pair over the bf16 logits\")"
+    },
+    {
+     "file": "train.py",
+     "old": "        softcap = 15\n        logits = self.lm_head(x)\n        logits = logits.float()\n        logits = softcap * torch.tanh(logits / softcap)\n\n        if targets is not None:\n            loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1),\n                                   ignore_index=-1, reduction=reduction)\n            return loss\n        return logits",
+     "new": "        softcap = 15\n        logits = self.lm_head(x)\n        if targets is not None and reduction == 'mean':\n            # [infrarsi-patch] fused-softcap-ce: the training loss in one kernel pair; the\n            # fp32 (B*T, vocab) temporary and the separate tanh / log_softmax passes are gone.\n            return _softcap_cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1), softcap)\n        logits = logits.float()\n        logits = softcap * torch.tanh(logits / softcap)\n\n        if targets is not None:\n            loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1),\n                                   ignore_index=-1, reduction=reduction)\n            return loss\n        return logits"
+    }
+   ],
+   "predicted_gain_pct": 1.8,
+   "uncertainty_pct": 2.5,
+   "p_feasible": 0.5,
+   "change_class": "numerics",
+   "memory": {
+    "direction": "frees",
+    "gib": 8.0
+   },
+   "site": "GPT.forward (train.py), the lm_head -> .float() -> 15*tanh softcap -> F.cross_entropy path that runs twice per update (2 micro-steps): 262144 tokens x 8192 vocab = 2.1e9 logits, i.e. 4 GiB bf16 written by the GEMM and then an 8 GiB fp32 temporary plus a whole-tensor tanh and log_softmax over it; the same site c4 and c9 touched",
+   "evidence_note": "no job_log_notes entry; the evidence is the allocation size (8.00 GiB = 262144 x 8192 x 4 B for one micro-step) and the ledger's two attempts at this site: c4 (drop the upcast) measured -0.33 % because F.cross_entropy upcasts the logits to fp32 internally again, and c9 (chunk the CE in torch) measured -2.2 % because chunking replaced one wide kernel by many narrow ones - neither removed the pass structure",
+   "rationale": "Per micro-step the chain writes 4 GiB (lm_head GEMM, bf16), writes+reads 8 GiB (the fp32 upcast), reads+writes 8 GiB (tanh), then reads 8 GiB for the log_softmax and again for its backward: ~40 GiB of a 2 TB/s card's traffic that is pure formatting, twice per update. One fused kernel pair removes all of it: the forward streams the bf16 logits once with an online max/sum (so no fp32 copy and no second pass), and the backward streams them once more, writing the gradient directly. The arithmetic is the same (softcap is monotonic, so the row max and the logsumexp are computed on tanh-scaled values in fp32; the softcap's derivative 1 - tanh^2 is applied in the backward), only the passes disappear, which is why the class is numerics rather than execution. The two earlier misses at this site do not apply: neither one fused the ops, and chunking added launches. The same change drops the peak by ~8 GiB, below the 0.34 GiB that DEVICE_BATCH_SIZE=256 (c1: short by 0.34 GiB, i.e. 78.5 GiB of 79.14) failed on, so the knob should become runnable at 256 as well - that is the deferred move this change enables, not a second mechanism here. The eval path (reduction='none', used by evaluate_bpb) is left on the original code untouched."
+  },
+  {
+   "mechanism": "Serve the two full-window (L) attention layers with PyTorch SDPA's fused causal kernel, feeding it contiguous (B, H, T, D) tensors and a backend priority list instead of a single forced backend, so the fused backends are actually selected instead of the math backend that earlier attempts fell into",
+   "change": {},
+   "patch": {},
+   "edits": [
+    {
+     "file": "train.py",
+     "old": "class CausalSelfAttention(nn.Module):\n    def __init__(self, config, layer_idx):",
+     "new": "_sdpa_l_state = {\"active\": False}\n\n\n@torch._dynamo.disable\ndef _sdpa_causal_flash(q, k, v):\n    # [infrarsi-patch] sdpa-l-attn: the 2 full-window (L) layers. (B, T, H, D) -> contiguous\n    # (B, H, T, D): the fused SDPA backends refuse a transposed view and silently fall back to the\n    # math backend, which materialised the (B, H, T, T) scores and OOMed on an 8 GiB allocation.\n    qc = q.transpose(1, 2).contiguous()\n    kc = k.transpose(1, 2).contiguous()\n    vc = v.transpose(1, 2).contiguous()\n    with torch.nn.attention.sdpa_kernel(\n            [torch.nn.attention.SDPBackend.CUDNN_ATTENTION,\n             torch.nn.attention.SDPBackend.FLASH_ATTENTION,\n             torch.nn.attention.SDPBackend.EFFICIENT_ATTENTION],\n            set_priority=True):\n        y = F.scaled_dot_product_attention(qc, kc, vc, is_causal=True)\n    if not _sdpa_l_state[\"active\"]:\n        _sdpa_l_state[\"active\"] = True\n        print(\"[infrarsi-patch] sdpa-l-attn: active\")\n    return y.transpose(1, 2)\n\n\nprint(\"[infrarsi-patch] sdpa-l-attn: found flash_attn_func with window_size=(2048, 0) on the L layers -> set SDPA fused causal on contiguous (B, H, T, D)\")\n\n\nclass CausalSelfAttention(nn.Module):\n    def __init__(self, config, layer_idx):"
+    },
+    {
+     "file": "train.py",
+     "old": "        y = flash_attn_func(q, k, v, causal=True, window_size=window_size)\n        y = y.contiguous().view(B, T, -1)",
+     "new": "        if window_size[0] < 0 or window_size[0] >= T:\n            y = _sdpa_causal_flash(q, k, v)\n        else:\n            y = flash_attn_func(q, k, v, causal=True, window_size=window_size)\n        y = y.contiguous().view(B, T, -1)"
+    }
+   ],
+   "predicted_gain_pct": 1.5,
+   "uncertainty_pct": 3.0,
+   "p_feasible": 0.5,
+   "change_class": "numerics",
+   "memory": {
+    "direction": "neutral",
+    "gib": null
+   },
+   "site": "CausalSelfAttention.forward's flash_attn_func call at layers 3 and 7 (WINDOW_PATTERN 'SSSL', _compute_window_sizes forces the last window to the long window): window_size=(2048, 0) with T=2048, so the mask the generic windowed Triton kernel builds hides nothing",
+   "evidence_note": "no job_log_notes entry; the evidence is the memory_view of the SDPA attempts at this site (c13, c16, c19: tried to allocate 8.00 GiB, peaks 76.1-76.6 GiB) - exactly 262144 x 4 x 2048 x 4 B, one fp32 (B, H, T, T) score tensor, which is what SDPA's math backend allocates and what the fused backends never do",
+   "rationale": "Four earlier runs served these 2 of 16 attention calls with SDPA and every one of them reached the math backend: the model keeps q, k, v in (B, T, H, D), so an SDPA call needs a transpose to (B, H, T, D), and a transposed view is enough for the flash/cuDNN/mem-efficient backends to decline the call and the dispatcher to pick math, which materialises the 8 GiB fp32 score tensor (that number is in all three logs). Feeding contiguous tensors under a priority list (not a single forced backend, which the experience rule sw-sdpa-priority warns breaks the calls it cannot serve) puts the same causal softmax in a fused kernel that keeps O(T) memory. The two L layers carry 25.2 of the 62.9 MFLOP/token of attention core and are the only attention calls where no mask is needed at all, so nothing but a better kernel has to change; ~10 % of the model's FLOPs in a fused kernel that should beat a generic banded Triton kernel by well over 2x on this card gives 1-2 % of the update, and the memory drops instead of rising, which is the difference from the earlier failures. The windowed 6 layers are left on their current kernel: they need a mask, and every masked SDPA variant already measured OOM."
+  }
+ ]
+}

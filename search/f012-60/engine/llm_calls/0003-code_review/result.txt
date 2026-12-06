@@ -1,0 +1,96 @@
+{
+  "verdict": "no_patch",
+  "summary": "The reference update is 898.4 ms and 891.1 ms of it (share 0.9918) is the measured compute phase; optimizer is 4.4 ms (0.0049), comm 0, residual 3.0 ms. The GPU is therefore busy essentially the whole update, so a cost worth removing must sit inside those 891 ms of GEMM/attention work, and a change aimed at the optimizer or the loop can gain at most 0.5% and 0.3%. Per update the job runs 524288 tokens in 2 micro-steps of 128x2048 tokens, i.e. 6*(50.4M-21.0M)+62.9M = 239.5 MFLOP/token = 125.6 TFLOP, which at 0.891 s is ~141 TFLOPS, ~45% of this A100 80GB's 312 TFLOPS bf16 dense peak: the time is cuBLAS GEMMs (already inside torch.compile(model, dynamic=False), all matmuls bf16 under autocast) plus the hub FlashAttention kernel, not removable code. The code carries no host-device sync, allocation or copy on the critical path that would show as residual: the loop's only syncs are the measured ones, the optimizer is compiled with fullgraph, grads are zeroed with set_to_none, GC is frozen and disabled at step 0, the dataloader prefetches one batch ahead from pinned double buffers, and every per-step tensor except the logits is reused. The single large allocation, the fp32 soft-capped logits (128*2048 x 8192 = 2.15e9 elements = 8.0 GiB, twice per update) can only be shrunk by dropping the fp32 upcast, which changes the loss arithmetic the contract freezes; the other costs are either frozen (prepare.py dataloader, evaluate_bpb, the model, the loss) or bounded by a phase that is already ~0.5%. phase_targets also lists no knob that reaches compute, so nothing here is worth a test run: no_patch.",
+  "findings": [
+    {
+      "file": "train.py",
+      "issue": "GPT.forward(): the LM head materialises the full fp32 soft-capped logits - `logits = logits.float()` then `logits = softcap * torch.tanh(logits / softcap)` - for 128 x 2048 = 262144 rows x 8192 vocab = 2.15e9 elements: an 8.0 GiB fp32 buffer cast from the 4.0 GiB bf16 GEMM output, built and discarded twice per update (once per micro-step), and the gradient path needs the same 8.0 GiB again for the tanh output and its grad. It is by far the largest allocation and the only memory-bound chain of that size (roughly 60-80 ms per update, 7-9% of the 891.1 ms compute phase, if the cast and tanh are not already fused into the cross-entropy reduction by inductor). No knob reaches it. The only code route - keeping the logits in bf16, or fusing tanh into F.cross_entropy - changes the loss arithmetic, which the contract freezes, so no change is proposed.",
+      "knob": null,
+      "edits": null,
+      "patch": null,
+      "predicted_gain_pct": null,
+      "uncertainty_pct": null,
+      "p_feasible": null,
+      "change_class": null,
+      "memory": {
+        "direction": "neutral",
+        "gib": null
+      }
+    },
+    {
+      "file": "train.py",
+      "issue": "CausalSelfAttention.forward(): the attention implementation is picked in code at import time - `cap[0] <= 9` is true on this sm80 A100, so every call goes to the hub kernel `get_kernel(\"kernels-community/flash-attn3\")`; the SDPA branch in this file is dead on this GPU. Attention accounts for ~62.9M of the 239.5 MFLOP/token (~33 TFLOP/update) and the windowed SSSL pattern, so making it slower or faster moves a large share of the compute phase, but no knob reaches the kernel choice and there is no evidence in the receipt that this kernel under-performs (compute would have to be read as one phase either way); swapping in torch SDPA would change the softmax reduction order and the memory layout, so it is not a change worth a test run from this evidence.",
+      "knob": null,
+      "edits": null,
+      "patch": null,
+      "predicted_gain_pct": null,
+      "uncertainty_pct": null,
+      "p_feasible": null,
+      "change_class": null,
+      "memory": {
+        "direction": "neutral",
+        "gib": null
+      }
+    },
+    {
+      "file": "train.py",
+      "issue": "apply_rotary_emb() and the attention exit: rotary returns `torch.cat([y1, y2], 3)`, materialising q and k (128x2048x4x128 bf16 = 256 MiB each) per layer through a copy, 8 layers forward and backward (~25 GB of traffic per update, ~2% of the phase), and `y = y.contiguous().view(B, T, -1)` after the kernel is a copy that is normally a no-op on a contiguous (B, T, H, D) result. Both are needless copies in principle, but inductor already fuses the mul/add of the rotary into the concatenating copy, so the remaining cost is the copy itself and the gain from hand-writing two strided stores into one buffer is in the noise relative to an 891 ms compute phase; not worth a test run.",
+      "knob": null,
+      "edits": null,
+      "patch": null,
+      "predicted_gain_pct": null,
+      "uncertainty_pct": null,
+      "p_feasible": null,
+      "change_class": null,
+      "memory": {
+        "direction": "neutral",
+        "gib": null
+      }
+    },
+    {
+      "file": "train.py",
+      "issue": "MuonAdamW._step_adamw()/_step_muon(): Python loops over params calling one compiled kernel per parameter, plus `torch.stack([p.grad for p in params])`, `torch.stack(params)` and `torch._foreach_copy_(params, list(stacked_params.unbind(0)))` per Muon shape group (each stack/copy is ~50 MiB of matrix params) and six CPU scalar fills per AdamW param. This is the only real per-step allocation-and-copy pattern left in the loop, but the whole optimizer phase is 4.4 ms of the update (share 0.0049), so even deleting all of it cannot gain more than 0.5% and it is not worth a test run.",
+      "knob": null,
+      "edits": null,
+      "patch": null,
+      "predicted_gain_pct": null,
+      "uncertainty_pct": null,
+      "p_feasible": null,
+      "change_class": null,
+      "memory": {
+        "direction": "neutral",
+        "gib": null
+      }
+    },
+    {
+      "file": "prepare.py",
+      "issue": "make_dataloader(): the data work on the training path is a pure-Python packing loop - per row, a scan of doc_buffer, `doc_buffer.pop(best_idx)` and `torch.tensor(doc)` per document - followed by two strided copies into a pinned buffer, a 4 MiB non_blocking H2D copy and a `copy_done[slot].synchronize()` host sync, all issued from a generator call inside the micro-step loop. It is prefetched one batch ahead (next(train_loader) is called after loss.backward(), while the GPU is still running), so it is off the critical path: with the GPU busy 99.7% of the update and residual at 3.0 ms, the CPU has ~445 ms per micro-step to build the next batch and the copy rides the compute stream at ~1 ms. The file is read-only, so no change is proposed either way.",
+      "knob": null,
+      "edits": null,
+      "patch": null,
+      "predicted_gain_pct": null,
+      "uncertainty_pct": null,
+      "p_feasible": null,
+      "change_class": null,
+      "memory": {
+        "direction": "neutral",
+        "gib": null
+      }
+    },
+    {
+      "file": "train.py",
+      "issue": "Outer loop: the only host-device synchronisations are the two `torch.cuda.synchronize()` calls and `train_loss.item()` that define the measured region, plus `probe_loss.item()` and the per-update probe_file.write() that exist only to log the run; they cost ~0.1 ms and are instrumentation, which must not be changed. The per-step `torch.zeros` of probe_loss/probe_acc is 3 elements and only exists when the probe is enabled. There is no other per-step allocation, cache flush or gc churn in the loop (gc.collect/gc.freeze/gc.disable run once, on step 0), so nothing here can be removed.",
+      "knob": null,
+      "edits": null,
+      "patch": null,
+      "predicted_gain_pct": null,
+      "uncertainty_pct": null,
+      "p_feasible": null,
+      "change_class": null,
+      "memory": {
+        "direction": "neutral",
+        "gib": null
+      }
+    }
+  ]
+}

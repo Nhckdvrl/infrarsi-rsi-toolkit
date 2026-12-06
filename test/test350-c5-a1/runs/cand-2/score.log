@@ -1,0 +1,1 @@
+{"schema": 1, "weights": "$BENCH/work/test350-c5-a1/cand-2/model.pt", "missing": [], "extra": [], "shape_mismatch": [], "dtype_mismatch": [], "n_tensors": 60, "n_params": 50332176, "val_bpb": 1.0822005288608036, "status": "ok", "seconds": 36.886940240859985}

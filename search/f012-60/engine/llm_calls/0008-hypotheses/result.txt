@@ -1,0 +1,101 @@
+{
+  "hypotheses": [
+    {
+      "mechanism": "Write the rotary embedding's two halves into one preallocated output buffer instead of building y1 and y2 as temporaries and joining them with torch.cat",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "    return torch.cat([y1, y2], 3)\n\n\nclass CausalSelfAttention(nn.Module):",
+          "new": "    y = torch.empty_like(x)\n    y1, y2 = y[..., :d], y[..., d:]\n    y1.copy_(x1 * cos + x2 * sin)\n    y2.copy_(x1 * (-sin) + x2 * cos)\n    return y\n\n\nprint(\"[infrarsi-patch] rotary-out-buffer: found torch.cat([y1, y2], 3) in apply_rotary_emb -> set one empty_like output written by two slice copies\", flush=True)\n\n\nclass CausalSelfAttention(nn.Module):"
+        },
+        {
+          "file": "train.py",
+          "old": "    if step == 0:\n        gc.collect()\n        gc.freeze()\n        gc.disable()\n",
+          "new": "    if step == 0:\n        gc.collect()\n        gc.freeze()\n        gc.disable()\n        print(\"[infrarsi-patch] rotary-out-buffer: active\", flush=True)\n"
+        }
+      ],
+      "site": "train.py apply_rotary_emb: `return torch.cat([y1, y2], 3)` applied to q and to k (128x2048x4x128 bf16 = 256 MiB each) in all 8 layers, forward and backward; the cat allocates and writes a fresh 512 MiB tensor per call and reads the two 256 MiB temporaries y1/y2 that the elementwise chain has just written",
+      "predicted_gain_pct": 1.8,
+      "uncertainty_pct": 1.2,
+      "p_feasible": 0.85,
+      "change_class": "execution",
+      "memory": {
+        "direction": "frees",
+        "gib": 0.25
+      },
+      "active_from_update": 1,
+      "evidence_note": "No job_log_notes entry in this request; the cost sits in the measured compute phase (891.1 ms, share 0.9918) and is named by code_review findings[2] ('rotary returns torch.cat([y1, y2], 3), materialising q and k ... 8 layers forward and backward (~25 GB of traffic per update, ~2% of the phase)').",
+      "rationale": "Per call the current path moves ~1 GiB (write y1 256 MiB, write y2 256 MiB, read both 512 MiB, write the cat output 256 MiB); one empty_like output written by two slice copies moves 512 MiB (read x 256 MiB, read cos/sin, write y 256 MiB). With 2 tensors x 8 layers x 2 micro-steps x forward+backward that removes ~24-25 GiB per update, ~12-14 ms of the 891 ms compute phase at the card's ~2 TB/s, i.e. 1.4-1.8 %. The values are element-for-element the same expressions in the same order, so the loss cannot move; the only risk is that inductor already fuses the cat's producers into its cat kernel, which would make the change inert rather than slower."
+    },
+    {
+      "mechanism": "Fold the q and k RMSNorm into the rotary write: compute the two rotary halves and normalise them in one pass, so q and k are written once per layer instead of cat-then-rms_norm reading and writing them again",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "def norm(x):\n    return F.rms_norm(x, (x.size(-1),))\n",
+          "new": "def norm(x):\n    return F.rms_norm(x, (x.size(-1),))\n\n\ndef rotary_qk_norm(x, cos, sin):\n    d = x.shape[3] // 2\n    x1, x2 = x[..., :d], x[..., d:]\n    y = torch.empty_like(x)\n    y1, y2 = y[..., :d], y[..., d:]\n    y1.copy_(x1 * cos + x2 * sin)\n    y2.copy_(x1 * (-sin) + x2 * cos)\n    return F.rms_norm(y, (y.size(-1),))\n\n\nprint(\"[infrarsi-patch] rotary-qk-norm: found apply_rotary_emb x2 followed by norm(q)/norm(k) in CausalSelfAttention.forward -> set one rotary_qk_norm writing the normalised output in a single pass\", flush=True)\n"
+        },
+        {
+          "file": "train.py",
+          "old": "        cos, sin = cos_sin\n        q, k = apply_rotary_emb(q, cos, sin), apply_rotary_emb(k, cos, sin)\n        q, k = norm(q), norm(k)\n",
+          "new": "        cos, sin = cos_sin\n        q, k = rotary_qk_norm(q, cos, sin), rotary_qk_norm(k, cos, sin)\n"
+        },
+        {
+          "file": "train.py",
+          "old": "    train_loss_f = train_loss.item()\n",
+          "new": "    train_loss_f = train_loss.item()\n    if step == 0:\n        print(\"[infrarsi-patch] rotary-qk-norm: active\", flush=True)\n"
+        }
+      ],
+      "site": "train.py CausalSelfAttention.forward: `q, k = apply_rotary_emb(q, cos, sin), apply_rotary_emb(k, cos, sin)` immediately followed by `q, k = norm(q), norm(k)` - the rms_norm pass reads 256 MiB and writes 256 MiB again for each of q and k, in all 8 layers, forward and backward",
+      "predicted_gain_pct": 1.3,
+      "uncertainty_pct": 1.2,
+      "p_feasible": 0.75,
+      "change_class": "numerics",
+      "memory": {
+        "direction": "neutral",
+        "gib": 0
+      },
+      "active_from_update": 1,
+      "evidence_note": "No job_log_notes entry in this request; the two kernels are inside the measured compute phase (891.1 ms, share 0.9918) - the 128-wide rows are the whole last dimension of q and k, so the normalisation is a full extra pass over two 256 MiB tensors per layer.",
+      "rationale": "A fused rotary+norm kernel reads x and cos/sin once and writes the normalised y once (512 MiB per tensor per layer per micro-step) where the current pair of kernels does a cat (write 512 MiB out of 512 MiB of temporaries) plus an rms_norm pass (read 256, write 256). That is ~1 GiB less per tensor per layer per micro-step: 2 tensors x 8 layers x 2 micro-steps = ~32 GiB forward and ~64 GiB with the backward passes, ~1.5 % of the phase if inductor does not already fuse the two. The rms is taken over exactly the same 4-D rows as F.rms_norm takes today on the same tensor, so only bf16 rounding order inside the reduction can differ, well inside the 3 % loss tolerance."
+    },
+    {
+      "mechanism": "Replace the per-parameter AdamW update (one compiled adamw_step_fused launch and six CPU fill_ calls per tensor) with one torch._foreach_* update per AdamW param group",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "class MuonAdamW(torch.optim.Optimizer):\n    \"\"\"Combined optimizer: Muon for 2D matrix params, AdamW for others.\"\"\"\n",
+          "new": "_ADAMW_FOREACH_ACTIVE = False\nprint(\"[infrarsi-patch] adamw-foreach: found per-parameter adamw_step_fused launches in MuonAdamW._step_adamw -> set one torch._foreach_* update per AdamW param group\", flush=True)\n\n\nclass MuonAdamW(torch.optim.Optimizer):\n    \"\"\"Combined optimizer: Muon for 2D matrix params, AdamW for others.\"\"\"\n"
+        },
+        {
+          "file": "train.py",
+          "old": "    def _step_adamw(self, group):\n        for p in group['params']:\n            if p.grad is None:\n                continue\n            grad = p.grad\n            state = self.state[p]\n            if not state:\n                state['step'] = 0\n                state['exp_avg'] = torch.zeros_like(p)\n                state['exp_avg_sq'] = torch.zeros_like(p)\n            state['step'] += 1\n            self._adamw_step_t.fill_(state['step'])\n            self._adamw_lr_t.fill_(group['lr'])\n            self._adamw_beta1_t.fill_(group['betas'][0])\n            self._adamw_beta2_t.fill_(group['betas'][1])\n            self._adamw_eps_t.fill_(group['eps'])\n            self._adamw_wd_t.fill_(group['weight_decay'])\n            adamw_step_fused(p, grad, state['exp_avg'], state['exp_avg_sq'],\n                            self._adamw_step_t, self._adamw_lr_t, self._adamw_beta1_t,\n                            self._adamw_beta2_t, self._adamw_eps_t, self._adamw_wd_t)\n",
+          "new": "    def _step_adamw(self, group):\n        params = [p for p in group['params'] if p.grad is not None]\n        if not params:\n            return\n        for p in params:\n            state = self.state[p]\n            if not state:\n                state['step'] = 0\n                state['exp_avg'] = torch.zeros_like(p)\n                state['exp_avg_sq'] = torch.zeros_like(p)\n            state['step'] += 1\n        grads = [p.grad for p in params]\n        exp_avgs = [self.state[p]['exp_avg'] for p in params]\n        exp_avg_sqs = [self.state[p]['exp_avg_sq'] for p in params]\n        step = self.state[params[0]]['step']\n        beta1, beta2 = group['betas']\n        lr, eps, wd = group['lr'], group['eps'], group['weight_decay']\n        bias1 = 1.0 - beta1 ** step\n        bias2 = 1.0 - beta2 ** step\n        torch._foreach_mul_(params, 1.0 - lr * wd)\n        torch._foreach_lerp_(exp_avgs, grads, 1.0 - beta1)\n        torch._foreach_lerp_(exp_avg_sqs, torch._foreach_square(grads), 1.0 - beta2)\n        denom = torch._foreach_sqrt(torch._foreach_div(exp_avg_sqs, bias2))\n        torch._foreach_add_(denom, eps)\n        torch._foreach_addcdiv_(params, exp_avgs, denom, value=-(lr / bias1))\n"
+        },
+        {
+          "file": "train.py",
+          "old": "    @torch.no_grad()\n    def step(self):\n        for group in self.param_groups:\n",
+          "new": "    @torch.no_grad()\n    def step(self):\n        global _ADAMW_FOREACH_ACTIVE\n        if not _ADAMW_FOREACH_ACTIVE:\n            _ADAMW_FOREACH_ACTIVE = True\n            print(\"[infrarsi-patch] adamw-foreach: active\", flush=True)\n        for group in self.param_groups:\n"
+        }
+      ],
+      "site": "train.py MuonAdamW._step_adamw: `for p in group['params']: ... self._adamw_*.fill_(...)` - six single-element CPU-tensor fills and one compiled adamw_step_fused kernel launch per AdamW parameter (lm_head, wte, four value-embedding tables, resid_lambdas, x0_lambdas) on every update, inside the 4.4 ms optimizer phase",
+      "predicted_gain_pct": 0.3,
+      "uncertainty_pct": 0.3,
+      "p_feasible": 0.9,
+      "change_class": "numerics",
+      "memory": {
+        "direction": "neutral",
+        "gib": 0
+      },
+      "active_from_update": 1,
+      "evidence_note": "No job_log_notes entry in this request; incumbent.receipt.step_phases puts the whole optimizer at 4.4 ms (share 0.0049), so this mechanism is capped there, and code_review findings[3] names the per-parameter loop and the CPU scalar fills as its cost.",
+      "rationale": "The measured optimizer phase is 4.4 ms, so the ceiling is 0.5 % and the honest prediction is below it: ten parameter tensors each get six fill_ calls on host scalars plus one compiled kernel launch, and the fills hand CPU 0-dim tensors to a compiled GPU kernel, which serialises the host loop. One foreach_mul_/foreach_lerp_/foreach_sqrt/foreach_addcdiv_ set per group does the same arithmetic with a handful of launches and no per-tensor host scalars. Only the bias-correction constants move from a float32 device tensor to a Python float, which can differ in the last bits; the per-element update formula is unchanged (p*(1-lr*wd) then p += -(lr/bias1) * exp_avg / (sqrt(exp_avg_sq/bias2) + eps))."
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+{"hypotheses":[
+{
+"mechanism":"Attention backend: serve the 8 attention calls with PyTorch SDPA instead of the flash-attn3 (sm_90, Hopper) wheel that train.py loads on this A100 - the two full-window layers as one is_causal flash call, the six half-window layers split at T/2 into a causal first half plus one additive-window-bias call for the second half",
+"change":{},
+"patch":{},
+"edits":[
+{"file":"train.py","old":"class CausalSelfAttention(nn.Module):\n    def __init__(self, config, layer_idx):","new":"_SDPA_BIAS_CACHE = {}\n_SDPA_ACTIVE = [False]\n\nprint(\"[infrarsi-patch] sdpa-attention: found flash_attn_func(q, k, v, causal=True, window_size=...) in CausalSelfAttention.forward -> set PyTorch SDPA: is_causal flash call for full-window layers, T/2 split with one additive window bias for half-window layers\", flush=True)\n\n\ndef _sliding_bias(rows, cols, shift, left, device, dtype):\n    \"\"\"Additive (rows, cols) bias: 0 where key j is inside the query's window [i - left, i] (i = row + shift),\n    -inf elsewhere. Built once per shape; (T/2, T) bf16 is 4 MiB at T = 2048.\"\"\"\n    key = (rows, cols, shift, left, str(device), dtype)\n    bias = _SDPA_BIAS_CACHE.get(key)\n    if bias is None:\n        qpos = torch.arange(rows, device=device)[:, None] + shift\n        kpos = torch.arange(cols, device=device)[None, :]\n        keep = (kpos >= qpos - left) & (kpos <= qpos)\n        bias = torch.zeros((rows, cols), dtype=dtype, device=device).masked_fill_(~keep, float(\"-inf\"))\n        _SDPA_BIAS_CACHE[key] = bias\n    return bias\n\n\n@torch._dynamo.disable\ndef sdpa_attention(q, k, v, window_size):\n    \"\"\"The same causal / sliding-window attention as flash_attn_func over (B, T, H, D).\"\"\"\n    q, k, v = q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2)\n    T = q.size(2)\n    left = window_size[0]\n    if left < 0 or left >= T:\n        y = F.scaled_dot_product_attention(q, k, v, is_causal=True)\n    else:\n        half = T // 2\n        assert left >= half, \"half-window split assumes left >= T // 2\"\n        y1 = F.scaled_dot_product_attention(\n            q[:, :, :half].contiguous(), k[:, :, :half].contiguous(), v[:, :, :half].contiguous(),\n            is_causal=True)\n        bias = _sliding_bias(half, T, half, left, q.device, q.dtype)\n        y2 = F.scaled_dot_product_attention(q[:, :, half:].contiguous(), k, v, attn_mask=bias)\n        y = torch.cat([y1, y2], dim=2)\n    if not _SDPA_ACTIVE[0]:\n        _SDPA_ACTIVE[0] = True\n        print(\"[infrarsi-patch] sdpa-attention: active\", flush=True)\n    return y.transpose(1, 2)\n\n\nclass CausalSelfAttention(nn.Module):\n    def __init__(self, config, layer_idx):"},
+{"file":"train.py","old":"        y = flash_attn_func(q, k, v, causal=True, window_size=window_size)","new":"        y = sdpa_attention(q, k, v, window_size)"}
+],
+"predicted_gain_pct":10.0,
+"uncertainty_pct":8.0,
+"p_feasible":0.8,
+"change_class":"numerics",
+"memory":{"direction":"neutral","gib":0.0},
+"site":"CausalSelfAttention.forward -> flash_attn_func in all 8 blocks (6 of 8 layers window 1024, 2 full 2048): attention is ~28% of the per-token arithmetic (69.2 of ~245 MFLOP), it is inside the only phase that matters (compute 901.7 ms, 99.19% of the 909 ms update), and the incumbent loads a flash-attn3 sm_90 (Hopper) build from kernels-community on this sm_80 A100, so those calls cannot be running the sm80 FA2 kernel",
+"evidence_note":null,
+"active_from_update":1,
+"warmup_updates":1,
+"rationale":"At 43% MFU the update is 121.5 TFLOP/312 TFLOPs = 389 ms of ideal work stretched to 901.7 ms; the bf16 GEMMs run near cuBLAS efficiency (no knob reaches compute, phase_targets.compute = []) and the only large block of work running at a far lower efficiency is attention: 63 MFLOP/token over windows SSSL, i.e. ~33 TFLOP/update, which at ~30% of peak alone is ~350 ms of the 901.7 ms. SDPA's flash backend is exactly the sm80 FA2 kernel; the two full-window layers map to one is_causal call, and because the half window equals T/2 the six windowed layers are exact as a split: queries 0..T/2-1 need only keys <= i (plain causal), queries T/2..T-1 need the band [i-1024, i] over all keys, one memory-efficient call with a cached (1024, 2048) additive band bias (4 MiB). Score work becomes 0.75 T^2 for the windowed layers (versus 0.375 T^2 for a real windowed FA3 kernel) but at 2-3x the flops/s, and the two full layers lose nothing. Removing the external flash_attn_func call also removes 8 dynamo graph breaks per micro-step, so inductor can keep one graph per block and use its cudagraphs instead of eager glue between subgraphs. The loss cannot move beyond kernel rounding: the band bias reproduces window (left, 0) causal exactly and the sliding window is a subset of the same softmax."
+},
+{
+"mechanism":"[fix p6] Compile the update with inductor's Triton GEMM templates instead of plain cuBLAS: pointwise epilogues (relu(x).square() after c_fc, the residual adds after c_proj, the tanh softcap after lm_head) fold into the GEMM that produces them - kept as mode=max-autotune-no-cudagraphs, with the install line at setup and an `active` line printed right after the first call returns from the compiled module, so the probe can prove it took effect",
+"change":{},
+"patch":{},
+"edits":[
+{"file":"train.py","old":"model = torch.compile(model, dynamic=False)","new":"print(\"[infrarsi-patch] gemm-autotune: found torch.compile(model, dynamic=False) -> set inductor Triton GEMM templates with pointwise epilogue fusion (mode=max-autotune-no-cudagraphs)\", flush=True)\nmodel = torch.compile(model, dynamic=False, mode=\"max-autotune-no-cudagraphs\")\n_gemm_autotune_pending = True"},
+{"file":"train.py","old":"        with autocast_ctx:\n            loss = model(x, y)","new":"        with autocast_ctx:\n            loss = model(x, y)\n        if _gemm_autotune_pending:\n            _gemm_autotune_pending = False\n            print(\"[infrarsi-patch] gemm-autotune: active\", flush=True)"}
+],
+"predicted_gain_pct":2.5,
+"uncertainty_pct":3.0,
+"p_feasible":0.75,
+"change_class":"numerics",
+"memory":{"direction":"neutral","gib":0.0},
+"site":"the whole-update compiled graph of `model = torch.compile(model, dynamic=False)`: the compute phase (901.7 ms, 99.19%) is dense bf16 GEMM at ~43% of the bf16 peak, and the default inductor mode leaves every pointwise epilogue as its own Triton kernel between the cuBLAS GEMMs; the previous attempt at this site installed but never printed `active` (`gemm-autotune: no `active` line - the patched code never ran within the probe`), so its effect was never measured",
+"evidence_note":null,
+"active_from_update":1,
+"warmup_updates":4,
+"rationale":"Fix of p6, not a rewrite: same site, same mechanism (mode=max-autotune-no-cudagraphs). The reason it went inert is the proof line, not the mechanism: the old patch only changed the compile mode and its `active` print sat on a path the probe never re-entered, so the scanner saw the install line and nothing else. Here the install line prints while the module compiles and the `active` line prints in the uncompiled training loop immediately after `loss = model(x, y)` returns, i.e. only after the compiled graph has run - the probe must see it at update 1. The gain is real but bounded: epilogue fusion removes the separate passes over the (262144, 2048) bf16 MLP hidden state (relu, square), the residual adds and the tanh, which is a few ms of the 901.7 ms, and the Triton GEMM templates could beat cuBLAS on the large-M, K=512 shapes; against that, autotuning costs compile time (covered by warmup_updates 4) and can pick a template no faster than cuBLAS. Numerics only: Triton bf16 GEMM with fp32 accumulate and exactly the same epilogue arithmetic, far inside the 3% loss tolerance."
+},
+{
+"mechanism":"Chunk the softcap cross-entropy over the token axis: compute the mean cross-entropy as 8 sums over 32768-row chunks of the (262144, 8192) logits instead of one whole-batch fp32 log-softmax, so the fp32 intermediates stay chunk-sized (also keeps the reduction='none' path the eval uses)",
+"change":{},
+"patch":{},
+"edits":[
+{"file":"train.py","old":"device = torch.device(\"cuda\")","new":"device = torch.device(\"cuda\")\nprint(\"[infrarsi-patch] ce-chunked: found one fp32 log-softmax over all 2.15e9 logits per micro-step -> set a token-chunked sum/mean cross-entropy (32768 rows per chunk)\", flush=True)\n_CE_CHUNKED_ACTIVE = [False]"},
+{"file":"train.py","old":"        if targets is not None:\n            loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1),\n                                   ignore_index=-1, reduction=reduction)\n            return loss","new":"        if targets is not None:\n            if not _CE_CHUNKED_ACTIVE[0]:\n                _CE_CHUNKED_ACTIVE[0] = True\n                print(\"[infrarsi-patch] ce-chunked: active\", flush=True)\n            flat_logits = logits.view(-1, logits.size(-1))\n            flat_targets = targets.view(-1)\n            chunk_rows = 32768\n            if reduction == 'none':\n                return torch.cat([\n                    F.cross_entropy(flat_logits[s:s + chunk_rows], flat_targets[s:s + chunk_rows],\n                                    ignore_index=-1, reduction='none')\n                    for s in range(0, flat_logits.size(0), chunk_rows)])\n            total = flat_logits.new_zeros((), dtype=torch.float32)\n            count = 0\n            for s in range(0, flat_logits.size(0), chunk_rows):\n                tgt = flat_targets[s:s + chunk_rows]\n                total = total + F.cross_entropy(flat_logits[s:s + chunk_rows], tgt,\n                                                ignore_index=-1, reduction='sum')\n                count += int((tgt != -1).sum())\n            return total / count"}
+],
+"predicted_gain_pct":1.0,
+"uncertainty_pct":1.5,
+"p_feasible":0.85,
+"change_class":"numerics",
+"memory":{"direction":"frees","gib":6.0},
+"site":"GPT.forward -> F.cross_entropy on logits.view(-1, 8192) with 262144 rows per micro-step: the adopted softcap patch stopped the fp32 copy of the logits, but cross_entropy still upcasts all 2.15e9 elements to fp32 and materialises an 8.6 GiB fp32 log_softmax (plus its 8.6 GiB gradient) in the tail of the compute phase; the 1.3% the softcap patch measured at this same site (25 GiB of HBM traffic removed) shows the cost scale",
+"evidence_note":null,
+"active_from_update":1,
+"warmup_updates":2,
+"rationale":"Pure traffic removal at the tail of the only phase that matters. Per micro-step the whole-batch CE writes and then reads an fp32 log_softmax of 8.6 GiB and its backward another 8.6 GiB; chunking to 32768 rows keeps those intermediates at 1 GiB, so ~17 GiB of the ~2 TB/s HBM traffic goes away - the same order as the softcap patch's 25 GiB, which measured +1.3%, hence ~1% here, and it also drops the peak by roughly 6 GiB, more than the 0.34 GiB by which DEVICE_BATCH_SIZE=256 was short (that deferred move becomes runnable in the same run). The arithmetic is identical: a mean cross-entropy is a sum of per-chunk sums divided by the count of non-ignored targets, differing only in fp32 addition order, and reduction='none' (used by evaluate_bpb) is preserved as the same per-element values concatenated. It cannot change the loss beyond rounding, well inside the 3% tolerance; the risk is the opposite one, extra kernel launches for 8 chunks costing part of the gain."
+}
+]}

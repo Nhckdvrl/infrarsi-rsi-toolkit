@@ -1,0 +1,59 @@
+{
+ "levels": [
+  {
+   "knob": "DEVICE_BATCH_SIZE",
+   "value": 256,
+   "gain_pct": 0.6,
+   "sd_pct": 1.8,
+   "memory": {"direction": "spends", "gib": 0.5},
+   "warmup_updates": 0,
+   "p_runs": 0.94,
+   "why": "One forward/backward per update (accum 1) instead of two: removes only per-chunk dispatch/accumulate overhead; compute phase is 99.2% and its FLOPs per update are unchanged, so the gain is small."
+  },
+  {
+   "knob": "DEVICE_BATCH_SIZE",
+   "value": 64,
+   "gain_pct": -0.4,
+   "sd_pct": 1.8,
+   "memory": {"direction": "frees", "gib": 0.25},
+   "warmup_updates": 0,
+   "p_runs": 0.98,
+   "why": "Four accumulation chunks per update instead of two: a little more per-chunk Python/accumulate overhead, identical GEMM work; activation memory halves at most, which buys nothing (8 GiB used of 77.6)."
+  },
+  {
+   "knob": "DEVICE_BATCH_SIZE",
+   "value": 32,
+   "gain_pct": -1.2,
+   "sd_pct": 2.2,
+   "memory": {"direction": "frees", "gib": 0.35},
+   "warmup_updates": 0,
+   "p_runs": 0.97,
+   "why": "Eight accumulation chunks per update: the most repeated forward/backward dispatch and loss/accumulate overhead for the same total tokens, so slightly slower; memory freed is irrelevant at this margin."
+  }
+ ],
+ "interactions": [],
+ "configs": [
+  {
+   "name": "bs256-single-pass",
+   "change": {"DEVICE_BATCH_SIZE": 256},
+   "gain_pct": 0.6,
+   "sd_pct": 1.8,
+   "why": "Fewest per-update loop iterations for the fixed 2**19-token global batch; expected best of the three and still ~9 GiB of 77.6, so it should fit."
+  },
+  {
+   "name": "bs64-four-chunks",
+   "change": {"DEVICE_BATCH_SIZE": 64},
+   "gain_pct": -0.4,
+   "sd_pct": 1.8,
+   "why": "Safe control: same arithmetic, more accumulation chunks; should be marginally slower, tells whether per-chunk overhead is measurable."
+  },
+  {
+   "name": "bs32-eight-chunks",
+   "change": {"DEVICE_BATCH_SIZE": 32},
+   "gain_pct": -1.2,
+   "sd_pct": 2.2,
+   "why": "Largest chunk count, probes the overhead slope; expected slowest, kept as the low-memory fallback."
+  }
+ ],
+ "notes": "Single knob (DEVICE_BATCH_SIZE) whose reference is 128; accumulation is derived so one update always sees 2**19 tokens, hence compute FLOPs and the 874 ms compute phase (99.19% of the 881 ms update) are invariant across values and no gain beyond per-accumulation-chunk overhead is possible. Optimizer (4.3 ms) and comm (0 ms) phases are untouched. Memory is 7.85 GiB of 77.6 with margin 69.75 GiB, so no value is memory-limited and accumulated/saved memory cannot buy speed here; the small activation delta is the only memory effect. No compile/autotune step exists in this project, so no warmup updates are spent and the measured window (steps 21-60) excludes the first steps anyway. Numerically the global batch is unchanged, so the 3% loss tolerance is met by all three. Interactions are empty because the table offers a single knob whose values are mutually exclusive; no cross-knob enabling, conflict or redundancy set exists. Experience coverage for DEVICE_BATCH_SIZE is 'none' and the nearest environments (DiT on H100/H20/H200, 8 GPUs, seq 256) differ too much to transfer more than the general trend that micro-batch size beyond a large token batch moves step time by well under a percent."
+}

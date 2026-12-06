@@ -1,0 +1,94 @@
+{
+  "hypotheses": [
+    {
+      "mechanism": "Full-window (L) attention layers through PyTorch's fused FA2 flash kernel (SDPA, is_causal, no mask) instead of the kernels-community/flash-attn3 Triton build",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "class CausalSelfAttention(nn.Module):",
+          "new": "# Full-window (L) attention layers: kernels-community/flash-attn3 is a Triton implementation of FA3\n# (the CUDA FA3 kernel is Hopper only, which is why sm_80 gets that build), while PyTorch's fused FA2\n# flash kernel is native to Ampere. For those layers window_size is (sequence_len, 0) >= T, so the\n# window masks nothing and the call is exactly causal attention, which FA2 serves with no score tensor.\n# math SDPA is off so a call that FA2 cannot serve cannot fall back to the kernel that materialises the\n# full T x T scores; mem-efficient stays on as the safe fallback.\ntorch.backends.cuda.enable_flash_sdp(True)\ntorch.backends.cuda.enable_mem_efficient_sdp(True)\ntorch.backends.cuda.enable_math_sdp(False)\n_sdpa_flash_active = [False]\n\n\ndef sdpa_flash_causal(q, k, v):\n    if not _sdpa_flash_active[0]:\n        _sdpa_flash_active[0] = True\n        print(\"[infrarsi-patch] sdpa-flash-full-window: active\", flush=True)\n    y = F.scaled_dot_product_attention(q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2),\n                                       is_causal=True, enable_gqa=True)\n    return y.transpose(1, 2)\n\n\nprint(\"[infrarsi-patch] sdpa-flash-full-window: found flash_attn_func(causal=True, window_size=(sequence_len, 0)) for the L layers -> set F.scaled_dot_product_attention(is_causal=True) on the fused FA2 backend, math SDPA off\", flush=True)\n\n\nclass CausalSelfAttention(nn.Module):"
+        },
+        {
+          "file": "train.py",
+          "old": "        y = flash_attn_func(q, k, v, causal=True, window_size=window_size)\n        y = y.contiguous().view(B, T, -1)",
+          "new": "        if window_size[0] < 0 or window_size[0] >= T:\n            y = sdpa_flash_causal(q, k, v)\n        else:\n            y = flash_attn_func(q, k, v, causal=True, window_size=window_size)\n        y = y.contiguous().view(B, T, -1)"
+        }
+      ],
+      "site": "CausalSelfAttention.forward's flash_attn_func call for the full-window layers (layer 3 and layer 7 of WINDOW_PATTERN 'SSSL', window_size=(2048, 0) >= T=2048): 4 of the 16 attention calls per update, 25.2 of the 62.9 MFLOP/token of attention. Evidence that this kernel dominates: the 'compute' phase is 870.1 ms / 99.16 % of the 877.5 ms update and the phases leave no knob acting on it, and p12 (same call, flex_attention) moved that phase by 9 % on 6 of 8 layers, so the choice of attention kernel is worth several percent of the update. The call is served on sm_80 by kernels-community/flash-attn3, a Triton port, per the file's own comment ('varunneal's FA3 is Hopper only, use kernels-community on non-Hopper GPUs').",
+      "evidence_note": "No job-log note is removed by this patch; the evidence is the phase split ('compute' 870.1 ms, share 0.9916, of a 877.485 ms update, residual 3.054 ms) and c6's failure 'thrash at its probe: measured peak 76.2 GiB of 79', which is the same move falling back to the math SDPA backend (an explicit mask / no backend pinned) instead of the fused kernel.",
+      "predicted_gain_pct": 4.0,
+      "uncertainty_pct": 5.0,
+      "p_feasible": 0.65,
+      "change_class": "numerics",
+      "warmup_updates": 2,
+      "active_from_update": 1,
+      "memory": {
+        "direction": "neutral",
+        "gib": 0.0
+      },
+      "rationale": "attention is the part of the 870 ms compute phase whose kernels are not chosen by inductor: FA3 on sm_80 here is the Triton build, which for head_dim 128, 4 heads, B*H=512, T=2048 typically reaches ~30-40 % of the A100 bf16 peak, while PyTorch's FA2 flash kernel (native Ampere) reaches ~55-60 % for the same shape. The two L layers carry 2x the per-layer attention FLOPs of the six 1024-window layers (full causal, T=2048), i.e. ~40 % of the 62.9 MFLOP/token of attention; if attention is ~30 % of the update (~260 ms) they are ~105 ms and a 1.6x kernel takes them to ~65 ms, hence ~4 %. Pinned to causal-only with no mask tensor and math SDPA disabled, this cannot repeat c6's 76.2 GiB score materialisation: if FA2 cannot serve the call the mem-efficient backend answers, which keeps no scores. Loss moves only by the flash rounding of the same softmax (tolerance 3 %)."
+    },
+    {
+      "mechanism": "Pass window_size=(-1, -1) for the full-window (L) layers so flash_attn_func runs its plain-causal code path instead of the generic windowed kernel",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "class CausalSelfAttention(nn.Module):",
+          "new": "_causal_fastpath_active = [False]\n\nprint(\"[infrarsi-patch] causal-fastpath-full-window: found flash_attn_func(window_size=(sequence_len, 0)) on the L layers -> set window_size=(-1, -1) where the window already covers the whole sequence\", flush=True)\n\n\nclass CausalSelfAttention(nn.Module):"
+        },
+        {
+          "file": "train.py",
+          "old": "        y = flash_attn_func(q, k, v, causal=True, window_size=window_size)",
+          "new": "        if window_size[0] < 0 or window_size[0] >= T:\n            if not _causal_fastpath_active[0]:\n                _causal_fastpath_active[0] = True\n                print(\"[infrarsi-patch] causal-fastpath-full-window: active\", flush=True)\n            y = flash_attn_func(q, k, v, causal=True, window_size=(-1, -1))\n        else:\n            y = flash_attn_func(q, k, v, causal=True, window_size=window_size)"
+        }
+      ],
+      "site": "CausalSelfAttention.forward's flash_attn_func call at layers 3 and 7 (window_size=(2048, 0), i.e. left=2048 >= T=2048, which masks nothing); _compute_window_sizes writes the short window as long_window // 2 = 1024 and the long one as long_window = 2048, so the L layers are handed a window as wide as the sequence. Evidence it costs anything: the 'compute' phase is 870.1 ms / 99.16 % of the update and p12 (a different kernel at this call) moved it by 9 %.",
+      "evidence_note": "No job-log note is removed; the evidence is the phase split ('compute' 870.1 ms of 877.485 ms) plus the fact that _compute_window_sizes emits (2048, 0), never (-1, -1), for the L layers, so the Triton kernel always runs with its per-block window masks in the loop.",
+      "predicted_gain_pct": 1.0,
+      "uncertainty_pct": 1.5,
+      "p_feasible": 0.85,
+      "change_class": "execution",
+      "warmup_updates": 2,
+      "active_from_update": 1,
+      "memory": {
+        "direction": "neutral",
+        "gib": 0.0
+      },
+      "rationale": "with left=2048 >= T the window selects every key, so the kernel's window bookkeeping (per key-block lower/upper bound masking, a second code path inside the same Triton kernel) is pure overhead on 4 of the 16 attention calls per update: the masking adds ALU work per K-block on a kernel that is already ALU/bandwidth heavy at head_dim 128 with only 4 heads. (-1, -1) is exactly the same set of keys for these layers, so the arithmetic is the same and the loss cannot move; the gain is the mask arithmetic the kernel then skips, ~1 % of a 260 ms attention budget. It is one line, and it also tells the search whether the L-layer calls are paying for the window path at all, which decides whether the FA2 move (first hypothesis) can gain."
+    },
+    {
+      "mechanism": "Reuse preallocated stacked gradient/parameter buffers in MuonAdamW._step_muon instead of torch.stack-ing all matrix grads and params on every step",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "class MuonAdamW(torch.optim.Optimizer):",
+          "new": "_muon_buffers_active = [False]\n\n\nclass MuonAdamW(torch.optim.Optimizer):"
+        },
+        {
+          "file": "train.py",
+          "old": "        red_dim = -1 if shape[-2] >= shape[-1] else -2\n        stacked_grads = torch.stack([p.grad for p in params])\n        stacked_params = torch.stack(params)",
+          "new": "        red_dim = -1 if shape[-2] >= shape[-1] else -2\n        if \"stacked_grads\" not in state:\n            state[\"stacked_grads\"] = torch.empty(num_params, *shape, dtype=dtype, device=device)\n            state[\"stacked_params\"] = torch.empty(num_params, *shape, dtype=dtype, device=device)\n            print(\"[infrarsi-patch] muon-stacked-buffers: found torch.stack of every grad and param per step -> set two preallocated buffers reused every step\", flush=True)\n        stacked_grads = state[\"stacked_grads\"]\n        stacked_params = state[\"stacked_params\"]\n        torch._foreach_copy_(list(stacked_grads.unbind(0)), [p.grad for p in params])\n        torch._foreach_copy_(list(stacked_params.unbind(0)), params)\n        if not _muon_buffers_active[0]:\n            _muon_buffers_active[0] = True\n            print(\"[infrarsi-patch] muon-stacked-buffers: active\", flush=True)"
+        }
+      ],
+      "site": "MuonAdamW._step_muon: two full-size torch.stack allocations per step per matrix shape group (25.2 M matrix params, ~50 MB each in bf16, plus the allocator churn of the ~46 GiB activation workspace already live) inside the 4.3 ms / 0.49 % 'optimizer' phase; this is code_review finding 2, the one finding with no queued patch.",
+      "evidence_note": "No job-log note is removed; the evidence is the phase split 'optimizer' 4.3 ms, share 0.0049, of the 877.485 ms update (the ceiling of any optimizer-phase move) and the code itself, which allocates and then re-copies the parameter stack every step.",
+      "predicted_gain_pct": 0.2,
+      "uncertainty_pct": 0.4,
+      "p_feasible": 0.9,
+      "change_class": "execution",
+      "active_from_update": 1,
+      "warmup_updates": 1,
+      "memory": {
+        "direction": "spends",
+        "gib": 0.1
+      },
+      "rationale": "the same arithmetic on the same tensors in the same order (the copies into the buffers replace torch.stack's copies), so the loss cannot move; what goes away is two fresh allocations and their stream-ordering synchronisation on a card whose allocator is already churning a 47.7 GiB workspace, plus the repeated stack buffers. The phase it touches is only 4.3 ms of the update, so the honest ceiling is 0.5 %; expect a few tenths. It is here because it is the one open code_review finding and it costs two small edits."
+    }
+  ]
+}

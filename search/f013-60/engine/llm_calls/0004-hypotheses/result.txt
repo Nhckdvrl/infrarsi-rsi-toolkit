@@ -1,0 +1,82 @@
+{
+ "hypotheses": [
+  {
+   "mechanism": "Attention backend: serve the 8 attention calls with PyTorch flex_attention over pre-built causal / causal+window block masks instead of the flash-attn3 (sm_90) wheel that train.py loads on this A100",
+   "change": {},
+   "patch": {},
+   "edits": [
+    {
+     "file": "train.py",
+     "old": "from prepare import MAX_SEQ_LEN, TIME_BUDGET, Tokenizer, make_dataloader, evaluate_bpb",
+     "new": "from prepare import MAX_SEQ_LEN, TIME_BUDGET, Tokenizer, make_dataloader, evaluate_bpb\n\n# [infrarsi-patch] attention-backend: the flash_attn_func defined above is the kernels-community\n# flash-attn3 wheel, i.e. an sm_90 kernel, and it is what serves this sm_80 A100. Serve both\n# attention patterns with PyTorch's flex_attention over pre-built block masks: the causal mask for\n# the 3 full (L) layers and the causal + left-window band for the 5 short (S) layers, skipping the\n# masked blocks of the band. Same (B, T, H, D) layout, same window semantics ((q - kv) <= left, as\n# the SDPA fallback in this file spells them), same arithmetic.\nfrom torch.nn.attention.flex_attention import flex_attention as _flex_attn, create_block_mask as _create_block_mask\n\n\ndef _window_mask_mod(left):\n    def _mod(b, h, q_idx, kv_idx):\n        keep = q_idx >= kv_idx\n        if left is not None:\n            keep = keep & (q_idx - kv_idx <= left)\n        return keep\n    return _mod\n\n\ndef _make_block_mask(left, T):\n    return _create_block_mask(_window_mask_mod(left), None, None, T, T, device=\"cuda\", _compile=False)\n\n\n_BLOCK_MASK_FULL = _make_block_mask(None, MAX_SEQ_LEN)\n_BLOCK_MASK_WIN = _make_block_mask(MAX_SEQ_LEN // 2, MAX_SEQ_LEN)\nprint(\"[infrarsi-patch] attention-backend: found kernels-community/flash-attn3 flash_attn_func on sm_%d%d -> set flex_attention with pre-built block masks (causal; causal+window %d)\" % (cap[0], cap[1], MAX_SEQ_LEN // 2), flush=True)\n\n_attn_flex_active = [False]\n\n\ndef flash_attn_func(q, k, v, causal=True, window_size=(-1, -1)):\n    T = q.size(1)\n    left = window_size[0]\n    if left is None or left < 0 or left >= T:\n        bm = _BLOCK_MASK_FULL\n    else:\n        bm = _BLOCK_MASK_WIN\n    y = _flex_attn(q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2), block_mask=bm)\n    if not _attn_flex_active[0]:\n        _attn_flex_active[0] = True\n        print(\"[infrarsi-patch] attention-backend: active\", flush=True)\n    return y.transpose(1, 2)"
+    }
+   ],
+   "predicted_gain_pct": 7.0,
+   "uncertainty_pct": 9.0,
+   "p_feasible": 0.55,
+   "change_class": "numerics",
+   "memory": {
+    "direction": "neutral",
+    "gib": 0.0
+   },
+   "site": "CausalSelfAttention.forward -> the flash_attn_func call of all 8 blocks: the attention block is ~28% of the per-token arithmetic (69.2 MFLOP of ~245 MFLOP per token at seq_len 2048, window pattern SSSL: 3 layers at 2048 keys, 5 at 1025) and sits inside the 901.7 ms compute phase (99.19% of the 909.0 ms update), the only phase above 0.5%",
+   "evidence_note": "no job-log note is printed for this site (the step log only prints the loss/dt/tok-per-sec/mfu line, which stays verbatim); the evidence is the phase split and the ~141 TFLOP/s the compute phase achieves",
+   "active_from_update": 1,
+   "rationale": "Compute is 901.7 ms of the 909.0 ms update (99.19%) and no other phase can repay more than 0.5%, so only the efficiency of the arithmetic moves this metric: ~245 MFLOP/token x 524288 tokens = 128 TFLOP per update over 909 ms is ~141 TFLOP/s, 45% of the 312 TFLOP/s bf16 peak of this A100 80GB PCIe. The matmul block alone (176 MFLOP/token, cuBLAS) already runs at ~60% of peak and covers ~490 ms, which leaves the attention blocks ~370 ms for 69.2 MFLOP/token, i.e. ~30% of peak - the least efficient large block of the job. What serves it is the kernels-community flash-attn3 wheel, an sm_90 kernel, on an sm_80 device; flex_attention lowers the causal and the causal+left-band patterns to A100-tuned Triton templates and skips the masked blocks of the band, with the same window semantics (1025 keys for the 5 S layers, plain causal for the 3 L layers), the same (B, T, H, D) layout and the same cross-entropy math after it, so only the in-kernel reduction order moves. Attention at ~52% instead of ~30% pays back ~7% of the update; if the wheel already dispatches to an A100-optimised FA2 kernel the gain collapses toward 0, hence the 9 point uncertainty."
+  },
+  {
+   "mechanism": "Compile the update with inductor's Triton GEMM templates instead of plain cuBLAS: pointwise epilogues (relu(x).square() after c_fc, the residual adds after c_proj) fold into the GEMM that produces their input, and every matmul shape gets an autotuned config",
+   "change": {},
+   "patch": {},
+   "edits": [
+    {
+     "file": "train.py",
+     "old": "model = torch.compile(model, dynamic=False)",
+     "new": "print(\"[infrarsi-patch] gemm-autotune: found torch.compile(model, dynamic=False) -> set Triton GEMM templates with pointwise epilogue fusion (mode='max-autotune-no-cudagraphs')\", flush=True)\nmodel = torch.compile(model, dynamic=False, mode=\"max-autotune-no-cudagraphs\")"
+    }
+   ],
+   "predicted_gain_pct": 2.0,
+   "uncertainty_pct": 3.0,
+   "p_feasible": 0.75,
+   "change_class": "numerics",
+   "memory": {
+    "direction": "spends",
+    "gib": 0.5
+   },
+   "site": "the whole-update compiled graph produced by `model = torch.compile(model, dynamic=False)`: the compute phase (901.7 ms, 99.19%) is dense bf16 GEMM at ~43-45% of the bf16 peak, and the default mode sends every matmul to cuBLAS and then materialises its output before the pointwise pass that consumes it",
+   "evidence_note": "no job-log note is printed for this site; the step log's dt/tok-per-sec/mfu line is untouched",
+   "active_from_update": 1,
+   "warmup_updates": 3,
+   "rationale": "Dense bf16 GEMM at ~141 TFLOP/s (45% of the 312 TFLOP/s peak) with 99.19% of the update in compute means the remaining loss is per-kernel efficiency and HBM traffic around the GEMMs, not scheduling. The per-layer pointwise chain writes and re-reads the MLP hidden state (B*T*2048 = 805 M bf16 elements, 1.61 GiB: the relu-square pass alone is one extra 1.61 GiB read plus 1.61 GiB write per layer per micro-step), and that traffic cannot be folded into a cuBLAS call, while inductor's Triton GEMM templates keep the epilogue in registers and autotune each shape (M=262144, K=512, N=2048 and the 262144x512x8192 lm_head). ~13 GiB of the ~77 GiB of HBM a micro-step moves through its pointwise chain is removable this way, ~1.5% of the update, plus whatever the per-shape configs win on the 60% GEMMs; the Triton kernels round the same way as cuBLAS (fp32 accumulate, bf16 operands), so the loss should stay inside the tolerance. Autotuning needs a few updates before the speed shows, hence warmup_updates=3; it spends a little extra workspace, not state."
+  },
+  {
+   "mechanism": "Attention backend for the 3 full-window (L) layers only: take them off the FA3 wheel and give them PyTorch SDPA with a cuDNN-flash priority list (set_priority=True), leaving the 5 windowed layers on the existing kernel",
+   "change": {},
+   "patch": {},
+   "edits": [
+    {
+     "file": "train.py",
+     "old": "class CausalSelfAttention(nn.Module):",
+     "new": "_attn_full_active = [False]\nprint(\"[infrarsi-patch] attention-full: found flash_attn_func on the 3 full-window (L) layers -> set SDPA with CUDNN_ATTENTION/FLASH_ATTENTION/EFFICIENT_ATTENTION priority, set_priority=True\", flush=True)\n\n\nclass CausalSelfAttention(nn.Module):"
+    },
+    {
+     "file": "train.py",
+     "old": "        y = flash_attn_func(q, k, v, causal=True, window_size=window_size)",
+     "new": "        if window_size[0] < 0 or window_size[0] >= T:\n            # [infrarsi-patch] attention-full: mask-free causal layers go to the cuDNN/flash SDPA\n            # backends by priority (not pinned), so a call they cannot serve falls through.\n            with torch.nn.attention.sdpa_kernel(\n                    [torch.nn.attention.SDPBackend.CUDNN_ATTENTION,\n                     torch.nn.attention.SDPBackend.FLASH_ATTENTION,\n                     torch.nn.attention.SDPBackend.EFFICIENT_ATTENTION], set_priority=True):\n                y = F.scaled_dot_product_attention(q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2),\n                                                   is_causal=True, enable_gqa=True).transpose(1, 2)\n            if not _attn_full_active[0]:\n                _attn_full_active[0] = True\n                print(\"[infrarsi-patch] attention-full: active\", flush=True)\n        else:\n            y = flash_attn_func(q, k, v, causal=True, window_size=window_size)"
+    }
+   ],
+   "predicted_gain_pct": 1.5,
+   "uncertainty_pct": 2.5,
+   "p_feasible": 0.8,
+   "change_class": "numerics",
+   "memory": {
+    "direction": "neutral",
+    "gib": 0.0
+   },
+   "site": "CausalSelfAttention.forward -> the `y = flash_attn_func(...)` call for the 3 L layers (window 2048 on a 2048-token sequence, i.e. plain causal): 12*4*128*2048 of the 69.2 MFLOP/token of attention, about 55% of the attention arithmetic, inside the 901.7 ms compute phase",
+   "evidence_note": "no job-log note is printed for this site; the per-step timing/MFU log line is unchanged",
+   "active_from_update": 1,
+   "rationale": "Attention carries ~28% of the per-token arithmetic and, at the ~141 TFLOP/s the update averages, its ~370 ms runs well below the ~60% the cuBLAS blocks reach, so it is the block with room. The 3 L layers have no mask at all (window 2048 with causal on T=2048 is plain causal), which is exactly what cuDNN attention serves best on sm_80 with head_dim 128 and the (B, H, T, D) layout SDPA takes, and the priority list (set_priority=True, following the sw-sdpa-priority rule rather than pinning one backend) leaves the call free to fall back to flash or the mem-efficient kernel if cuDNN declines it. The 5 windowed layers stay on the existing kernel, so their banded mask is untouched; only the reduction order of the 3 L layers changes, well inside the 3% loss tolerance. Small on its own because it touches 55% of a 40% phase, but it survives independently of the flex_attention move."
+  }
+ ]
+}

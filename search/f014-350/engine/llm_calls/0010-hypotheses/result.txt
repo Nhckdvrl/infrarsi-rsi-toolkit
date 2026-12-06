@@ -1,0 +1,88 @@
+{
+ "hypotheses": [
+  {
+   "mechanism": "Serve the two full-window (L) attention layers with PyTorch SDPA's fused causal kernel, executed in a torch._dynamo.disable helper so the call reaches SDPA as one aten op instead of being decomposed by inductor into a (B*H, T, T) fp32 score tensor",
+   "change": {},
+   "edits": [
+    {
+     "file": "train.py",
+     "old": "from prepare import MAX_SEQ_LEN, TIME_BUDGET, Tokenizer, make_dataloader, evaluate_bpb",
+     "new": "import torch._dynamo as _dyn\n\n_ATTN_L_SITE = \"sdpa-long-attn\"\n_attn_l_state = {\"active\": 0}\n\n\n@_dyn.disable\ndef sdpa_causal_attn(q, k, v):\n    if not _attn_l_state[\"active\"]:\n        _attn_l_state[\"active\"] = 1\n        print(f\"[infrarsi-patch] {_ATTN_L_SITE}: active\", flush=True)\n    q, k, v = q.transpose(1, 2).contiguous(), k.transpose(1, 2).contiguous(), v.transpose(1, 2).contiguous()\n    y = F.scaled_dot_product_attention(q, k, v, is_causal=True)\n    return y.transpose(1, 2).contiguous()\n\n\nprint(f\"[infrarsi-patch] {_ATTN_L_SITE}: found flash_attn_func(q, k, v, causal=True, window_size=(2048, 0)) on layers 3 and 7 -> set F.scaled_dot_product_attention(is_causal=True) in a torch._dynamo.disable helper\", flush=True)\n\nfrom prepare import MAX_SEQ_LEN, TIME_BUDGET, Tokenizer, make_dataloader, evaluate_bpb"
+    },
+    {
+     "file": "train.py",
+     "old": "        y = flash_attn_func(q, k, v, causal=True, window_size=window_size)\n        y = y.contiguous().view(B, T, -1)",
+     "new": "        left = window_size[0]\n        if left < 0 or left >= T:\n            y = sdpa_causal_attn(q, k, v)\n        else:\n            y = flash_attn_func(q, k, v, causal=True, window_size=window_size)\n        y = y.contiguous().view(B, T, -1)"
+    }
+   ],
+   "predicted_gain_pct": 2.0,
+   "uncertainty_pct": 2.5,
+   "p_feasible": 0.6,
+   "change_class": "numerics",
+   "memory": {
+    "direction": "neutral",
+    "gib": 0.0
+   },
+   "site": "CausalSelfAttention.forward's flash_attn_func call at layers 3 and 7 (WINDOW_PATTERN 'SSSL', _compute_window_sizes forces the last window to the long window, left=2048 >= T=2048 so the window masks nothing): 4 of the 16 attention calls per update, and the only ones whose work is quadratic in T. On sm_80 the call is served by the kernels-community/flash-attn3 Triton build, whose generic windowed kernel applies window bookkeeping that this call cannot use.",
+   "active_from_update": 1,
+   "warmup_updates": 1,
+   "rationale": "The two prior SDPA attempts (p13/c13, p16/c16) both died allocating exactly 8.00 GiB while only 2.44 GiB was free, i.e. (128, 4, 2048, 2048) fp32 scores - inductor decomposed the SDPA call inside the compiled graph, so a fused SDPA kernel has never actually been measured on this job. Running the same call under torch._dynamo.disable keeps it one aten op, where sm_80 picks the cuDNN/flash fused causal kernel for bf16 with head_dim 128. Semantics are exactly the windowed-causal case with left >= T, which train.py's own fallback (cap[0] > 9 branch) already implements as is_causal=True, so the loss should not move beyond kernel-level noise. Gain is limited to 2 of 8 layers and to the attention share of the 870.1 ms / 99.16 % 'compute' phase, hence a modest 2 %; the main risk is a graph break around the two calls plus a fallback to SDPA's math backend, which would OOM as before."
+  },
+  {
+   "mechanism": "Serve the six windowed (S) attention layers with PyTorch SDPA's fused kernel and an exact sliding-window boolean mask, executed in a torch._dynamo.disable helper so inductor cannot decompose it into a (B*H, T, T) score tensor",
+   "change": {},
+   "edits": [
+    {
+     "file": "train.py",
+     "old": "from prepare import MAX_SEQ_LEN, TIME_BUDGET, Tokenizer, make_dataloader, evaluate_bpb",
+     "new": "import torch._dynamo as _dyn\n\n_ATTN_S_SITE = \"sdpa-window-attn\"\n_attn_s_state = {\"active\": 0}\n_attn_s_masks = {}\n\n\n@_dyn.disable\ndef sdpa_window_attn(q, k, v, left, T):\n    mask = _attn_s_masks.get((left, T, q.device))\n    if mask is None:\n        i = torch.arange(T, device=q.device)\n        d = i[:, None] - i[None, :]\n        mask = (d >= 0) & (d <= left)\n        _attn_s_masks[(left, T, q.device)] = mask\n    if not _attn_s_state[\"active\"]:\n        _attn_s_state[\"active\"] = 1\n        print(f\"[infrarsi-patch] {_ATTN_S_SITE}: active\", flush=True)\n    qt, kt, vt = q.transpose(1, 2).contiguous(), k.transpose(1, 2).contiguous(), v.transpose(1, 2).contiguous()\n    y = F.scaled_dot_product_attention(qt, kt, vt, attn_mask=mask)\n    return y.transpose(1, 2).contiguous()\n\n\nprint(f\"[infrarsi-patch] {_ATTN_S_SITE}: found flash_attn_func(q, k, v, causal=True, window_size=(1024, 0)) on the 6 windowed layers -> set F.scaled_dot_product_attention(attn_mask=sliding-window bool mask) in a torch._dynamo.disable helper\", flush=True)\n\nfrom prepare import MAX_SEQ_LEN, TIME_BUDGET, Tokenizer, make_dataloader, evaluate_bpb"
+    },
+    {
+     "file": "train.py",
+     "old": "        y = flash_attn_func(q, k, v, causal=True, window_size=window_size)\n        y = y.contiguous().view(B, T, -1)",
+     "new": "        left = window_size[0]\n        if left < 0 or left >= T:\n            y = flash_attn_func(q, k, v, causal=True, window_size=window_size)\n        else:\n            y = sdpa_window_attn(q, k, v, left, T)\n        y = y.contiguous().view(B, T, -1)"
+    }
+   ],
+   "predicted_gain_pct": 1.5,
+   "uncertainty_pct": 3.0,
+   "p_feasible": 0.5,
+   "change_class": "numerics",
+   "memory": {
+    "direction": "neutral",
+    "gib": 0.0
+   },
+   "site": "CausalSelfAttention.forward's flash_attn_func call for the six windowed layers (window_size=(1024, 0), WINDOW_PATTERN 'SSSL'): 12 of the 16 attention calls per update and 2.2x the attended query/key pairs of the two full layers; on sm_80 it is the kernels-community/flash-attn3 Triton 'generic windowed' kernel.",
+   "active_from_update": 1,
+   "warmup_updates": 1,
+   "rationale": "Same site family as the OOM'd SDPA attempts, but the 6 windowed layers were only ever replaced by flex_attention (c12, -9.02 %), which pays block-mask construction per call; a cached (T, T) bool window mask costs 4 MB and is built once, and the SDPA call under torch._dynamo.disable keeps a fused kernel instead of inductor's 8 GiB fp32 decomposition. The mask is bit-exact with flash_attn_func(causal=True, window_size=(left, 0)) - train.py's own fallback builds it the same way - so this is numerics, not a change of what is computed. The cost is that a masked SDPA computes the full causal triangle rather than only the 1024-wide band (~1.33x the window's pairs), so the gain depends entirely on the Triton windowed kernel being slower than a dense fused kernel; that is why the prediction is small and the uncertainty wide."
+  },
+  {
+   "mechanism": "Let inductor replay the compiled micro-step from a CUDA graph (mode='max-autotune' instead of max-autotune-no-cudagraphs) and make the replay safe by marking each micro-step and cloning the per-step loss tensor",
+   "change": {},
+   "edits": [
+    {
+     "file": "train.py",
+     "old": "print(\"[infrarsi-patch] compile-autotune: found torch.compile(model, dynamic=False) -> set mode=max-autotune-no-cudagraphs\")\nmodel = torch.compile(model, dynamic=False, mode=\"max-autotune-no-cudagraphs\")\nprint(\"[infrarsi-patch] compile-autotune: active\")",
+     "new": "print(\"[infrarsi-patch] compile-autotune: found torch.compile(model, dynamic=False) -> set mode=max-autotune\")\nmodel = torch.compile(model, dynamic=False, mode=\"max-autotune\")\nprint(\"[infrarsi-patch] compile-autotune: active\")\nimport torch._dynamo as _dyn_cg\n_CG_ACTIVE = []\nprint(\"[infrarsi-patch] cudagraph-replay: found mode=max-autotune-no-cudagraphs, ~600 kernel launches per micro-step from the compiled wrapper -> set mode=max-autotune (inductor CUDA-graph trees) with cudagraph_mark_step_begin() per micro-step and a cloned per-step loss\", flush=True)\n\n\ndef _cudagraph_mark_step():\n    fn = getattr(_dyn_cg, \"cudagraph_mark_step_begin\", None)\n    if fn is None:\n        comp = getattr(torch, \"compiler\", None)\n        fn = getattr(comp, \"cudagraph_mark_step_begin\", None) if comp is not None else None\n    if fn is not None:\n        fn()"
+    },
+    {
+     "file": "train.py",
+     "old": "    for micro_step in range(grad_accum_steps):\n        with autocast_ctx:\n            loss = model(x, y)\n        train_loss = loss.detach()",
+     "new": "    for micro_step in range(grad_accum_steps):\n        _cudagraph_mark_step()\n        with autocast_ctx:\n            loss = model(x, y)\n        if not _CG_ACTIVE:\n            _CG_ACTIVE.append(1)\n            print(\"[infrarsi-patch] cudagraph-replay: active\", flush=True)\n        train_loss = loss.detach().clone()"
+    }
+   ],
+   "predicted_gain_pct": 0.8,
+   "uncertainty_pct": 1.2,
+   "p_feasible": 0.3,
+   "change_class": "execution",
+   "memory": {
+    "direction": "spends",
+    "gib": 0.3
+   },
+   "site": "The per-update launch sequence of the training loop: 2 micro-steps, each ~600 inductor kernels from the max-autotune-no-cudagraphs compile that is the incumbent's only patch, launched one by one from the compiled wrapper with the allocator churning the ~46 GiB activation workspace between them.",
+   "active_from_update": 1,
+   "warmup_updates": 2,
+   "rationale": "Two CUDA-graph attempts exist but neither measured anything: c11 with mode='max-autotune' crashed with 'accessing tensor output of CUDAGraphs that has been overwritten by a subsequent run' because the loss tensor of micro-step 1 is read (.item()) after micro-step 2 replays, and c18's manual capture OOMed by 0.218 GiB. Both have documented fixes - torch.compiler.cudagraph_mark_step_begin() before each compiled call and keeping the read tensor out of the reused graph pool (here: a 4-byte clone of the scalar loss) - so the launch-overhead saving of graph replay has never been observed on this job. It is purely execution: the same kernels with the same inputs, no change to the loss. The gain can only be the launch and allocator gaps between ~1200 kernels per update (a few ms), which is why it is small; the risk is memory, since c18 already peaked at 78.6 GiB of 79.14 GiB and the graph pool adds a few hundred MiB."
+  }
+ ]
+}

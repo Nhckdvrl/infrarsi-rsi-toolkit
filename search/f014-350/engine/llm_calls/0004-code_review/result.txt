@@ -1,0 +1,89 @@
+{
+  "verdict": "patch",
+  "summary": "The update is 99.16% 'compute' (870.1 of 877.5 ms) and that phase is the model's own math: 8 layers of d=512 GEMMs, sliding-window attention and the 8192-wide lm_head, ~120 TFLOP per update (~136 TFLOPS, ~44% of A100 bf16 peak), and phase_targets names no knob that shortens it - DEVICE_BATCH_SIZE only reshapes the GEMMs/accumulation split (128 -> 2 micro-steps), so knob-only moves have nothing to act on here. The one removable cost inside that phase is the logits path in GPT.forward: every micro-step upcasts the (128*2048, 8192) = 2.1e9-element logits to fp32 (8 GiB) before 15*tanh and cross_entropy, which buys no accuracy (the softcap already bounds logits to +-15) and costs ~170 GB of extra HBM traffic per update across the softcap kernel, log_softmax and its backward. Keeping the logits bf16 through softcap and cross_entropy (same ops, same softcap, same reduction) is a 2-line change worth a test run: ~3.5% and ~4 GiB freed per micro-step. The remaining costs found are small or unreachable: the per-step torch.stack/_foreach_copy_ churn in _step_muon sits in the 4.3 ms optimizer phase (max 0.5%), torch.compile runs in inductor's default mode (no kernel autotuning, but a compile-mode change is not worth a run given its failure modes), and the CPU row-fill/encode work of the data pipeline is in read-only prepare.py behind the loader's pinned double-buffered async copy, i.e. off the critical path. Nothing else in the compute phase is wasted work, so one small patch is the whole move.",
+  "findings": [
+    {
+      "file": "train.py",
+      "issue": "GPT.forward upcasts the full (B*T, vocab) = (262144, 8192) logits tensor to float32 before the 15*tanh softcap: `logits = logits.float()` materialises an 8 GiB fp32 temporary per micro-step and makes the softcap kernel, the log_softmax inside F.cross_entropy and both their backwards run over 8-byte elements instead of 4-byte ones - roughly 170 GB of extra HBM traffic per update (2 micro-steps) inside the 870 ms compute phase. The upcast adds no accuracy that matters: the softcap already clamps logits to +-15, bf16 logits carry ~3 significant digits and cross_entropy's softmax reduction accumulates in fp32 anyway. Dropping the upcast leaves every operation, the softcap constant, the reduction and the returned loss unchanged, and halves the logits/probability footprint (frees ~4 GiB per micro-step).",
+      "knob": null,
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "        softcap = 15\n        logits = self.lm_head(x)\n        logits = logits.float()\n        logits = softcap * torch.tanh(logits / softcap)\n",
+          "new": "        softcap = 15\n        logits = self.lm_head(x)\n        logits = softcap * torch.tanh(logits / softcap)\n"
+        },
+        {
+          "file": "train.py",
+          "old": "class GPT(nn.Module):\n    def __init__(self, config):\n        super().__init__()\n",
+          "new": "print(\"[infrarsi-patch] GPT.forward logits softcap: found logits.float() upcast before softcap*tanh -> set logits stay bf16 into the softcap and cross_entropy\", flush=True)\n\n\nclass GPT(nn.Module):\n    def __init__(self, config):\n        super().__init__()\n"
+        },
+        {
+          "file": "train.py",
+          "old": "    for micro_step in range(grad_accum_steps):\n        with autocast_ctx:\n            loss = model(x, y)\n        train_loss = loss.detach()\n",
+          "new": "    for micro_step in range(grad_accum_steps):\n        with autocast_ctx:\n            loss = model(x, y)\n        if step == 0 and micro_step == 0:\n            print(\"[infrarsi-patch] GPT.forward logits softcap: active\", flush=True)\n        train_loss = loss.detach()\n"
+        }
+      ],
+      "patch": null,
+      "predicted_gain_pct": 3.5,
+      "uncertainty_pct": 2.0,
+      "p_feasible": 0.85,
+      "change_class": "numerics",
+      "memory": {
+        "direction": "frees",
+        "gib": 4.0
+      },
+      "site": "GPT.forward (train.py) - the lm_head -> .float() -> 15*tanh softcap -> F.cross_entropy path that runs once per micro-step, i.e. twice per update; evidence: vocab 8192 x 262144 tokens = 2.1e9 logits elements = 8 GiB as fp32 vs 4 GiB as bf16, all inside the measured 870.1 ms compute phase (99.16% of the update).",
+      "evidence_note": null,
+      "active_from_update": 1,
+      "warmup_updates": null
+    },
+    {
+      "file": "prepare.py",
+      "issue": "Data work on the critical path: make_dataloader builds each batch on the caller's thread (per-document Python loops over doc_buffer, one torch.tensor(doc) allocation and copy per document, tokenizer.encode on refill) and train.py calls next(train_loader) between micro-steps. It is only partly hidden - the pinned staging buffers plus the async H2D copy overlap the transfer with GPU work, but the row-filling loop itself runs on the training thread. It is not worth a patch: prepare.py is read-only here, the contract freezes the data loading, and the phase profile already shows the exposed part is inside the 99% compute phase with no separable slot.",
+      "knob": null,
+      "edits": null,
+      "patch": null,
+      "predicted_gain_pct": null,
+      "uncertainty_pct": null,
+      "p_feasible": null,
+      "change_class": null,
+      "memory": null,
+      "site": null,
+      "evidence_note": null,
+      "active_from_update": null,
+      "warmup_updates": null
+    },
+    {
+      "file": "train.py",
+      "issue": "Per-step allocations in the optimizer: _step_muon does torch.stack([p.grad for p in params]) and torch.stack(params) on every step, runs the fused Muon update on those copies and copies back with torch._foreach_copy_(params, list(stacked_params.unbind(0))). That is two full-size transient stacks plus a device-to-device copy per Muon group per update. Not worth a test run: the whole optimizer phase is 4.3 ms (0.49% of the update), so removing all of it cannot gain more than ~0.5%.",
+      "knob": null,
+      "edits": null,
+      "patch": null,
+      "predicted_gain_pct": null,
+      "uncertainty_pct": null,
+      "p_feasible": null,
+      "change_class": null,
+      "memory": null,
+      "site": null,
+      "evidence_note": null,
+      "active_from_update": null,
+      "warmup_updates": null
+    },
+    {
+      "file": "train.py",
+      "issue": "Kernel selection for the 99% compute phase is left at inductor's default: model = torch.compile(model, dynamic=False) runs without mode='max-autotune', so the bf16 GEMMs and the softmax/reduction kernels are never benchmarked against autotuned Triton templates. The reachable knob is DEVICE_BATCH_SIZE, which the search already changes and which only reshapes those GEMMs (256 -> 1 accumulation step, 32 -> 16); the compile-mode change itself is not proposed as a patch, since inductor's default already dispatches these large GEMMs to cuBLAS and a mode change can fail at compile time on this torch build.",
+      "knob": "DEVICE_BATCH_SIZE",
+      "edits": null,
+      "patch": null,
+      "predicted_gain_pct": null,
+      "uncertainty_pct": null,
+      "p_feasible": null,
+      "change_class": null,
+      "memory": null,
+      "site": null,
+      "evidence_note": null,
+      "active_from_update": null,
+      "warmup_updates": null
+    }
+  ]
+}

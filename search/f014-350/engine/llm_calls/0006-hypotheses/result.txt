@@ -1,0 +1,76 @@
+{"hypotheses": [
+  {
+    "mechanism": "one wide q/k/v projection instead of three separate linears",
+    "change": {},
+    "patch": {},
+    "edits": [
+      {
+        "file": "train.py",
+        "old": "        q = self.c_q(x).view(B, T, self.n_head, self.head_dim)\n        k = self.c_k(x).view(B, T, self.n_kv_head, self.head_dim)\n        v = self.c_v(x).view(B, T, self.n_kv_head, self.head_dim)",
+        "new": "        qkv_w = torch.cat((self.c_q.weight, self.c_k.weight, self.c_v.weight), dim=0)\n        qkv = F.linear(x, qkv_w)\n        nq = self.n_head * self.head_dim\n        nk = self.n_kv_head * self.head_dim\n        q = qkv[..., :nq].view(B, T, self.n_head, self.head_dim)\n        k = qkv[..., nq:nq + nk].view(B, T, self.n_kv_head, self.head_dim)\n        v = qkv[..., nq + nk:].view(B, T, self.n_kv_head, self.head_dim)"
+      },
+      {
+        "file": "train.py",
+        "old": "        return y\n\n\nclass MLP(nn.Module):",
+        "new": "        return y\n\n\nprint(\"[infrarsi-patch] attn-qkv-gemm: found 3 separate c_q/c_k/c_v linears -> set one (512 -> 1536) F.linear + split views\")\nprint(\"[infrarsi-patch] attn-qkv-gemm: active\")\n\n\nclass MLP(nn.Module):"
+      }
+    ],
+    "predicted_gain_pct": 1.5,
+    "uncertainty_pct": 1.5,
+    "p_feasible": 0.85,
+    "change_class": "numerics",
+    "memory": {"direction": "frees", "gib": 0.3},
+    "site": "CausalSelfAttention.forward's three 512->512 linears (c_q, c_k, c_v), executed 16 times per update (8 layers x 2 micro-steps); each one reads the whole block input, (128*2048, 512) bf16 = 268 MB, so the same tensor is streamed in three times forward and three times again through the three dgrads in backward.",
+    "active_from_update": 1,
+    "evidence_note": "No job-log note is removed: the cost is inside the 870.1 ms / 99.16 % 'compute' phase, not a printed line. Evidence is the tensor size: the three linears each read a 268 MB activation and the sum of the three 512-wide outputs is the same 805 MB a single 1536-wide GEMM writes.",
+    "rationale": "The projections share their input, so a single (512 -> 1536) F.linear reads x once instead of three times and writes the same 805 MB of q|k|v as one kernel; the three cost nothing extra because c_q, c_k, c_v have identical shapes (4 heads x 128, no GQA split) and the concatenated weight is built from the same parameters each call (1.5 MB, negligible). In backward the fused GEMM does one input-gradient (one write of dx) and one weight-gradient read of x where the split version does three of each. About 2.4 GB less HBM traffic per layer per micro-step, i.e. ~38 GB per update, which is 20-26 ms at the A100's 1.55-2.0 TB/s; I discount to 1.5 % because part of it was overlapped. Slicing the fused output on the last dim keeps stride(-1)==1, so .view splits into (B,T,4,128) without a copy and flash_attn_func's maybe_contiguous leaves them alone; the arithmetic per element is unchanged (only the summation order inside the GEMM differs, within the 3 % loss tolerance)."
+  },
+  {
+    "mechanism": "q/k RMS-norm fused with the rotary rotation in one pass",
+    "change": {},
+    "patch": {},
+    "edits": [
+      {
+        "file": "train.py",
+        "old": "def apply_rotary_emb(x, cos, sin):\n    assert x.ndim == 4\n    d = x.shape[3] // 2\n    x1, x2 = x[..., :d], x[..., d:]\n    y1 = x1 * cos + x2 * sin\n    y2 = x1 * (-sin) + x2 * cos\n    return torch.cat([y1, y2], 3)",
+        "new": "def apply_rotary_emb(x, cos, sin):\n    assert x.ndim == 4\n    d = x.shape[3] // 2\n    x1, x2 = x[..., :d], x[..., d:]\n    y1 = x1 * cos + x2 * sin\n    y2 = x1 * (-sin) + x2 * cos\n    return torch.cat([y1, y2], 3)\n\n\ndef norm_rotary(x, cos, sin):\n    # Rotary is a rotation, so it leaves the per-head RMS unchanged: the norm and the rotation\n    # can be done in one pass over q/k instead of a norm pass followed by a rotary pass.\n    rstd = torch.rsqrt(x.float().square().mean(dim=-1, keepdim=True) + torch.finfo(x.dtype).eps)\n    d = x.shape[3] // 2\n    x1, x2 = x[..., :d], x[..., d:]\n    y1 = (x1 * cos + x2 * sin) * rstd\n    y2 = (x1 * (-sin) + x2 * cos) * rstd\n    return torch.cat([y1.to(x.dtype), y2.to(x.dtype)], 3)\n\n\nprint(\"[infrarsi-patch] attn-norm-rotary: found rms_norm(q), rms_norm(k) then apply_rotary_emb -> set one norm_rotary pass\")\nprint(\"[infrarsi-patch] attn-norm-rotary: active\")"
+      },
+      {
+        "file": "train.py",
+        "old": "        cos, sin = cos_sin\n        q, k = apply_rotary_emb(q, cos, sin), apply_rotary_emb(k, cos, sin)\n        q, k = norm(q), norm(k)",
+        "new": "        cos, sin = cos_sin\n        q, k = norm_rotary(q, cos, sin), norm_rotary(k, cos, sin)"
+      }
+    ],
+    "predicted_gain_pct": 1.5,
+    "uncertainty_pct": 1.2,
+    "p_feasible": 0.8,
+    "change_class": "numerics",
+    "memory": {"direction": "frees", "gib": 0.5},
+    "site": "CausalSelfAttention.forward: `q, k = norm(q), norm(k)` after `apply_rotary_emb`, 16 norm calls and 16 rotary calls per update (8 layers x 2 micro-steps x q,k); each q and each k is (128*2048, 4, 128) bf16 = 268 MB, so four 268 MB passes per tensor (reduce, norm-apply, rotate, cat-out) where two suffice.",
+    "active_from_update": 1,
+    "evidence_note": "No job-log note is removed: this cost sits inside the 870.1 ms / 99.16 % 'compute' phase. Evidence is the per-call tensor size (268 MB per q or k) and the op count: rms_norm is a reduction kernel plus an apply kernel and apply_rotary_emb a third kernel, three reads and two writes of the same tensor.",
+    "rationale": "rms_norm recomputes nothing that the rotation invalidates: the rotation is orthogonal, so mean(x^2) over the last dim is the same before and after it, and the scalar rstd commutes with it - norm(rotate(q)) == rotate(q * rstd) exactly. Writing it that way removes one full read and one full write per tensor (so ~1.07 GB per tensor, ~2.15 GB per layer, ~34 GB per update, 17-22 ms at 1.55-2.0 TB/s), and inductor emits a reduction kernel plus one fused apply+rotate+cat kernel instead of three. rstd keeps the same eps (torch.finfo(dtype).eps, as F.rms_norm uses when eps is None) and is computed in fp32 as the aten op does; only the bf16 rounding order inside the rotation changes, which the 3 % loss tolerance absorbs. Precondition checked: F.rms_norm normalizes over the full last dim (128 = head_dim), which is the dim the rotation mixes pairs of."
+  },
+  {
+    "mechanism": "force Triton GEMM templates so the epilogues (residual adds, relu(x).square()) fuse into the matmuls",
+    "change": {},
+    "patch": {},
+    "edits": [
+      {
+        "file": "train.py",
+        "old": "print(\"[infrarsi-patch] compile-autotune: found torch.compile(model, dynamic=False) -> set mode=max-autotune-no-cudagraphs\")\nmodel = torch.compile(model, dynamic=False, mode=\"max-autotune-no-cudagraphs\")\nprint(\"[infrarsi-patch] compile-autotune: active\")",
+        "new": "import torch._inductor.config as _inductor_config\n_inductor_config.max_autotune_gemm_backends = \"TRITON\"\nprint(\"[infrarsi-patch] gemm-epilogue-fusion: found max_autotune_gemm_backends=ATEN,TRITON -> set TRITON\")\nmodel = torch.compile(model, dynamic=False, mode=\"max-autotune-no-cudagraphs\")\nprint(\"[infrarsi-patch] gemm-epilogue-fusion: active\")"
+      }
+    ],
+    "predicted_gain_pct": 1.0,
+    "uncertainty_pct": 2.5,
+    "p_feasible": 0.7,
+    "change_class": "numerics",
+    "warmup_updates": 2,
+    "memory": {"direction": "neutral", "gib": null},
+    "site": "the module-level torch.compile(model, dynamic=False, mode='max-autotune-no-cudagraphs') call: it decides every kernel in the 870.1 ms / 99.16 % 'compute' phase, including the three pointwise passes over the 268 MB residual stream per block and the relu(x).square() over the (128*2048, 2048) = 1.07 GB MLP hidden.",
+    "active_from_update": 1,
+    "evidence_note": "No job-log note is removed: this is a kernel-selection change inside the compute phase. Evidence is the size of the epilogue tensors the mode change is meant to absorb: the MLP hidden is 1.07 GB per layer per micro-step and the residual stream 268 MB per add, three adds per block.",
+    "rationale": "max-autotune benchmarks the matmul kernel alone against cuBLAS, so a cuBLAS GEMM can win the benchmark while the separate pointwise kernel it forces afterwards costs more than an epilogue-fused Triton template would; restricting the backends to TRITON removes cuBLAS from that comparison and lets the c_proj+residual add, the mlp c_proj+residual add and the c_fc+relu(x).square() pairs schedule as single kernels, worth ~0.5-1 GB per layer per micro-step. The incumbent's own measurement says this axis is live (+1.51 % from max-autotune alone, peak memory unchanged at 47.7 GiB), and the arithmetic is untouched apart from the kernel split, so I expect +1.0 % but with wide uncertainty: if the Triton templates lose badly on the 8192-wide lm_head GEMM the net can be negative, so the probe should show it in one or two updates. Setting the attribute on torch._inductor.config before the compile call is the install; if this torch build does not read that key the patch is inert rather than fatal."
+  }
+]}

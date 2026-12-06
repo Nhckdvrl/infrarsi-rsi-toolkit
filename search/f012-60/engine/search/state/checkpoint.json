@@ -1,0 +1,40 @@
+{
+ "schema": "infrarsi-search-state-v1",
+ "saved_utc": "2026-12-04T14:13:12.521704+00:00",
+ "why": "end",
+ "stop": "budget:screens",
+ "sequence": 26,
+ "run_id": "autoresearch-infra-fixed-steps-60-20261204-124005",
+ "arm": "bcomp",
+ "strategy": "bcomp",
+ "strategy_class": "infrarsi.search.bcomp.BComp",
+ "screens_done": 8,
+ "trials": 12,
+ "budget_used": {
+  "screens": 8,
+  "llm_tokens": 3828752,
+  "llm_usd": 0.0,
+  "gpu_hours": 0.4559225,
+  "trials": 12,
+  "wall_seconds": 5452.162,
+  "accounting_complete": true
+ },
+ "budget": {
+  "screens": 8,
+  "llm_tokens": 9007199254740991,
+  "wall_seconds": 18000.0,
+  "gpu_hours": 9007199254740991.0,
+  "llm_usd": null,
+  "scoring_reserve_screens": 0.0,
+  "target_speedup": null,
+  "target_mfu": null
+ },
+ "incumbent": "c0",
+ "incumbent_step_time": 0.8998189926147461,
+ "candidates": 18,
+ "events": 48,
+ "llm_calls": 9,
+ "package_hash": "c8c53d0f5494a87614aa75058f2c9d54f541b8e22f5b75565ffceea2501677b7",
+ "python": "3.10.20",
+ "bytes": 1336311
+}

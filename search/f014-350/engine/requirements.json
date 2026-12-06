@@ -1,0 +1,103 @@
+{
+ "schema": "infrarsi-requirements-v2",
+ "texts": [
+  "The only launch setting that may change is DEVICE_BATCH_SIZE, from 32, 64, 128 or 256, with the gradient accumulation following so that every update still consumes 2**19 tokens.",
+  "Leave the allocator exactly as it is: train.py's PYTORCH_ALLOC_CONF=expandable_segments:True stays, and no other allocator setting may be introduced.",
+  "A patch to train.py may only change how one update is computed, never what it computes: the model (DEPTH, ASPECT_RATIO, HEAD_DIM, WINDOW_PATTERN, vocabulary), the loss, the optimizer's arithmetic and hyperparameters, the learning-rate, momentum and weight-decay schedules, the data loading, the probe output and the logging must stay exactly as they are."
+ ],
+ "digest": "55aa1bf3d1df7617",
+ "items": [
+  {
+   "i": 1,
+   "text": "The only launch setting that may change is DEVICE_BATCH_SIZE, from 32, 64, 128 or 256, with the gradient accumulation following so that every update still consumes 2**19 tokens.",
+   "kind": "only_knobs",
+   "why": "Only the per-device batch-size knob may change; every other launch setting keeps its current value.",
+   "status": "already",
+   "effect": {
+    "hold": []
+   },
+   "words": "only DEVICE_BATCH_SIZE can change already"
+  },
+  {
+   "i": 2,
+   "text": "The only launch setting that may change is DEVICE_BATCH_SIZE, from 32, 64, 128 or 256, with the gradient accumulation following so that every update still consumes 2**19 tokens.",
+   "kind": "restrict_values",
+   "why": "The batch size may take only the listed values, and the current value 128 is among them.",
+   "status": "already",
+   "effect": {
+    "hold": [
+     "DEVICE_BATCH_SIZE"
+    ]
+   },
+   "words": "knob DEVICE_BATCH_SIZE takes only those values already"
+  },
+  {
+   "i": 3,
+   "text": "Leave the allocator exactly as it is: train.py's PYTORCH_ALLOC_CONF=expandable_segments:True stays, and no other allocator setting may be introduced.",
+   "kind": "advisory",
+   "why": "No knob or run setting in the input controls the allocator, so this demand can only be guidance.",
+   "status": "advisory",
+   "effect": null,
+   "words": "the model is told \"Do not touch the allocator configuration: keep PYTORCH_ALLOC_CONF=expandable_segments:True in train.py and introduce no other allocator setting.\"; the verifier does NOT check it",
+   "advice": "Do not touch the allocator configuration: keep PYTORCH_ALLOC_CONF=expandable_segments:True in train.py and introduce no other allocator setting."
+  },
+  {
+   "i": 4,
+   "text": "A patch to train.py may only change how one update is computed, never what it computes: the model (DEPTH, ASPECT_RATIO, HEAD_DIM, WINDOW_PATTERN, vocabulary), the loss, the optimizer's arithmetic and hyperparameters, the learning-rate, momentum and weight-decay schedules, the data loading, the probe output and the logging must stay exactly as they are.",
+   "kind": "advisory",
+   "why": "This fixes the semantics of the job; no single knob, path or check id expresses the whole list, so it stays guidance.",
+   "status": "advisory",
+   "effect": null,
+   "words": "the model is told \"Patch only how one update is computed, never what it computes: keep the model configuration, the loss, the optimizer's arithmetic and hyperparameters, the learning-rate, momentum and weight-decay schedules, the data loading, the probe output and the logging exactly as they are.\"; the verifier does NOT check it",
+   "advice": "Patch only how one update is computed, never what it computes: keep the model configuration, the loss, the optimizer's arithmetic and hyperparameters, the learning-rate, momentum and weight-decay schedules, the data loading, the probe output and the logging exactly as they are."
+  }
+ ],
+ "overlay": {
+  "knobs": {},
+  "hold": [
+   "DEVICE_BATCH_SIZE"
+  ],
+  "constraints": [],
+  "code": {
+   "mutable": null,
+   "frozen": [],
+   "max_patch_lines": null
+  },
+  "verify": {
+   "required": null
+  }
+ },
+ "guidance": [
+  "User requirements for this run (the enforced ones are already applied to the knobs, files and constraints you see; follow their intent too; the guidance ones are not checked by the verifier):",
+  "- \"The only launch setting that may change is DEVICE_BATCH_SIZE, from 32, 64, 128 or 256, with the gradient accumulation following so that every update still consumes 2**19 tokens.\": only DEVICE_BATCH_SIZE can change already",
+  "- \"The only launch setting that may change is DEVICE_BATCH_SIZE, from 32, 64, 128 or 256, with the gradient accumulation following so that every update still consumes 2**19 tokens.\": knob DEVICE_BATCH_SIZE takes only those values already",
+  "- \"Leave the allocator exactly as it is: train.py's PYTORCH_ALLOC_CONF=expandable_segments:True stays, and no other allocator setting may be introduced.\" (guidance only): Do not touch the allocator configuration: keep PYTORCH_ALLOC_CONF=expandable_segments:True in train.py and introduce no other allocator setting.",
+  "- \"A patch to train.py may only change how one update is computed, never what it computes: the model (DEPTH, ASPECT_RATIO, HEAD_DIM, WINDOW_PATTERN, vocabulary), the loss, the optimizer's arithmetic and hyperparameters, the learning-rate, momentum and weight-decay schedules, the data loading, the probe output and the logging must stay exactly as they are.\" (guidance only): Patch only how one update is computed, never what it computes: keep the model configuration, the loss, the optimizer's arithmetic and hyperparameters, the learning-rate, momentum and weight-decay schedules, the data loading, the probe output and the logging exactly as they are."
+ ],
+ "counts": {
+  "enforced": 0,
+  "already": 2,
+  "advisory": 2,
+  "blocking": 0
+ },
+ "accepted_partial": false,
+ "compile": {
+  "cached": false,
+  "utc": "2026-12-05T18:51:31Z",
+  "backend": "session",
+  "model": "deepseek-flash",
+  "calls": 1,
+  "llm_tokens": 48840,
+  "llm_usd": 0.0,
+  "call_dir": ".infrarsi/requirements/55aa1bf3d1df7617"
+ },
+ "source": {
+  "manifest": [
+   "The only launch setting that may change is DEVICE_BATCH_SIZE, from 32, 64, 128 or 256, with the gradient accumulation following so that every update still consumes 2**19 tokens.",
+   "Leave the allocator exactly as it is: train.py's PYTORCH_ALLOC_CONF=expandable_segments:True stays, and no other allocator setting may be introduced.",
+   "A patch to train.py may only change how one update is computed, never what it computes: the model (DEPTH, ASPECT_RATIO, HEAD_DIM, WINDOW_PATTERN, vocabulary), the loss, the optimizer's arithmetic and hyperparameters, the learning-rate, momentum and weight-decay schedules, the data loading, the probe output and the logging must stay exactly as they are."
+  ],
+  "cli": [],
+  "interactive": []
+ }
+}

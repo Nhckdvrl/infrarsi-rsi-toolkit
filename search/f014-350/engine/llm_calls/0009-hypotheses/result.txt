@@ -1,0 +1,86 @@
+{
+  "hypotheses": [
+    {
+      "mechanism": "Serve the two full-window (L) attention layers with PyTorch SDPA's fused causal kernel instead of the kernels-community FA3 generic windowed Triton kernel, and pass no GQA argument so SDPA keeps its flash backend",
+      "change": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "        y = flash_attn_func(q, k, v, causal=True, window_size=window_size)\n        y = y.contiguous().view(B, T, -1)",
+          "new": "        if window_size[0] < 0 or window_size[0] >= T:\n            # A left window that covers the whole sequence masks nothing (the L layers get\n            # window_size=(2048, 0) at T=2048), so this is a plain causal layer: run it on SDPA's\n            # fused causal kernel. No enable_gqa: n_kv_head == n_head == 4 here, and passing it makes\n            # SDPA drop to the math backend, which materialises the whole (B, H, T, T) score matrix.\n            y = F.scaled_dot_product_attention(\n                q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2), is_causal=True).transpose(1, 2)\n            if not getattr(self, \"_causal_sdpa_logged\", False):\n                print(f\"[infrarsi-patch] causal-sdpa: found flash_attn_func with left window {window_size[0]} >= T={T} -> set F.scaled_dot_product_attention(is_causal=True) without enable_gqa\")\n                print(\"[infrarsi-patch] causal-sdpa: active\")\n                self._causal_sdpa_logged = True\n        else:\n            y = flash_attn_func(q, k, v, causal=True, window_size=window_size)\n        y = y.contiguous().view(B, T, -1)"
+        }
+      ],
+      "site": "CausalSelfAttention.forward's flash_attn_func call at layers 3 and 7 (WINDOW_PATTERN 'SSSL', and _compute_window_sizes forces window_sizes[-1] to the long window): left=2048 >= T=2048, so the windowed kernel masks nothing while still running the generic windowed path. 4 of the 16 attention calls per update and ~40 % of the update's attention FLOPs (2x2048 of the 6x1024+2x2048 window units), inside the 870.1 ms / 99.16 % 'compute' phase. Evidence that the earlier SDPA tries at this site ran on the math backend: p13 fails with 'Tried to allocate 8.00 GiB', exactly one fp32 (128, 4, 2048, 2048) score tensor = 8.6 GB, which is what SDPA's math path materialises - and the file's own SDPA fallback passes enable_gqa=True, which no fused backend accepts.",
+      "memory": {
+        "direction": "neutral",
+        "gib": null
+      },
+      "predicted_gain_pct": 2.5,
+      "uncertainty_pct": 3.0,
+      "p_feasible": 0.5,
+      "change_class": "numerics",
+      "warmup_updates": 2,
+      "rationale": "Attention is ~18 % of the model's per-token FLOPs (12*h*q*effective_seq = 62.9 M of 239 M) but the windowed Triton kernel on sm_80 is served at a poor rate, so attention is closer to a quarter of the 877 ms update; the two L layers alone are ~10 % of it. A plain causal SDPA call (flash backend, no mask, logsumexp-only savings: 128*4*2048*4 B = 4 MB) is the standard A100 path and should be worth several percent on those layers at no extra memory. The risk is that SDPA still picks the math backend for bf16 head_dim 128 without GQA, which would repeat p13's 8 GiB allocation and thrash at the probe - hence p_feasible 0.5 rather than a crash. Both earlier attempts at this site passed enable_gqa=True, and that is the one difference removed here; nothing changes the arithmetic, only which fused kernel runs it."
+    },
+    {
+      "mechanism": "Chunk the softcap + cross-entropy over token blocks so the (B*T, vocab) fp32 logits and its log-softmax are never materialised as whole tensors and each chunk becomes one inductor-fusible tanh+log_softmax+NLL reduction",
+      "change": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "        softcap = 15\n        logits = self.lm_head(x)\n        logits = logits.float()\n        logits = softcap * torch.tanh(logits / softcap)\n\n        if targets is not None:\n            loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1),\n                                   ignore_index=-1, reduction=reduction)\n            return loss\n        return logits",
+          "new": "        softcap = 15\n        if targets is not None and reduction == 'mean':\n            # Chunked softcap + cross-entropy: the (B*T, vocab) = (262144, 8192) fp32 logits and its\n            # log-softmax are never materialised whole; each token chunk is one fused tanh +\n            # log_softmax + NLL reduction and the chunk sums are divided by the token count. Same loss\n            # (mean over the same tokens), same reduction; only the summation order differs.\n            if not getattr(self, \"_chunk_ce_logged\", False):\n                print(f\"[infrarsi-patch] chunked-softcap-ce: found one-shot fp32 logits (B*T={x.size(0) * x.size(1)}, vocab={self.lm_head.out_features}) -> set 65536-token chunks summing F.cross_entropy\")\n                print(\"[infrarsi-patch] chunked-softcap-ce: active\")\n                self._chunk_ce_logged = True\n            xf = x.reshape(-1, x.size(-1))\n            tf = targets.reshape(-1)\n            total_loss = None\n            valid = 0\n            for c0 in range(0, xf.size(0), 65536):\n                c1 = min(c0 + 65536, xf.size(0))\n                chunk_logits = self.lm_head(xf[c0:c1])\n                chunk_logits = softcap * torch.tanh(chunk_logits.float() / softcap)\n                chunk_targets = tf[c0:c1]\n                part = F.cross_entropy(chunk_logits, chunk_targets, ignore_index=-1, reduction='sum')\n                total_loss = part if total_loss is None else total_loss + part\n                valid = valid + (chunk_targets != -1).sum()\n            return total_loss / valid\n\n        logits = self.lm_head(x)\n        logits = logits.float()\n        logits = softcap * torch.tanh(logits / softcap)\n\n        if targets is not None:\n            loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1),\n                                   ignore_index=-1, reduction=reduction)\n            return loss\n        return logits"
+        }
+      ],
+      "site": "GPT.forward (train.py), the lm_head -> .float() -> 15*tanh softcap -> F.cross_entropy path that runs twice per update (2 micro-steps): vocab 8192 x 262144 tokens = 2.1e9 logits - the same site c4 left inert at -0.33 %. Evidence for what is left there: c4 removed only the fp32 upcast, while the remaining traffic is the separate fp32 tanh output, the two-pass log_softmax over 8192-wide rows and the saved log-softmax tensor the backward reads back, roughly 6 passes of 8.4 GB per micro-step. The install line and the 'active' line c4 did not have are printed here, once per process.",
+      "memory": {
+        "direction": "frees",
+        "gib": 4.0
+      },
+      "predicted_gain_pct": 1.2,
+      "uncertainty_pct": 1.5,
+      "p_feasible": 0.8,
+      "change_class": "numerics",
+      "warmup_updates": 2,
+      "rationale": "4 chunks of 65536 tokens let inductor emit one persistent reduction per chunk (tanh, log_softmax, the NLL gather and the chunk sum in one kernel) instead of writing tanh (4.2 GB bf16 in, 8.4 GB fp32 out), reading it twice for the log-sum-exp, writing the log-softmax (8.4 GB) and reading it again in the backward. Saves on the order of 20-25 GB of HBM traffic per micro-step (~10-12 ms of the 877 ms update) and the transient fp32 buffers, which also gives the memory view room. Predicted small rather than large because c4 showed the path costs less than its traffic suggests; the loss is mathematically unchanged (mean over the same tokens, same ignore_index), only the summation order and the GEMM split along M differ (4 x 65536 instead of 1 x 262144, both well inside CUTLASS's efficient M range). reduction='none' (evaluate_bpb) keeps the original path."
+    },
+    {
+      "mechanism": "Capture one micro-step's compiled forward+backward as a CUDA graph and replay it twice per update on static batch buffers",
+      "change": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "t_start_training = time.time()\nsmooth_train_loss = 0",
+          "new": "t_start_training = time.time()\nsmooth_train_loss = 0\nupd_graph = None          # captured CUDA graph of one micro-step (forward + backward)\ngraph_io = None           # its static (inputs, targets, loss) buffers\ngraph_try = True          # cleared when capture is not supported on this build"
+        },
+        {
+          "file": "train.py",
+          "old": "    for micro_step in range(grad_accum_steps):\n        with autocast_ctx:\n            loss = model(x, y)\n        train_loss = loss.detach()",
+          "new": "    if upd_graph is None and graph_try and step == 2:\n        # One update after the warm-up, capture a single micro-step's forward+backward as a CUDA graph:\n        # execution only - the same compiled kernels, launched once and replayed twice per update.\n        gx, gy = torch.empty_like(x), torch.empty_like(y)\n        gx.copy_(x, non_blocking=True)\n        gy.copy_(y, non_blocking=True)\n        try:\n            warm = torch.cuda.Stream()\n            warm.wait_stream(torch.cuda.current_stream())\n            with torch.cuda.stream(warm):\n                with autocast_ctx:\n                    wl = model(gx, gy)\n                (wl / grad_accum_steps).backward()\n            torch.cuda.current_stream().wait_stream(warm)\n            for _p in model.parameters():\n                if _p.grad is not None:\n                    _p.grad.zero_()\n            g = torch.cuda.CUDAGraph()\n            with torch.cuda.graph(g):\n                with autocast_ctx:\n                    gl = model(gx, gy)\n                (gl / grad_accum_steps).backward()\n            for _p in model.parameters():\n                if _p.grad is not None:\n                    _p.grad.zero_()\n            upd_graph, graph_io = g, (gx, gy, gl)\n            print(\"[infrarsi-patch] microstep-cudagraph: found one compiled launch sequence per micro-step -> set a captured forward+backward graph replayed twice per update\")\n            print(\"[infrarsi-patch] microstep-cudagraph: active\")\n        except Exception as exc:  # capture unsupported on this build: keep the eager path\n            upd_graph, graph_io, graph_try = None, None, False\n            print(f\"[infrarsi-patch] microstep-cudagraph: deferred ({type(exc).__name__}: {exc})\")\n    for micro_step in range(grad_accum_steps):\n        if upd_graph is not None:\n            graph_io[0].copy_(x, non_blocking=True)\n            graph_io[1].copy_(y, non_blocking=True)\n            upd_graph.replay()\n            loss = graph_io[2]\n        else:\n            with autocast_ctx:\n                loss = model(x, y)\n        train_loss = loss.detach()"
+        },
+        {
+          "file": "train.py",
+          "old": "        loss = loss / grad_accum_steps\n        loss.backward()",
+          "new": "        if upd_graph is None:\n            loss = loss / grad_accum_steps\n            loss.backward()"
+        },
+        {
+          "file": "train.py",
+          "old": "    model.zero_grad(set_to_none=True)",
+          "new": "    if upd_graph is None:\n        model.zero_grad(set_to_none=True)\n    else:\n        # In-place zeroing keeps the parameter .grad buffers at the addresses the captured backward\n        # writes to (set_to_none=True would make the next backward allocate fresh ones).\n        for _p in model.parameters():\n            if _p.grad is not None:\n                _p.grad.zero_()"
+        }
+      ],
+      "site": "the per-update launch sequence of the training loop (train.py): 2 micro-steps, each several hundred inductor kernels from the max-autotune-no-cudagraphs compile that is the incumbent's only patch, all issued as separate host launches inside the 870.1 ms / 99.16 % compute phase (comm 0 ms, residual 3.05 ms, so there is no other exposed host work). The ledger reached for this mechanism with p11 (inductor's own cudagraph mode) and it crashed before measuring, so the launch cost itself has no number yet.",
+      "memory": {
+        "direction": "spends",
+        "gib": 6.0
+      },
+      "predicted_gain_pct": 0.6,
+      "uncertainty_pct": 0.8,
+      "p_feasible": 0.3,
+      "change_class": "execution",
+      "warmup_updates": 4,
+      "active_from_update": 3,
+      "rationale": "With an average kernel of ~0.7 ms per micro-step the launch overhead is small, so this is predicted well under a percent: it is the only execution lever the ledger has not measured, and it has no number because p11 crashed. It is the third slot because the compute phase is 99.16 % of the update and nothing else on the host side is reachable. The capture needs the parameter .grad buffers to stay at fixed addresses (hence in-place zeroing instead of set_to_none=True) and a single graph replayed twice per update, which reproduces exactly the same two backward passes with the same gradient accumulation. Expect an inert result or a 'deferred' installation rather than a win: expandable_segments:True keeps the graph's memory pool apart from the ordinary allocator, which is why it spends memory and why p_feasible is low."
+    }
+  ]
+}
