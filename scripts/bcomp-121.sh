@@ -2,22 +2,23 @@
 # bcomp-121.sh <name> <case: 60|350> <gpu> [--rehearsal]
 # InfraRSI B-Comp through PenguinHarness 0.2.20 (npm) on the benchmark workload of one Case of
 # autoresearch-infra-fixed-steps, on one GPU of this node. Model: penguin-go deepseek-flash, thinking max.
-# The key is read from ~/.config/penguin-gateway.env and written into this run's own Project config (mode 600);
-# it never appears on a command line. --rehearsal: a small budget (2 screens, 1 h) to check the whole path.
-# --prepare-only: everything up to the model session (no model request), to check the setup.
+# The key is read from $PENGUIN_GATEWAY_ENV (default ~/.config/penguin-gateway.env, a line PENGUIN_GATEWAY_API_KEY=<key>)
+# and written into this run's own Project config (mode 600), and removed at the end; it never appears on a command line.
+# --rehearsal: a small budget (2 screens, 1 h) to check the whole path.
+# --prepare-only: everything up to the model session, without the key and without any model request, to check the setup.
 # Formal runs use InfraRSI's default budget of 16 full runs (f012-60 and f013-60 used 8: BCOMP_SCREENS=8).
 set -euo pipefail
 NAME=$1 CASE=$2 GPU=$3 MODE=${4:-formal}
 case $CASE in 60) STEPS=60 ;; 350) STEPS=350 ;; *) echo "case must be 60 or 350" >&2; exit 2 ;; esac
 if [ "$MODE" = "--rehearsal" ]; then SCREENS=2; WALL=1h; TIMEOUT=150m; else SCREENS=${BCOMP_SCREENS:-16}; WALL=$([ $CASE = 60 ] && echo 5h || echo 10h); TIMEOUT=$([ $CASE = 60 ] && echo 600m || echo 900m); fi
-export PATH="$HOME/.nvm/versions/node/v24.16.0/bin:$PATH" CUDA_DEVICE_ORDER=PCI_BUS_ID
-T=$WORK; ROOT=$T/runs/$NAME; BENCH=$BENCH; PY=$BENCH/venv/bin/python
-OUT=$TOOLS/ar121/results/$NAME
+source "$(dirname "$0")/common.sh"
+ROOT=$AR121_WORK/runs/$NAME; BENCH=$AR_PREFIX; PY=$BENCH/venv/bin/python
+OUT=$AR121_RESULTS/$NAME
 PORT=$((7620 + GPU))
 [ -e "$ROOT" ] && { echo "refusing: $ROOT exists" >&2; exit 2; }
 [ -e "$OUT" ] && { echo "refusing: $OUT exists" >&2; exit 2; }
 if ss -ltn | grep -q ":$PORT "; then echo "port $PORT in use" >&2; exit 2; fi
-P() { $T/ph/node_modules/.bin/penguin "$@"; }
+P() { "$PENGUIN" "$@"; }
 mkdir -p "$ROOT/phome" "$ROOT/infrarsi-home" "$OUT"
 
 # the GPU must be free of other processes before anything starts
@@ -57,10 +58,11 @@ P plugin install "$ROOT/plugin/package" | tail -1
 stop_server
 # the key, from the private env file into this run's Project config only
 CFG=$(find "$ROOT/phome" -name .project_config.toml -print -quit)
-python3 -I - "$CFG" <<'PY'
+if [ "$MODE" != "--prepare-only" ]; then
+python3 -I - "$CFG" "$PENGUIN_GATEWAY_ENV" <<'PY'
 import os, re, sys, pathlib
 cfg = pathlib.Path(sys.argv[1])
-env = dict(l.split("=", 1) for l in (pathlib.Path.home() / ".config/penguin-gateway.env").read_text().split() if "=" in l)
+env = dict(l.split("=", 1) for l in pathlib.Path(sys.argv[2]).read_text().split() if "=" in l)
 key = env["PENGUIN_GATEWAY_API_KEY"].strip()
 s = cfg.read_text()
 head = '[providers.penguin-go]\nbase_url = "https://go.penguin.ooo/api/v1"\nclient_type = "mmsp"\n'
@@ -68,6 +70,7 @@ assert s.count(head) == 1 and "api_key" not in s.split(head)[1].split("\n[")[0]
 cfg.write_text(s.replace(head, head + f'api_key = "{key}"\n'))
 os.chmod(cfg, 0o600)
 PY
+fi
 start_server
 P config model list | grep -E "^ *penguin-go +deepseek-flash " | sed 's/api_key=[^ ]*/api_key=<set>/' >> "$OUT/env.txt"
 P config model default --provider penguin-go --model-id deepseek-flash | tail -1

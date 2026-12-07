@@ -27,8 +27,52 @@ by the benchmark's `evaluate.py` (`Nhckdvrl/autoresearch-infra@d8cd23c`).
   search.
 - `test/<attempt>/`: one run of `evaluate.py` with its defaults. `table.txt`, `autoresearch_metrics.json`, `reward.json`,
   and `runs/` (each run's training log, probe, harness record and score).
-- `scripts/`: the launchers and scoring wrappers as run. `run-60.sh` and `run-350.sh` check the GPU and start
-  the search through `bcomp-121.sh` (`BCOMP_SCREENS=8` for f012 and f013); `score-60.sh` and `score-350.sh` run the 3 attempts, each after one untimed baseline run that warms the GPU.
+- `scripts/`: the scripts to reproduce these records from a clean checkout (below). `scripts/as-run/`: the scripts
+  as they were run, with this machine's paths. The clean-checkout scripts differ from them in where they find things,
+  in the names of the noise-check results (`<name>-noise-<i>`), in `bcomp-121.sh --prepare-only`, which no longer
+  writes the key, and in the added `setup.sh`, `common.sh` and `candidate-tree.sh`.
+
+## Reproduce from a clean checkout
+
+Linux x86-64 with an NVIDIA GPU of at least 48 GB and nothing else running on it, git, curl, openssl, python3,
+[uv](https://docs.astral.sh/uv/) and Node.js 24 with npm. `setup.sh` has uv install its own CPython 3.10.20, the Python the records ran on: a system Python without its C headers cannot build what Triton compiles for `max-autotune`.
+
+```bash
+git clone -b results/autoresearch-infra-fixed-steps https://github.com/Nhckdvrl/infrarsi-rsi-toolkit.git records
+cd records
+bash scripts/setup.sh
+```
+
+`setup.sh` puts everything under `work/`: the benchmark's data repository at `d8cd23c` with `evaluate.py`, its
+baseline tree and Python environment (built by its own `scripts/ar-native-setup.sh`, which also prepares the data and
+tokenizer in `~/.cache/autoresearch` and checks them against its manifests), and PenguinHarness 0.2.20 from npm.
+`AR121_WORK`, `AR_REPO`, `AR_PREFIX` and `AR121_RESULTS` move any of them (`scripts/common.sh`).
+
+Score the recorded candidates (no model request; results in `work/results/`):
+
+```bash
+bash scripts/candidate-tree.sh search/f015-60/engine/result.json work/c14
+bash scripts/score-60.sh 0 work/c14 test60-c14       # GPU 0
+bash scripts/candidate-tree.sh search/f014-350/engine/result.json work/c5
+bash scripts/score-350.sh 0 work/c5 test350-c5
+```
+
+Run the searches again (model requests: the key goes in `~/.config/penguin-gateway.env` as
+`PENGUIN_GATEWAY_API_KEY=<key>`, or in the file `PENGUIN_GATEWAY_ENV` names):
+
+```bash
+bash scripts/bcomp-121.sh check 60 0 --prepare-only   # everything up to the session; no key, no model request
+bash scripts/run-60.sh 0 f015-60     # the baseline against itself (4 pairs), then the 60-update search
+bash scripts/run-350.sh 0 f014-350   # the same for 350 updates
+```
+
+`clean-check/clean-check.log`: these steps from an empty HOME on another A100 80GB PCIe (driver 550.54.14):
+`setup.sh`, `bcomp-121.sh check-60 60 3 --prepare-only` (its config has no `api_key`), and 3 attempts of
+`score-60.sh` on the rebuilt c14. Rewards 0.512, 0.557, 0.551 (steady-state ×1.010, ×1.047, ×1.042), every check
+passes. Its paths are shortened to `<clean>`.
+
+A search writes its engine run under `work/runs/<name>/ws/.infrarsi/runs/` and its cost to `work/results/<name>/`;
+`candidate-tree.sh` takes that run's `result.json`.
 
 ## Edits to the records
 
