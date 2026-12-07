@@ -1,0 +1,96 @@
+{
+  "verdict": "patch",
+  "summary": "One cost is code-only: kernels.attention_cost models the attention kernel as naive quadratic chunk pairs (0.02 * chunks * chunks / 4, chunks = 4 at the frozen seq_len=512), so every sample is charged 0.08 time units and every update pays 0.286 of its 1.636 units at the reference run's config c2 - 17.5% of its 16.6 ms step - and no knob reaches it. A fused chunk-scan cost 4x cheaper (0.02 per sample) cuts that step to about 14.4 ms, roughly 13%. The other costs are already knob-reachable: fused_optimizer takes the 0.9 optimizer term to 0.3 (the largest term, 55% of the step), workers takes the 0.45 data term to 0.0 (27%), precision and compile scale the per-sample term, and micro_batch_size 4 with grad_accum 2 (global batch 8, 13 GiB of the 16 GiB cap) gets the cheapest compute denominator. Verdict patch: the attention site is the one cost no knob reaches and its one-line kernel replacement is worth a test run.",
+  "findings": [
+    {
+      "file": "kernels.py",
+      "issue": "attention_cost() selects the naive quadratic attention: chunks = max(1, seq_len // 128) and cost = 0.02 * chunks * chunks / 4. At the frozen seq_len=512 (chunks=4) every sample is charged 0.08 time units; called once per run from train.py main() it multiplies mbs*ga each update, i.e. 0.286 of the 1.636 time units per update at the reference config c2 (17.5% of the 16.6 ms step). No knob changes this term.",
+      "knob": null,
+      "edits": [
+        {
+          "file": "kernels.py",
+          "old": "\"\"\"Mutable 'kernel' module of the toy: the search may patch it.\"\"\"",
+          "new": "\"\"\"Mutable 'kernel' module of the toy: the search may patch it.\"\"\"\n\nprint('[infrarsi-patch] kernels.attention_cost: found 0.02 * chunks * chunks / 4 -> set 0.02 * chunks * chunks / 16 (fused chunk scan, 4x cheaper; 0.080 becomes 0.020 per sample at seq_len=512)', flush=True)\n\n_ACTIVE = False"
+        },
+        {
+          "file": "kernels.py",
+          "old": "def attention_cost(seq_len: int) -> float:\n    \"\"\"Modelled time per sample of the attention kernel (naive: quadratic chunks).\"\"\"\n    chunks = max(1, seq_len // 128)\n    return 0.02 * chunks * chunks / 4",
+          "new": "def attention_cost(seq_len: int) -> float:\n    \"\"\"Modelled time per sample of the fused chunk-scan attention kernel (4x cheaper than naive).\"\"\"\n    global _ACTIVE\n    chunks = max(1, seq_len // 128)\n    cost = 0.02 * chunks * chunks / 16\n    if not _ACTIVE:\n        _ACTIVE = True\n        print('[infrarsi-patch] kernels.attention_cost: active', flush=True)\n    return cost"
+        }
+      ],
+      "patch": null,
+      "predicted_gain_pct": 13.0,
+      "uncertainty_pct": 6.0,
+      "p_feasible": 0.97,
+      "change_class": "execution",
+      "memory": {
+        "direction": "neutral",
+        "gib": 0.0
+      },
+      "site": "kernels.attention_cost, called once from train.py main() before the step loop to build per_sample: at seq_len=512 it returns 0.02*4*4/4 = 0.08 time units per sample and each update pays 0.286 of its 1.636 units at the reference config c2 (2.9 ms of the 16.6 ms step, 17.5%)",
+      "evidence_note": null,
+      "active_from_update": 1,
+      "warmup_updates": null
+    },
+    {
+      "file": "train.py",
+      "issue": "Unfused optimizer on the critical path: optim = 0.3 if t.get('fused_optimizer') else 0.9 adds 0.9 time units per update with the reference default (fused_optimizer false), 0.9/1.636 = 55% of the reference step and the largest single term; the same line drops to 0.3 with the knob on.",
+      "knob": "fused_optimizer",
+      "edits": null,
+      "patch": null,
+      "predicted_gain_pct": null,
+      "uncertainty_pct": null,
+      "p_feasible": null,
+      "change_class": null,
+      "memory": null
+    },
+    {
+      "file": "train.py",
+      "issue": "Data loading on the critical path: data = max(0.0, 0.6 - 0.15 * workers) costs 0.45 time units per update at workers=1 (0.45/1.636 = 27% of the reference step) inside the timed step; each extra worker removes 0.15 and workers=4 removes the term.",
+      "knob": "workers",
+      "edits": null,
+      "patch": null,
+      "predicted_gain_pct": null,
+      "uncertainty_pct": null,
+      "p_feasible": null,
+      "change_class": null,
+      "memory": null
+    },
+    {
+      "file": "train.py",
+      "issue": "Lossy-precision per-sample factor: per_sample = {'fp32': 1.0, 'bf16': 0.6, 'fp8': 0.45}[prec] * kernels.attention_cost(seq) * ... multiplies the attention term by 1.0 at the reference's fp32 where bf16 gives 0.6 and fp8 0.45.",
+      "knob": "precision",
+      "edits": null,
+      "patch": null,
+      "predicted_gain_pct": null,
+      "uncertainty_pct": null,
+      "p_feasible": null,
+      "change_class": null,
+      "memory": null
+    },
+    {
+      "file": "train.py",
+      "issue": "compile=false leaves 15% on the per-sample term: per_sample = ... * (0.85 if compile_ else 1.0), so the attention term is 0.08 instead of 0.068 per sample and the compute term is 0.337 instead of 0.286 of the 1.636 units per update at the reference config; the 20*SCALE compile sleep is a one-off before step 1 and does not affect the per-update step time.",
+      "knob": "compile",
+      "edits": null,
+      "patch": null,
+      "predicted_gain_pct": null,
+      "uncertainty_pct": null,
+      "p_feasible": null,
+      "change_class": null,
+      "memory": null
+    },
+    {
+      "file": "train.py",
+      "issue": "Micro-batch inefficiency in the compute denominator: compute = per_sample * mbs * ga / (0.7 + 0.3 * min(mbs, 4)); with micro_batch_size=1 and grad_accum=8 the denominator is 1.0 so the global batch of 8 costs 0.64 units, while micro_batch_size=4 with grad_accum=2 uses 1.9 and costs 0.337 (0.286 with compile), 1.9x less at the same global batch, within the memory model (3.0 + 2.5*mbs = 13 GiB of the 16 GiB cap; mbs=8 would need 23 GiB and OOM).",
+      "knob": "micro_batch_size",
+      "edits": null,
+      "patch": null,
+      "predicted_gain_pct": null,
+      "uncertainty_pct": null,
+      "p_feasible": null,
+      "change_class": null,
+      "memory": null
+    }
+  ]
+}

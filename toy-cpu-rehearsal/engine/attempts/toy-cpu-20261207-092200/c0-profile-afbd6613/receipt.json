@@ -1,0 +1,223 @@
+{
+ "schema": "infrarsi-project-receipt-v1",
+ "project": "toy-cpu",
+ "task_id": "toy-cpu",
+ "run_id": "toy-cpu-20261207-092200",
+ "attempt_id": "afbd661358723",
+ "candidate_id": "c0",
+ "purpose": "profile",
+ "config": {
+  "micro_batch_size": 1,
+  "grad_accum": 8,
+  "fused_optimizer": false,
+  "workers": 1,
+  "precision": "fp32",
+  "compile": false
+ },
+ "config_digest": "f1f4f5ee3ad7152920ee534f741685b08a3b8668a46e4a4f734a313bc9fab9f0",
+ "overlay_files": [],
+ "overlay": {},
+ "overlay_digest": null,
+ "command": "export PYTHONPATH=$RUN/ws/.infrarsi/runs/toy-cpu-20261207-092200/attempts/toy-cpu-20261207-092200/c0-profile-afbd6613/tree/.infrarsi_profhook\"${PYTHONPATH:+:$PYTHONPATH}\" && $BENCH/venv/bin/python train.py --config config.yaml --steps 11 --workers 1",
+ "executor": {
+  "kind": "local",
+  "prefix": null
+ },
+ "host": "node",
+ "world_size": 1,
+ "evidence": {
+  "steps": 11,
+  "steps_completed": 11,
+  "step_base": 1,
+  "exit_code": 0,
+  "timed_out": false,
+  "window": [
+   4,
+   11
+  ],
+  "per_step": [
+   {
+    "step": 1,
+    "loss": 2.45465,
+    "grad_norm": 1.481548,
+    "lr": 0.0001,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1841220.184570677
+   },
+   {
+    "step": 2,
+    "loss": 2.400298,
+    "grad_norm": 1.452838,
+    "lr": 0.0001818182,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1841220.204523006
+   },
+   {
+    "step": 3,
+    "loss": 2.350135,
+    "grad_norm": 1.430301,
+    "lr": 0.0002454545,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1841220.224334361
+   },
+   {
+    "step": 4,
+    "loss": 2.314511,
+    "grad_norm": 1.407788,
+    "lr": 0.0002909091,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1841220.244483687
+   },
+   {
+    "step": 5,
+    "loss": 2.270754,
+    "grad_norm": 1.389063,
+    "lr": 0.0003181818,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1841220.264622241
+   },
+   {
+    "step": 6,
+    "loss": 2.20836,
+    "grad_norm": 1.367342,
+    "lr": 0.0003272727,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1841220.284511778
+   },
+   {
+    "step": 7,
+    "loss": 2.185205,
+    "grad_norm": 1.359463,
+    "lr": 0.0003181818,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1841220.304390665
+   },
+   {
+    "step": 8,
+    "loss": 2.136551,
+    "grad_norm": 1.335556,
+    "lr": 0.0002909091,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1841220.324559961
+   },
+   {
+    "step": 9,
+    "loss": 2.090567,
+    "grad_norm": 1.312418,
+    "lr": 0.0002454545,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1841220.344652603
+   },
+   {
+    "step": 10,
+    "loss": 2.044464,
+    "grad_norm": 1.306685,
+    "lr": 0.0001818182,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1841220.364466168
+   },
+   {
+    "step": 11,
+    "loss": 1.999594,
+    "grad_norm": 1.285813,
+    "lr": 9.090909e-05,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1841220.384450709
+   }
+  ],
+  "step_time": 0.020014543493743986,
+  "step_time_source": "clock",
+  "clock_step_time": 0.020014543493743986,
+  "clock_note": null,
+  "reported_step_time": null,
+  "rsd_window": 0.007038482447748141,
+  "split_half": 4.67184208012337e-05,
+  "split_half_robust": 0.0012256841343207287,
+  "rsd_robust": 0.0089317055294019,
+  "events": {
+   "oom": 0,
+   "collective": 0,
+   "traceback": 0,
+   "samples": [],
+   "collective_at_end": 0,
+   "nan_inf_steps": []
+  },
+  "memory_peak_gib": 5.5,
+  "memory_cap_gib": 16,
+  "meta": {},
+  "frozen": {
+   "checked": true,
+   "n": 1,
+   "changed": [],
+   "missing": []
+  },
+  "static_workload": {
+   "global_batch": 8
+  },
+  "wall_s": 2.4033998160157353,
+  "logged_every_step": true,
+  "phases": null,
+  "stop_after": null,
+  "planned_stop": false,
+  "stopped_early": false,
+  "profile": null,
+  "gpu_check": {
+   "contention": [],
+   "ecc": [],
+   "persistence_off": true
+  }
+ },
+ "valid": true,
+ "invalid_reasons": [],
+ "step_time": {
+  "mean_window_max_rank_s": 0.020014543493743986
+ },
+ "metric": {
+  "name": "step_time_s",
+  "value": 0.020014543493743986,
+  "direction": "min"
+ },
+ "phases": {
+  "materialize": 0.007,
+  "run": 2.513,
+  "total": 2.69
+ },
+ "cost": {
+  "gpu_seconds": 2.403,
+  "wall_seconds": 2.69,
+  "accounting_complete": true
+ },
+ "log": "$RUN/ws/.infrarsi/runs/toy-cpu-20261207-092200/attempts/toy-cpu-20261207-092200/c0-profile-afbd6613/train.log",
+ "log_tail": [
+  "step 1 | loss 2.454650 | grad_norm 1.481548 | lr 1.000000e-04 | tokens 4096 | mem 5.50GiB",
+  "step 2 | loss 2.400298 | grad_norm 1.452838 | lr 1.818182e-04 | tokens 4096 | mem 5.50GiB",
+  "step 3 | loss 2.350135 | grad_norm 1.430301 | lr 2.454545e-04 | tokens 4096 | mem 5.50GiB",
+  "step 4 | loss 2.314511 | grad_norm 1.407788 | lr 2.909091e-04 | tokens 4096 | mem 5.50GiB",
+  "step 5 | loss 2.270754 | grad_norm 1.389063 | lr 3.181818e-04 | tokens 4096 | mem 5.50GiB",
+  "step 6 | loss 2.208360 | grad_norm 1.367342 | lr 3.272727e-04 | tokens 4096 | mem 5.50GiB",
+  "step 7 | loss 2.185205 | grad_norm 1.359463 | lr 3.181818e-04 | tokens 4096 | mem 5.50GiB",
+  "step 8 | loss 2.136551 | grad_norm 1.335556 | lr 2.909091e-04 | tokens 4096 | mem 5.50GiB",
+  "step 9 | loss 2.090567 | grad_norm 1.312418 | lr 2.454545e-04 | tokens 4096 | mem 5.50GiB",
+  "step 10 | loss 2.044464 | grad_norm 1.306685 | lr 1.818182e-04 | tokens 4096 | mem 5.50GiB",
+  "step 11 | loss 1.999594 | grad_norm 1.285813 | lr 9.090909e-05 | tokens 4096 | mem 5.50GiB",
+  "training done"
+ ],
+ "utc_start": "2026-12-07T09:22:01.538612+00:00",
+ "utc_end": "2026-12-07T09:22:04.229037+00:00",
+ "harness_signature": {
+  "alg": "HMAC-SHA256",
+  "key_id": "d6cae3480314362e",
+  "mac": "b15732cafb61ccfa1981ed70eccf41cd96f0611def962657fb2b2dc360cfda3a"
+ }
+}

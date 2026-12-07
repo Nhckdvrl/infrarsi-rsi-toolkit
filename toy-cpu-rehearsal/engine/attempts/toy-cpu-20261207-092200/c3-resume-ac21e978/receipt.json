@@ -1,0 +1,255 @@
+{
+ "schema": "infrarsi-project-receipt-v1",
+ "project": "toy-cpu",
+ "task_id": "toy-cpu",
+ "run_id": "toy-cpu-20261207-092200",
+ "attempt_id": "ac21e978590d1",
+ "candidate_id": "c3",
+ "purpose": "resume",
+ "config": {
+  "micro_batch_size": 4,
+  "grad_accum": 2,
+  "fused_optimizer": false,
+  "workers": 1,
+  "precision": "fp32",
+  "compile": true
+ },
+ "config_digest": "5eb7897ecc12a13a0f2356fafd67be0280cdda5bab2c77290bb9d7d2a6d904ba",
+ "overlay_files": [
+  "kernels.py"
+ ],
+ "overlay": {
+  "kernels.py": "\"\"\"Mutable 'kernel' module of the toy: the search may patch it.\"\"\"\n\nprint('[infrarsi-patch] kernels.attention_cost: found 0.02 * chunks * chunks / 4 -> set 0.02 * chunks * chunks / 16 (fused chunk scan, 4x cheaper; 0.080 becomes 0.020 per sample at seq_len=512)', flush=True)\n\n_ACTIVE = False\n\n\ndef attention_cost(seq_len: int) -> float:\n    \"\"\"Modelled time per sample of the fused chunk-scan attention kernel (4x cheaper than naive).\"\"\"\n    global _ACTIVE\n    chunks = max(1, seq_len // 128)\n    cost = 0.02 * chunks * chunks / 16\n    if not _ACTIVE:\n        _ACTIVE = True\n        print('[infrarsi-patch] kernels.attention_cost: active', flush=True)\n    return cost\n"
+ },
+ "overlay_digest": "0d24f501b164beecac486881e892a76df5cc14522da916cdc011330880305e2e",
+ "command": "$BENCH/venv/bin/python train.py --config config.yaml --steps 24 --workers 1 --compile --load $RUN/ws/.infrarsi/runs/toy-cpu-20261207-092200/attempts/toy-cpu-20261207-092200/ckpt-c3",
+ "executor": {
+  "kind": "local",
+  "prefix": null
+ },
+ "host": "node",
+ "world_size": 1,
+ "evidence": {
+  "steps": 24,
+  "steps_completed": 24,
+  "step_base": 1,
+  "exit_code": 0,
+  "timed_out": false,
+  "window": [
+   9,
+   24
+  ],
+  "per_step": [
+   {
+    "step": 13,
+    "loss": 1.935199,
+    "grad_norm": 1.269133,
+    "lr": 0.0005,
+    "tokens": 4096,
+    "mem_gib": 13.0,
+    "t": 1842059.055903416
+   },
+   {
+    "step": 14,
+    "loss": 1.888174,
+    "grad_norm": 1.248603,
+    "lr": 0.0004583333,
+    "tokens": 4096,
+    "mem_gib": 13.0,
+    "t": 1842059.070070012
+   },
+   {
+    "step": 15,
+    "loss": 1.852935,
+    "grad_norm": 1.228258,
+    "lr": 0.0004166667,
+    "tokens": 4096,
+    "mem_gib": 13.0,
+    "t": 1842059.084422753
+   },
+   {
+    "step": 16,
+    "loss": 1.814139,
+    "grad_norm": 1.221961,
+    "lr": 0.000375,
+    "tokens": 4096,
+    "mem_gib": 13.0,
+    "t": 1842059.098875236
+   },
+   {
+    "step": 17,
+    "loss": 1.777838,
+    "grad_norm": 1.213334,
+    "lr": 0.0003333333,
+    "tokens": 4096,
+    "mem_gib": 13.0,
+    "t": 1842059.113147305
+   },
+   {
+    "step": 18,
+    "loss": 1.747801,
+    "grad_norm": 1.201164,
+    "lr": 0.0002916667,
+    "tokens": 4096,
+    "mem_gib": 13.0,
+    "t": 1842059.127369172
+   },
+   {
+    "step": 19,
+    "loss": 1.712595,
+    "grad_norm": 1.184056,
+    "lr": 0.00025,
+    "tokens": 4096,
+    "mem_gib": 13.0,
+    "t": 1842059.141871767
+   },
+   {
+    "step": 20,
+    "loss": 1.67222,
+    "grad_norm": 1.176194,
+    "lr": 0.0002083333,
+    "tokens": 4096,
+    "mem_gib": 13.0,
+    "t": 1842059.15628447
+   },
+   {
+    "step": 21,
+    "loss": 1.63363,
+    "grad_norm": 1.175591,
+    "lr": 0.0001666667,
+    "tokens": 4096,
+    "mem_gib": 13.0,
+    "t": 1842059.170526737
+   },
+   {
+    "step": 22,
+    "loss": 1.616483,
+    "grad_norm": 1.159084,
+    "lr": 0.000125,
+    "tokens": 4096,
+    "mem_gib": 13.0,
+    "t": 1842059.184821187
+   },
+   {
+    "step": 23,
+    "loss": 1.581416,
+    "grad_norm": 1.15809,
+    "lr": 8.333333e-05,
+    "tokens": 4096,
+    "mem_gib": 13.0,
+    "t": 1842059.199309781
+   },
+   {
+    "step": 24,
+    "loss": 1.552832,
+    "grad_norm": 1.156538,
+    "lr": 4.166667e-05,
+    "tokens": 4096,
+    "mem_gib": 13.0,
+    "t": 1842059.213656752
+   }
+  ],
+  "step_time": 0.014341212364590981,
+  "step_time_source": "clock",
+  "clock_step_time": 0.014341212364590981,
+  "clock_note": null,
+  "reported_step_time": null,
+  "rsd_window": 0.00785546403597341,
+  "split_half": 0.0016566521732546357,
+  "split_half_robust": -0.002234159015653688,
+  "rsd_robust": 0.010819988603982315,
+  "events": {
+   "oom": 0,
+   "collective": 0,
+   "traceback": 0,
+   "samples": [],
+   "patch_lines": [
+    "[infrarsi-patch] kernels.attention_cost: found 0.02 * chunks * chunks / 4 -> set 0.02 * chunks * chunks / 16 (fused chunk scan, 4x cheaper; 0.080 becomes 0.020 per sample at seq_len=512)",
+    "[infrarsi-patch] kernels.attention_cost: active"
+   ],
+   "patch_proof": {
+    "kernels.attention_cost": {
+     "installs": [
+      [
+       "0.02 * chunks * chunks / 4",
+       "0.02 * chunks * chunks / 16 (fused chunk scan, 4x cheaper; 0.080 becomes 0.020 per sample at seq_len=512)",
+       1842058.836805518
+      ]
+     ],
+     "active_at": 1842059.0415689668
+    }
+   },
+   "perf_note_last": {},
+   "collective_at_end": 0,
+   "nan_inf_steps": []
+  },
+  "memory_peak_gib": 13.0,
+  "memory_cap_gib": 16,
+  "meta": {},
+  "frozen": {
+   "checked": true,
+   "n": 1,
+   "changed": [],
+   "missing": []
+  },
+  "static_workload": {
+   "global_batch": 8
+  },
+  "wall_s": 0.44682532805018127,
+  "logged_every_step": false,
+  "phases": null,
+  "stop_after": null,
+  "planned_stop": false,
+  "stopped_early": false,
+  "gpu_check": {
+   "contention": [],
+   "ecc": [],
+   "persistence_off": true
+  }
+ },
+ "valid": true,
+ "invalid_reasons": [],
+ "step_time": {
+  "mean_window_max_rank_s": 0.014341212364590981
+ },
+ "metric": {
+  "name": "step_time_s",
+  "value": 0.014341212364590981,
+  "direction": "min"
+ },
+ "phases": {
+  "materialize": 0.007,
+  "run": 0.555,
+  "total": 0.672
+ },
+ "cost": {
+  "gpu_seconds": 0.447,
+  "wall_seconds": 0.672,
+  "accounting_complete": true
+ },
+ "log": "$RUN/ws/.infrarsi/runs/toy-cpu-20261207-092200/attempts/toy-cpu-20261207-092200/c3-resume-ac21e978/train.log",
+ "log_tail": [
+  "[infrarsi-patch] kernels.attention_cost: found 0.02 * chunks * chunks / 4 -> set 0.02 * chunks * chunks / 16 (fused chunk scan, 4x cheaper; 0.080 becomes 0.020 per sample at seq_len=512)",
+  "[infrarsi-patch] kernels.attention_cost: active",
+  "step 13 | loss 1.935199 | grad_norm 1.269133 | lr 5.000000e-04 | tokens 4096 | mem 13.00GiB",
+  "step 14 | loss 1.888174 | grad_norm 1.248603 | lr 4.583333e-04 | tokens 4096 | mem 13.00GiB",
+  "step 15 | loss 1.852935 | grad_norm 1.228258 | lr 4.166667e-04 | tokens 4096 | mem 13.00GiB",
+  "step 16 | loss 1.814139 | grad_norm 1.221961 | lr 3.750000e-04 | tokens 4096 | mem 13.00GiB",
+  "step 17 | loss 1.777838 | grad_norm 1.213334 | lr 3.333333e-04 | tokens 4096 | mem 13.00GiB",
+  "step 18 | loss 1.747801 | grad_norm 1.201164 | lr 2.916667e-04 | tokens 4096 | mem 13.00GiB",
+  "step 19 | loss 1.712595 | grad_norm 1.184056 | lr 2.500000e-04 | tokens 4096 | mem 13.00GiB",
+  "step 20 | loss 1.672220 | grad_norm 1.176194 | lr 2.083333e-04 | tokens 4096 | mem 13.00GiB",
+  "step 21 | loss 1.633630 | grad_norm 1.175591 | lr 1.666667e-04 | tokens 4096 | mem 13.00GiB",
+  "step 22 | loss 1.616483 | grad_norm 1.159084 | lr 1.250000e-04 | tokens 4096 | mem 13.00GiB",
+  "step 23 | loss 1.581416 | grad_norm 1.158090 | lr 8.333333e-05 | tokens 4096 | mem 13.00GiB",
+  "step 24 | loss 1.552832 | grad_norm 1.156538 | lr 4.166667e-05 | tokens 4096 | mem 13.00GiB",
+  "training done"
+ ],
+ "utc_start": "2026-12-07T09:36:01.941758+00:00",
+ "utc_end": "2026-12-07T09:36:02.614085+00:00",
+ "harness_signature": {
+  "alg": "HMAC-SHA256",
+  "key_id": "d6cae3480314362e",
+  "mac": "1be6b53d83ea2c49a05ab17c6befe92a3fd35db4cc8822369aff4294c8462476"
+ }
+}

@@ -1,0 +1,192 @@
+{
+  "levels": [
+    {
+      "knob": "micro_batch_size",
+      "value": 2,
+      "gain_pct": -10.0,
+      "sd_pct": 20.0,
+      "memory": {"direction": "spends", "gib": 0.05},
+      "warmup_updates": null,
+      "p_runs": 0.1,
+      "why": "grad_accum stays 8, so global_batch becomes 16 and the fixed global_batch=8 invariant rejects it alone; if forced to run, the extra samples per update cost little beyond the 8 unchanged micro-batch passes."
+    },
+    {
+      "knob": "micro_batch_size",
+      "value": 4,
+      "gain_pct": -30.0,
+      "sd_pct": 25.0,
+      "memory": {"direction": "spends", "gib": 0.1},
+      "warmup_updates": null,
+      "p_runs": 0.07,
+      "why": "global_batch 32, invalid alone; if run, each of the 8 micro-batch passes carries 4 samples, roughly half again the reference work at 20 ms."
+    },
+    {
+      "knob": "micro_batch_size",
+      "value": 8,
+      "gain_pct": -70.0,
+      "sd_pct": 30.0,
+      "memory": {"direction": "spends", "gib": 0.15},
+      "warmup_updates": null,
+      "p_runs": 0.05,
+      "why": "global_batch 64, invalid alone; if run, 8 samples per pass over 8 passes is several times the reference compute and clearly slower."
+    },
+    {
+      "knob": "grad_accum",
+      "value": 1,
+      "gain_pct": 76.0,
+      "sd_pct": 12.0,
+      "memory": {"direction": "neutral", "gib": 0.0},
+      "warmup_updates": null,
+      "p_runs": 0.1,
+      "why": "global_batch 1 instead of 8, invalid alone; if run it drops 7 of 8 micro-batch passes, so most of the per-pass overhead and samples vanish and the update is much faster."
+    },
+    {
+      "knob": "grad_accum",
+      "value": 2,
+      "gain_pct": 65.0,
+      "sd_pct": 12.0,
+      "memory": {"direction": "neutral", "gib": 0.0},
+      "warmup_updates": null,
+      "p_runs": 0.1,
+      "why": "global_batch 2, invalid alone; if run, two passes instead of eight cut the per-pass Python/launch cost that dominates the 20 ms update."
+    },
+    {
+      "knob": "grad_accum",
+      "value": 4,
+      "gain_pct": 43.0,
+      "sd_pct": 14.0,
+      "memory": {"direction": "neutral", "gib": 0.0},
+      "warmup_updates": null,
+      "p_runs": 0.12,
+      "why": "global_batch 4, invalid alone; if run, half the passes at the same per-pass cost, a clean but smaller saving than grad_accum 2."
+    },
+    {
+      "knob": "fused_optimizer",
+      "value": true,
+      "gain_pct": 4.0,
+      "sd_pct": 6.0,
+      "memory": {"direction": "neutral", "gib": 0.0},
+      "warmup_updates": null,
+      "p_runs": 0.85,
+      "why": "the optimizer step runs once per update and is a small share of a 20 ms update, so a fused kernel only trims its launch/CPU cost; it may fall back or be unavailable and then costs nothing."
+    },
+    {
+      "knob": "workers",
+      "value": 2,
+      "gain_pct": 2.0,
+      "sd_pct": 6.0,
+      "memory": {"direction": "neutral", "gib": 0.0},
+      "warmup_updates": null,
+      "p_runs": 0.95,
+      "why": "a toy in-memory/synthetic dataset is not loader-bound, so one extra worker buys little while adding per-batch IPC and worker startup."
+    },
+    {
+      "knob": "workers",
+      "value": 4,
+      "gain_pct": 3.0,
+      "sd_pct": 8.0,
+      "memory": {"direction": "neutral", "gib": 0.0},
+      "warmup_updates": null,
+      "p_runs": 0.92,
+      "why": "more prefetch depth cannot help a step that is dominated by per-pass framework overhead, and worker respawn stalls can make it slightly worse."
+    },
+    {
+      "knob": "precision",
+      "value": "bf16",
+      "gain_pct": 10.0,
+      "sd_pct": 12.0,
+      "memory": {"direction": "frees", "gib": 0.05},
+      "warmup_updates": null,
+      "p_runs": 0.85,
+      "why": "bf16 halves matmul/activation traffic and can use bf16 kernels, but compute is a minority of an overhead-bound 20 ms update, and CPU bf16 without AVX512-BF16 can be slower."
+    },
+    {
+      "knob": "precision",
+      "value": "fp8",
+      "gain_pct": 15.0,
+      "sd_pct": 20.0,
+      "memory": {"direction": "frees", "gib": 0.1},
+      "warmup_updates": 1,
+      "p_runs": 0.55,
+      "why": "fp8 needs a supported scaled-matmul path and dimensions divisible by 16; if the toy exposes no fp8 path it raises before the first update, so it is a coin flip with a modest payoff at best."
+    },
+    {
+      "knob": "compile",
+      "value": true,
+      "gain_pct": 30.0,
+      "sd_pct": 22.0,
+      "memory": {"direction": "spends", "gib": 0.05},
+      "warmup_updates": 1,
+      "p_runs": 0.85,
+      "why": "inductor fuses the small elementwise chain and removes most eager per-op dispatch, the dominant cost of an 8-micro-batch update; the first update is spent compiling."
+    }
+  ],
+  "interactions": [
+    {
+      "members": [{"knob": "micro_batch_size", "value": 8}, {"knob": "grad_accum", "value": 1}],
+      "kind": "enables",
+      "gain_pct": 55.0,
+      "sd_pct": 20.0,
+      "why": "only together do they hold global_batch at 8; they collapse 8 micro-batch passes into one, and that whole benefit belongs to the pair rather than to either value, which is invalid alone."
+    },
+    {
+      "members": [{"knob": "micro_batch_size", "value": 4}, {"knob": "grad_accum", "value": 2}],
+      "kind": "enables",
+      "gain_pct": 42.0,
+      "sd_pct": 20.0,
+      "why": "same global_batch coupling at half strength: two passes of batch 4 instead of eight of batch 1, a smaller but much safer version of the max-batch win."
+    },
+    {
+      "members": [{"knob": "precision", "value": "bf16"}, {"knob": "compile", "value": true}],
+      "kind": "enables",
+      "gain_pct": 6.0,
+      "sd_pct": 12.0,
+      "why": "inductor is what turns autocast into fused bf16 kernels; eager bf16 casts mostly add dispatch cost, so the small bf16 payoff appears only with compile."
+    },
+    {
+      "members": [{"knob": "fused_optimizer", "value": true}, {"knob": "precision", "value": "fp8"}],
+      "kind": "conflicts",
+      "gain_pct": null,
+      "sd_pct": null,
+      "why": "there is no fused AdamW kernel over fp8 parameters and optimizer state, so the optimizer step raises even if each value alone were to work."
+    },
+    {
+      "members": [{"knob": "micro_batch_size", "value": 8}, {"knob": "compile", "value": true}],
+      "kind": "redundant",
+      "gain_pct": 0.0,
+      "sd_pct": 10.0,
+      "why": "both remove the same eager per-pass dispatch cost, so with one micro-batch per update compile has almost nothing left to remove."
+    }
+  ],
+  "configs": [
+    {
+      "name": "max-batch-compile",
+      "change": {"micro_batch_size": 8, "grad_accum": 1, "compile": true},
+      "gain_pct": 70.0,
+      "sd_pct": 22.0,
+      "why": "8 passes to 1 keeps global_batch at 8 and removes most per-pass overhead, compile shaves what is left; a toy model at batch 8 is far inside 16 GiB."
+    },
+    {
+      "name": "balanced-batch4-compile",
+      "change": {"micro_batch_size": 4, "grad_accum": 2, "compile": true},
+      "gain_pct": 60.0,
+      "sd_pct": 20.0,
+      "why": "two passes of batch 4 plus compile gives nearly the max-batch win with a smaller activation footprint and no memory risk."
+    },
+    {
+      "name": "safe-batch2",
+      "change": {"micro_batch_size": 2, "grad_accum": 4},
+      "gain_pct": 38.0,
+      "sd_pct": 12.0,
+      "why": "only the accumulation split changes, global_batch stays 8 and the training math is untouched, so it is the surest candidate to validate and fit."
+    },
+    {
+      "name": "unsure-fp8-batch4",
+      "change": {"micro_batch_size": 4, "grad_accum": 2, "precision": "fp8"},
+      "gain_pct": 55.0,
+      "sd_pct": 30.0,
+      "why": "tests whether a usable fp8 path exists at all: a large win if it runs, a cheap and decisive negative if it raises."
+    }
+  ],
+  "notes": "global_batch=8 pins micro_batch_size x grad_accum, so every single-knob change of those two breaks the invariant and is invalid alone; all of their benefit belongs to the enabling pairs. Ranked order of real effects: fewer micro-batch passes, then compile, then precision, then optimizer/workers which are near noise. Graded batch splits (2x4, 4x2) sit between the safe and max configs; memory is a non-issue for a toy model in 16 GiB."
+}

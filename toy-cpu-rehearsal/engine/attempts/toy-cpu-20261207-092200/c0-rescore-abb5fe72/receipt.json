@@ -1,0 +1,352 @@
+{
+ "schema": "infrarsi-project-receipt-v1",
+ "project": "toy-cpu",
+ "task_id": "toy-cpu",
+ "run_id": "toy-cpu-20261207-092200",
+ "attempt_id": "abb5fe724457a",
+ "candidate_id": "c0",
+ "purpose": "rescore",
+ "config": {
+  "micro_batch_size": 1,
+  "grad_accum": 8,
+  "fused_optimizer": false,
+  "workers": 1,
+  "precision": "fp32",
+  "compile": false
+ },
+ "config_digest": "f1f4f5ee3ad7152920ee534f741685b08a3b8668a46e4a4f734a313bc9fab9f0",
+ "overlay_files": [],
+ "overlay": {},
+ "overlay_digest": null,
+ "command": "$BENCH/venv/bin/python train.py --config config.yaml --steps 24 --workers 1",
+ "executor": {
+  "kind": "local",
+  "prefix": null
+ },
+ "host": "node",
+ "world_size": 1,
+ "evidence": {
+  "steps": 24,
+  "steps_completed": 24,
+  "step_base": 1,
+  "exit_code": 0,
+  "timed_out": false,
+  "window": [
+   9,
+   24
+  ],
+  "per_step": [
+   {
+    "step": 1,
+    "loss": 2.45465,
+    "grad_norm": 1.481548,
+    "lr": 0.0001,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1842056.446998092
+   },
+   {
+    "step": 2,
+    "loss": 2.400298,
+    "grad_norm": 1.452838,
+    "lr": 0.0001916667,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1842056.466940129
+   },
+   {
+    "step": 3,
+    "loss": 2.350135,
+    "grad_norm": 1.430301,
+    "lr": 0.000275,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1842056.486747642
+   },
+   {
+    "step": 4,
+    "loss": 2.314511,
+    "grad_norm": 1.407788,
+    "lr": 0.00035,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1842056.506831753
+   },
+   {
+    "step": 5,
+    "loss": 2.270754,
+    "grad_norm": 1.389063,
+    "lr": 0.0004166667,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1842056.526992295
+   },
+   {
+    "step": 6,
+    "loss": 2.20836,
+    "grad_norm": 1.367342,
+    "lr": 0.000475,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1842056.54685781
+   },
+   {
+    "step": 7,
+    "loss": 2.185205,
+    "grad_norm": 1.359463,
+    "lr": 0.000525,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1842056.566791207
+   },
+   {
+    "step": 8,
+    "loss": 2.136551,
+    "grad_norm": 1.335556,
+    "lr": 0.0005666667,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1842056.586991821
+   },
+   {
+    "step": 9,
+    "loss": 2.090567,
+    "grad_norm": 1.312418,
+    "lr": 0.0006,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1842056.607120213
+   },
+   {
+    "step": 10,
+    "loss": 2.044464,
+    "grad_norm": 1.306685,
+    "lr": 0.000625,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1842056.626950097
+   },
+   {
+    "step": 11,
+    "loss": 1.999594,
+    "grad_norm": 1.285813,
+    "lr": 0.0005833333,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1842056.646939855
+   },
+   {
+    "step": 12,
+    "loss": 1.957568,
+    "grad_norm": 1.271175,
+    "lr": 0.0005416667,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1842056.66718179
+   },
+   {
+    "step": 13,
+    "loss": 1.935199,
+    "grad_norm": 1.269133,
+    "lr": 0.0005,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1842056.68721457
+   },
+   {
+    "step": 14,
+    "loss": 1.888174,
+    "grad_norm": 1.248603,
+    "lr": 0.0004583333,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1842056.707078874
+   },
+   {
+    "step": 15,
+    "loss": 1.852935,
+    "grad_norm": 1.228258,
+    "lr": 0.0004166667,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1842056.727188606
+   },
+   {
+    "step": 16,
+    "loss": 1.814139,
+    "grad_norm": 1.221961,
+    "lr": 0.000375,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1842056.747412841
+   },
+   {
+    "step": 17,
+    "loss": 1.777838,
+    "grad_norm": 1.213334,
+    "lr": 0.0003333333,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1842056.767352008
+   },
+   {
+    "step": 18,
+    "loss": 1.747801,
+    "grad_norm": 1.201164,
+    "lr": 0.0002916667,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1842056.787233823
+   },
+   {
+    "step": 19,
+    "loss": 1.712595,
+    "grad_norm": 1.184056,
+    "lr": 0.00025,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1842056.807430217
+   },
+   {
+    "step": 20,
+    "loss": 1.67222,
+    "grad_norm": 1.176194,
+    "lr": 0.0002083333,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1842056.82758839
+   },
+   {
+    "step": 21,
+    "loss": 1.63363,
+    "grad_norm": 1.175591,
+    "lr": 0.0001666667,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1842056.847441074
+   },
+   {
+    "step": 22,
+    "loss": 1.616483,
+    "grad_norm": 1.159084,
+    "lr": 0.000125,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1842056.867426353
+   },
+   {
+    "step": 23,
+    "loss": 1.581416,
+    "grad_norm": 1.15809,
+    "lr": 8.333333e-05,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1842056.887689178
+   },
+   {
+    "step": 24,
+    "loss": 1.552832,
+    "grad_norm": 1.156538,
+    "lr": 4.166667e-05,
+    "tokens": 4096,
+    "mem_gib": 5.5,
+    "t": 1842056.907774399
+   }
+  ],
+  "step_time": 0.020048911130288616,
+  "step_time_source": "clock",
+  "clock_step_time": 0.020048911130288616,
+  "clock_note": null,
+  "reported_step_time": null,
+  "rsd_window": 0.0073656521376662155,
+  "split_half": -0.00037073181129460676,
+  "split_half_robust": -0.0017955127709905286,
+  "rsd_robust": 0.009506079513967461,
+  "events": {
+   "oom": 0,
+   "collective": 0,
+   "traceback": 0,
+   "samples": [],
+   "collective_at_end": 0,
+   "nan_inf_steps": []
+  },
+  "memory_peak_gib": 5.5,
+  "memory_cap_gib": 16,
+  "meta": {},
+  "frozen": {
+   "checked": true,
+   "n": 1,
+   "changed": [],
+   "missing": []
+  },
+  "static_workload": {
+   "global_batch": 8
+  },
+  "wall_s": 0.5690525008831173,
+  "logged_every_step": true,
+  "phases": null,
+  "stop_after": null,
+  "planned_stop": false,
+  "stopped_early": false,
+  "gpu_check": {
+   "contention": [],
+   "ecc": [],
+   "persistence_off": true
+  }
+ },
+ "valid": true,
+ "invalid_reasons": [],
+ "step_time": {
+  "mean_window_max_rank_s": 0.020048911130288616
+ },
+ "metric": {
+  "name": "step_time_s",
+  "value": 0.020048911130288616,
+  "direction": "min"
+ },
+ "phases": {
+  "materialize": 0.004,
+  "run": 0.697,
+  "total": 0.85
+ },
+ "cost": {
+  "gpu_seconds": 0.569,
+  "wall_seconds": 0.85,
+  "accounting_complete": true
+ },
+ "log": "$RUN/ws/.infrarsi/runs/toy-cpu-20261207-092200/attempts/toy-cpu-20261207-092200/c0-rescore-abb5fe72/train.log",
+ "log_tail": [
+  "step 1 | loss 2.454650 | grad_norm 1.481548 | lr 1.000000e-04 | tokens 4096 | mem 5.50GiB",
+  "step 2 | loss 2.400298 | grad_norm 1.452838 | lr 1.916667e-04 | tokens 4096 | mem 5.50GiB",
+  "step 3 | loss 2.350135 | grad_norm 1.430301 | lr 2.750000e-04 | tokens 4096 | mem 5.50GiB",
+  "step 4 | loss 2.314511 | grad_norm 1.407788 | lr 3.500000e-04 | tokens 4096 | mem 5.50GiB",
+  "step 5 | loss 2.270754 | grad_norm 1.389063 | lr 4.166667e-04 | tokens 4096 | mem 5.50GiB",
+  "step 6 | loss 2.208360 | grad_norm 1.367342 | lr 4.750000e-04 | tokens 4096 | mem 5.50GiB",
+  "step 7 | loss 2.185205 | grad_norm 1.359463 | lr 5.250000e-04 | tokens 4096 | mem 5.50GiB",
+  "step 8 | loss 2.136551 | grad_norm 1.335556 | lr 5.666667e-04 | tokens 4096 | mem 5.50GiB",
+  "step 9 | loss 2.090567 | grad_norm 1.312418 | lr 6.000000e-04 | tokens 4096 | mem 5.50GiB",
+  "step 10 | loss 2.044464 | grad_norm 1.306685 | lr 6.250000e-04 | tokens 4096 | mem 5.50GiB",
+  "step 11 | loss 1.999594 | grad_norm 1.285813 | lr 5.833333e-04 | tokens 4096 | mem 5.50GiB",
+  "step 12 | loss 1.957568 | grad_norm 1.271175 | lr 5.416667e-04 | tokens 4096 | mem 5.50GiB",
+  "step 13 | loss 1.935199 | grad_norm 1.269133 | lr 5.000000e-04 | tokens 4096 | mem 5.50GiB",
+  "step 14 | loss 1.888174 | grad_norm 1.248603 | lr 4.583333e-04 | tokens 4096 | mem 5.50GiB",
+  "step 15 | loss 1.852935 | grad_norm 1.228258 | lr 4.166667e-04 | tokens 4096 | mem 5.50GiB",
+  "step 16 | loss 1.814139 | grad_norm 1.221961 | lr 3.750000e-04 | tokens 4096 | mem 5.50GiB",
+  "step 17 | loss 1.777838 | grad_norm 1.213334 | lr 3.333333e-04 | tokens 4096 | mem 5.50GiB",
+  "step 18 | loss 1.747801 | grad_norm 1.201164 | lr 2.916667e-04 | tokens 4096 | mem 5.50GiB",
+  "step 19 | loss 1.712595 | grad_norm 1.184056 | lr 2.500000e-04 | tokens 4096 | mem 5.50GiB",
+  "step 20 | loss 1.672220 | grad_norm 1.176194 | lr 2.083333e-04 | tokens 4096 | mem 5.50GiB",
+  "step 21 | loss 1.633630 | grad_norm 1.175591 | lr 1.666667e-04 | tokens 4096 | mem 5.50GiB",
+  "step 22 | loss 1.616483 | grad_norm 1.159084 | lr 1.250000e-04 | tokens 4096 | mem 5.50GiB",
+  "step 23 | loss 1.581416 | grad_norm 1.158090 | lr 8.333333e-05 | tokens 4096 | mem 5.50GiB",
+  "step 24 | loss 1.552832 | grad_norm 1.156538 | lr 4.166667e-05 | tokens 4096 | mem 5.50GiB",
+  "training done"
+ ],
+ "utc_start": "2026-12-07T09:35:59.498575+00:00",
+ "utc_end": "2026-12-07T09:36:00.348399+00:00",
+ "harness_signature": {
+  "alg": "HMAC-SHA256",
+  "key_id": "d6cae3480314362e",
+  "mac": "cb94f952e69ca79f52c96631ba9a0f3948bc8ae35a9d1f96e37b03622eab7c29"
+ }
+}

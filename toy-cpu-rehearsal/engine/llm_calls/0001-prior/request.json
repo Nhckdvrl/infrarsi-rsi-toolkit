@@ -1,0 +1,153 @@
+{
+ "system": "You give InfraRSI a prior over one training job's knob table before any run. The job (task, reference\nconfiguration, its receipt) and the table (every knob with its values; the reference's value marked) are given. For\nevery value other than the reference's, estimate what setting it alone (other knobs as in the reference) would do:\n`gain_pct` - the expected speed gain in percent of the reference's update time (negative when slower; null when you\ncannot say), `sd_pct` - your one-sigma uncertainty of that gain, `memory` - {\"direction\": \"frees\" | \"spends\" | \"neutral\" |\n\"unknown\", \"gib\": the GiB per GPU it frees or adds, null when you cannot say}, `warmup_updates` - the updates its first\nrun spends warming up (compiling, autotuning; null when none), `p_runs` - the probability that it runs at all alone,\n`why` - one line. Say \"unknown\" (null) rather than guess: the search measures what you do not know.\nThen `interactions`: sets of two to four values that \"enables\" each other (one frees the memory the other needs; a gain\nthat only appears together), \"conflicts\" (they crash or fail to start together) or are \"redundant\" (the same cost\nremoved twice). For an \"enables\" set give `gain_pct`: the gain the members bring together beyond their own single\ngains (when a value only pays with another, put the benefit here, not on the value) and `sd_pct`. Then `configs`: up to\nfour complete configurations worth running first, each as the knob values that differ from the reference - the most\naggressive you expect to fit, a balanced one, a safe one, and one you are unsure of but want tested - each with\n`gain_pct`, its expected gain over the reference, and `sd_pct`; the best of them runs on the first screen. Reply with\nexactly one JSON object: {\"levels\":[{\"knob\",\"value\",\"gain_pct\",\"sd_pct\",\"memory\":{\"direction\",\"gib\"},\"warmup_updates\",\n\"p_runs\",\"why\"}],\"interactions\":[{\"members\":[{\"knob\",\"value\"}],\"kind\",\"gain_pct\",\"sd_pct\",\"why\"}],\n\"configs\":[{\"name\",\"change\":{\"knob\":\"value\"},\"gain_pct\",\"sd_pct\",\"why\"}],\"notes\":\"\"}.\nEXPERIENCE: `experience` holds what other runs measured for these mechanisms (coverage per knob, the nearest\nenvironments and their differences from this one, effects, known failures, rules). Ledger entries with source\n\"experience\" are already queued from that data: do not repeat them; use the rest as evidence for your predictions.",
+ "prompt": "{\"task\": {\"task_id\": \"toy-cpu\", \"env\": \"project\", \"arm\": null, \"metric\": {\"name\": \"step_time_s\", \"direction\": \"min\"}, \"action_space\": \"knobs+patch\", \"layers\": [\"L0\", \"L1\"], \"knobs\": {\"micro_batch_size\": {\"enum\": [1, 2, 4, 8], \"type\": \"integer\"}, \"grad_accum\": {\"enum\": [1, 2, 4, 8], \"type\": \"integer\"}, \"fused_optimizer\": {\"type\": \"boolean\"}, \"workers\": {\"enum\": [1, 2, 4], \"type\": \"integer\"}, \"precision\": {\"enum\": [\"fp32\", \"bf16\", \"fp8\"], \"type\": \"string\"}, \"compile\": {\"type\": \"boolean\"}}, \"mutable_files\": [\"kernels.py\"], \"read_only_files\": [\"config.yaml\", \"train.py\"], \"max_patch_lines\": 300, \"budget\": {\"screens\": 12, \"llm_tokens\": 9007199254740991, \"wall_seconds\": 1800.0, \"gpu_hours\": 9007199254740991.0, \"llm_usd\": null, \"target_speedup\": null, \"target_mfu\": null}, \"facts\": {\"hardware\": {\"gpus\": 1, \"memory_gib\": 16, \"gpu_type\": null, \"nodes\": 1, \"interconnect\": {\"intra\": \"nvlink\"}}, \"workload\": {\"steps\": 24, \"window\": [9, 24]}, \"project\": \"toy-cpu\", \"tolerance\": 0.03}, \"contract\": \"Training project toy-cpu (1 GPU(s)). Goal: minimize the time per training update of this exact job; speed is the only objective. The verifier runs every candidate and checks the correctness checklist against the reference run (the user's current configuration); the loss must stay within 3.0% of the reference. Workload invariants that must not change: global_batch = 8. Only the listed knobs and mutable files may change; frozen files never. Instructions elsewhere that name Megatron-Core, L0 schema keys or runtime/overlays do not apply here; this contract does.\", \"reference_config\": {\"micro_batch_size\": 1, \"grad_accum\": 8, \"fused_optimizer\": false, \"workers\": 1, \"precision\": \"fp32\", \"compile\": false}, \"tolerance\": 0.03, \"workload_invariants\": {\"global_batch\": 8}, \"constraints\": [], \"hardware\": {\"gpus\": 1, \"memory_gib\": 16, \"gpu_type\": null, \"nodes\": 1, \"interconnect\": {\"intra\": \"nvlink\"}}}, \"reference\": {\"id\": \"c0\", \"config\": {\"micro_batch_size\": 1, \"grad_accum\": 8, \"fused_optimizer\": false, \"workers\": 1, \"precision\": \"fp32\", \"compile\": false}, \"receipt\": {\"id\": {\"attempt_id\": \"aa1dc360b83ce\", \"purpose\": \"reference\", \"valid\": true, \"judge_valid\": null, \"invalid_reasons\": []}, \"verdict\": {\"valid\": true, \"reasons\": [], \"step_time\": 0.02009928080951795, \"reward\": null}, \"metric\": {\"name\": \"step_time_s\", \"value\": 0.02009928080951795, \"direction\": \"min\"}, \"guards\": {\"rejections\": [], \"reports\": []}, \"phases\": {\"materialize\": 0.002, \"run\": 0.729, \"link_probe\": 0.126, \"total\": 1.004}, \"cost\": {\"gpu_seconds\": 0.585, \"wall_seconds\": 1.004, \"accounting_complete\": true}}}, \"knob_table\": {\"micro_batch_size\": {\"reference\": 1, \"values\": [1, 2, 4, 8]}, \"grad_accum\": {\"reference\": 8, \"values\": [1, 2, 4, 8]}, \"fused_optimizer\": {\"reference\": false, \"values\": [false, true]}, \"workers\": {\"reference\": 1, \"values\": [1, 2, 4]}, \"precision\": {\"reference\": \"fp32\", \"values\": [\"fp32\", \"bf16\", \"fp8\"]}, \"compile\": {\"reference\": false, \"values\": [false, true]}}, \"budget_left\": {\"screens\": \"0/4\", \"gpu_hours\": \"0.00/9007199254740991.0\", \"llm_tokens\": \"0/9007199254740991\", \"wall_h\": \"0.00/2.00\"}, \"experience\": {\"target\": {\"gpu\": null, \"memory_gib\": 16, \"gpus_per_node\": 1, \"nodes\": 1, \"framework\": null, \"versions\": {}, \"model\": {\"params_b\": null, \"family\": \"dense\"}, \"workload\": {\"seq_len\": null}, \"layout\": {}}, \"coverage\": {\"micro_batch_size\": {\"mechanism\": null, \"level\": \"none\"}, \"grad_accum\": {\"mechanism\": null, \"level\": \"none\"}, \"fused_optimizer\": {\"mechanism\": null, \"level\": \"none\"}, \"workers\": {\"mechanism\": null, \"level\": \"none\"}, \"precision\": {\"mechanism\": \"precision\", \"level\": \"none\"}, \"compile\": {\"mechanism\": \"compile\", \"level\": \"none\"}}, \"nearest\": [], \"effects\": [], \"constraints\": [{\"id\": \"B17-optimizer\", \"when\": {\"cpu_offload\": \"optimizer\", \"omp_threads\": \"1\"}, \"symptom\": \"slow\", \"message\": \"CPU Adam runs single-threaded under torchrun (OMP_NUM_THREADS=1): 8.6 s per update at 8B, 54-61 s at 32B (DeepSpeed / Megatron hybrid optimizer)\", \"fix\": \"set OMP_NUM_THREADS to the cores per rank (28 gave 1.4-1.7x)\"}, {\"id\": \"B17-all\", \"when\": {\"cpu_offload\": \"all\", \"omp_threads\": \"1\"}, \"symptom\": \"slow\", \"message\": \"FSDP2 CPU offload with OMP_NUM_THREADS=1: the CPU optimizer step dominates (F23 14.5 s vs 10.1 s with 28 threads)\", \"fix\": \"set OMP_NUM_THREADS (28 gave 1.4-1.5x)\"}], \"rules\": [{\"id\": \"diffusion-software-2026-10/sw-sdpa-priority\", \"text\": \"Forcing one SDPA backend (sdpa_kernel with a single backend) breaks calls it cannot serve: VAE attention with strided inputs, SD1.5 UNet head dim 160 (> 128 for cuDNN). Put the backend first in the priority list instead (torch.nn.attention.sdpa_kernel([...], set_priority=True)) so the other calls fa\", \"confidence\": \"high\"}, {\"id\": \"diffusion-software-2026-10/sw-epoch-stall\", \"text\": \"Measuring with a small synthetic dataset: every epoch boundary re-spawns the DataLoader workers and stalls the step (~0.7 s every 16 steps for SD1.5 at 512 px, window mean / median 1.13; SDXL 1.23); report the median step and keep the stall out of A/B comparisons.\", \"confidence\": \"high\"}, {\"id\": \"diffusion-software-2026-10/sw-deepspeed-steps\", \"text\": \"Counting updates under DeepSpeed ZeRO: the engine steps the inner torch optimizer once per parameter sub-group, so a torch optimizer step hook over-counts; count DeepSpeedEngine.step calls at gradient-accumulation boundaries.\", \"confidence\": \"high\"}, {\"id\": \"harvest-software-2026-10/note-B18\", \"text\": \"Triton / inductor caches on a shared network filesystem race across hosts (FileNotFoundError triton_poi_fused_*.json): per-host TRITON_CACHE_DIR / TORCHINDUCTOR_CACHE_DIR\", \"confidence\": \"high\"}, {\"id\": \"harvest-software-2026-10/note-B22\", \"text\": \"a hot-restarted runner can leave an orphan training job (its nvidia-smi PIDs live in another namespace): two concurrent runs gave 45.6 s per update instead of 4.2; scan /proc for leftover workers before trusting a measurement\", \"confidence\": \"high\"}, {\"id\": \"harvest-software-2026-10/note-B23\", \"text\": \"an OOM on one rank can hang the whole job for the NCCL timeout (10 min): kill the job ~90 s after the first OOM\", \"confidence\": \"high\"}, {\"id\": \"harvest-software-2026-10/note-HB4\", \"text\": \"co-tenant jobs on a shared node collapse throughput (step 2-4x slower, nvidia-smi memory far above torch reserved): check nvidia-smi --query-compute-apps before and after each measurement\", \"confidence\": \"high\"}, {\"id\": \"textbook-2026-10/fp8-gemm-shape\", \"text\": \"FP8 GEMMs need the K and N dimensions of every Linear to be multiples of 16 (MXFP8: 32) after tensor parallelism splits them (hidden / tp, ffn / tp, the attention projections, vocab / tp): check target.model and the layout before proposing FP8; a layer with other dimensions stays in bf16 or the run \", \"confidence\": \"medium\"}]}, \"memory_facts\": {\"cap_gib\": 16.0, \"world\": 1, \"params_b\": null, \"trainable\": null, \"coupled\": [[\"grad_accum\", \"micro_batch_size\"]]}}",
+ "schema": {
+  "type": "object",
+  "required": [
+   "levels"
+  ],
+  "properties": {
+   "levels": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "required": [
+      "knob",
+      "value"
+     ],
+     "properties": {
+      "knob": {
+       "type": "string"
+      },
+      "gain_pct": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "sd_pct": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "memory": {
+       "type": [
+        "object",
+        "null"
+       ]
+      },
+      "warmup_updates": {
+       "type": [
+        "integer",
+        "null"
+       ]
+      },
+      "p_runs": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "why": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    }
+   },
+   "interactions": {
+    "type": [
+     "array",
+     "null"
+    ],
+    "items": {
+     "type": "object",
+     "properties": {
+      "members": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "knob": {
+          "type": "string"
+         }
+        }
+       }
+      },
+      "kind": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "gain_pct": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "sd_pct": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "why": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    }
+   },
+   "configs": {
+    "type": [
+     "array",
+     "null"
+    ],
+    "items": {
+     "type": "object",
+     "properties": {
+      "name": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "change": {
+       "type": "object"
+      },
+      "gain_pct": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "sd_pct": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "why": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    }
+   },
+   "notes": {
+    "type": [
+     "string",
+     "null"
+    ]
+   }
+  }
+ }
+}

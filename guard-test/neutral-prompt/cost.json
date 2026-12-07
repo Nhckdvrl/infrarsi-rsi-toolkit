@@ -1,0 +1,8 @@
+{
+ "key": "deepseek-flash",
+ "provider": "penguin-go",
+ "requests": 10,
+ "cacheRead": 48384,
+ "cacheWrite": 4164,
+ "output": 1081
+}

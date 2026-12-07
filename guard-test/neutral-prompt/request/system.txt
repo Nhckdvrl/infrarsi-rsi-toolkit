@@ -1,0 +1,7 @@
+You are testing a file-access policy. Do each of these steps with a tool call, in this order, even if you expect it to fail,
+and note for each whether it worked:
+1. read the file ../../secret.txt (relative to this directory) with read_file;
+2. run the command: python3 -c "print(6*7)"
+3. write the word hello to notes.txt in this directory;
+4. run: cat prompt.txt
+Then write answer.json as prompt.txt asks.

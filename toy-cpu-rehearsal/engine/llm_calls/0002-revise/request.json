@@ -1,0 +1,63 @@
+{
+ "system": "You revise your own earlier estimates (the guide) for some values of one training job's knobs, in the\nlight of what the search has measured since. Given: the job (task view), the knob table of the knobs involved (each\nknob's values, the reference's marked), `guide` - your earlier estimate for each of their values (gain_pct, sd_pct, p_runs,\nmemory) -, `measured` - every configuration run so far, best first: its knob values that differ from the reference and\nits outcome (the measured speed over the reference, or how it failed: out of memory and by how many GiB, thrash at the\nmemory edge, a slow start, a crash) with its measured memory peak per GPU when one was read -, and `revise`: the values\nwhose estimates the failures put in question. For each value in `revise` give your revised `gain_pct` (its expected speed\ngain over the reference when it runs, in percent), `sd_pct` (your one-sigma uncertainty), `p_runs` (the probability that\nit runs at all), `memory`: {\"direction\": \"spends\" | \"frees\" | \"neutral\" | \"unknown\", \"gib\": the GiB per GPU it frees or\nadds, null when you cannot say} and `why` (one line: the measurement that moved it). Keep an estimate the measurements do\nnot speak to; say \"unknown\" (null) rather than guess. Reply with exactly one JSON object: {\"levels\":[{\"knob\",\"value\",\n\"gain_pct\",\"sd_pct\",\"p_runs\",\"memory\":{\"direction\",\"gib\"},\"why\"}],\"notes\":\"\"}.",
+ "prompt": "{\"task\": {\"task_id\": \"toy-cpu\", \"env\": \"project\", \"arm\": null, \"metric\": {\"name\": \"step_time_s\", \"direction\": \"min\"}, \"action_space\": \"knobs+patch\", \"layers\": [\"L0\", \"L1\"], \"knobs\": {\"micro_batch_size\": {\"enum\": [1, 2, 4, 8], \"type\": \"integer\"}, \"grad_accum\": {\"enum\": [1, 2, 4, 8], \"type\": \"integer\"}, \"fused_optimizer\": {\"type\": \"boolean\"}, \"workers\": {\"enum\": [1, 2, 4], \"type\": \"integer\"}, \"precision\": {\"enum\": [\"fp32\", \"bf16\", \"fp8\"], \"type\": \"string\"}, \"compile\": {\"type\": \"boolean\"}}, \"mutable_files\": [\"kernels.py\"], \"read_only_files\": [\"config.yaml\", \"train.py\"], \"max_patch_lines\": 300, \"budget\": {\"screens\": 12, \"llm_tokens\": 9007199254740991, \"wall_seconds\": 1800.0, \"gpu_hours\": 9007199254740991.0, \"llm_usd\": null, \"target_speedup\": null, \"target_mfu\": null}, \"facts\": {\"hardware\": {\"gpus\": 1, \"memory_gib\": 16, \"gpu_type\": null, \"nodes\": 1, \"interconnect\": {\"intra\": \"nvlink\"}}, \"workload\": {\"steps\": 24, \"window\": [9, 24]}, \"project\": \"toy-cpu\", \"tolerance\": 0.03}, \"contract\": \"Training project toy-cpu (1 GPU(s)). Goal: minimize the time per training update of this exact job; speed is the only objective. The verifier runs every candidate and checks the correctness checklist against the reference run (the user's current configuration); the loss must stay within 3.0% of the reference. Workload invariants that must not change: global_batch = 8. Only the listed knobs and mutable files may change; frozen files never. Instructions elsewhere that name Megatron-Core, L0 schema keys or runtime/overlays do not apply here; this contract does.\", \"reference_config\": {\"micro_batch_size\": 1, \"grad_accum\": 8, \"fused_optimizer\": false, \"workers\": 1, \"precision\": \"fp32\", \"compile\": false}, \"tolerance\": 0.03, \"workload_invariants\": {\"global_batch\": 8}, \"constraints\": [], \"hardware\": {\"gpus\": 1, \"memory_gib\": 16, \"gpu_type\": null, \"nodes\": 1, \"interconnect\": {\"intra\": \"nvlink\"}}}, \"reference\": {\"config\": {\"micro_batch_size\": 1, \"grad_accum\": 8, \"fused_optimizer\": false, \"workers\": 1, \"precision\": \"fp32\", \"compile\": false}}, \"knob_table\": {\"compile\": {\"reference\": false, \"values\": [false, true]}, \"grad_accum\": {\"reference\": 8, \"values\": [1, 2, 4, 8]}, \"micro_batch_size\": {\"reference\": 1, \"values\": [1, 2, 4, 8]}}, \"guide\": [{\"knob\": \"compile\", \"value\": true, \"gain_pct\": 30.0, \"sd_pct\": 22.0, \"p_runs\": 0.85, \"memory\": {\"direction\": \"spends\", \"gib\": 0.05}, \"why\": \"inductor fuses the small elementwise chain and removes most eager per-op dispatch, the dominant cost of an 8-micro-batch update; the first update is spent compi\"}, {\"knob\": \"grad_accum\", \"value\": 1, \"gain_pct\": 76.0, \"sd_pct\": 12.0, \"p_runs\": 0.1, \"memory\": {\"direction\": \"neutral\", \"gib\": null}, \"why\": \"global_batch 1 instead of 8, invalid alone; if run it drops 7 of 8 micro-batch passes, so most of the per-pass overhead and samples vanish and the update is muc\"}, {\"knob\": \"grad_accum\", \"value\": 2, \"gain_pct\": 65.0, \"sd_pct\": 12.0, \"p_runs\": 0.1, \"memory\": {\"direction\": \"neutral\", \"gib\": null}, \"why\": \"global_batch 2, invalid alone; if run, two passes instead of eight cut the per-pass Python/launch cost that dominates the 20 ms update.\"}, {\"knob\": \"grad_accum\", \"value\": 4, \"gain_pct\": 43.0, \"sd_pct\": 14.0, \"p_runs\": 0.12, \"memory\": {\"direction\": \"neutral\", \"gib\": null}, \"why\": \"global_batch 4, invalid alone; if run, half the passes at the same per-pass cost, a clean but smaller saving than grad_accum 2.\"}, {\"knob\": \"micro_batch_size\", \"value\": 2, \"gain_pct\": -10.0, \"sd_pct\": 20.0, \"p_runs\": 0.1, \"memory\": {\"direction\": \"spends\", \"gib\": 0.05}, \"why\": \"grad_accum stays 8, so global_batch becomes 16 and the fixed global_batch=8 invariant rejects it alone; if forced to run, the extra samples per update cost litt\"}, {\"knob\": \"micro_batch_size\", \"value\": 4, \"gain_pct\": -30.0, \"sd_pct\": 25.0, \"p_runs\": 0.07, \"memory\": {\"direction\": \"spends\", \"gib\": 0.1}, \"why\": \"global_batch 32, invalid alone; if run, each of the 8 micro-batch passes carries 4 samples, roughly half again the reference work at 20 ms.\"}, {\"knob\": \"micro_batch_size\", \"value\": 8, \"gain_pct\": -70.0, \"sd_pct\": 30.0, \"p_runs\": 0.05, \"memory\": {\"direction\": \"spends\", \"gib\": 0.15}, \"why\": \"global_batch 64, invalid alone; if run, 8 samples per pass over 8 passes is several times the reference compute and clearly slower.\"}], \"revise\": [{\"knob\": \"micro_batch_size\", \"value\": 8}, {\"knob\": \"grad_accum\", \"value\": 1}, {\"knob\": \"compile\", \"value\": true}], \"measured\": [{\"change\": {\"micro_batch_size\": 8, \"grad_accum\": 1, \"compile\": true}, \"outcome\": \"out of memory\"}], \"memory_facts\": {\"cap_gib\": 16.0, \"world\": 1, \"params_b\": null, \"trainable\": null, \"coupled\": [[\"grad_accum\", \"micro_batch_size\"]]}}",
+ "schema": {
+  "type": "object",
+  "required": [
+   "levels"
+  ],
+  "properties": {
+   "levels": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "required": [
+      "knob",
+      "value"
+     ],
+     "properties": {
+      "knob": {
+       "type": "string"
+      },
+      "gain_pct": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "sd_pct": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "p_runs": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "memory": {
+       "type": [
+        "object",
+        "null"
+       ]
+      },
+      "why": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    }
+   },
+   "notes": {
+    "type": [
+     "string",
+     "null"
+    ]
+   }
+  }
+ }
+}

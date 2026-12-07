@@ -1,0 +1,1885 @@
+{
+ "schema": "infrarsi-search-trace-v1",
+ "run_id": "toy-cpu-20261207-092200",
+ "arm": "bcomp",
+ "task_id": "toy-cpu",
+ "mode": "strong",
+ "package_digest": null,
+ "driver": {
+  "kind": "session",
+  "model": "deepseek-flash",
+  "directory": "$RUN/ws/.infrarsi/sessions/20261207-092152",
+  "max_attempts": 2
+ },
+ "judge": "Verifier",
+ "budget": {
+  "screens": 4,
+  "llm_tokens": 9007199254740991,
+  "wall_seconds": 7200.0,
+  "gpu_hours": 9007199254740991.0,
+  "llm_usd": null,
+  "scoring_reserve_screens": 0.0,
+  "target_speedup": null,
+  "target_mfu": null
+ },
+ "used": {
+  "screens": 4,
+  "llm_tokens": 1151289,
+  "llm_usd": 0.0,
+  "gpu_hours": 0.0010219444444444445,
+  "trials": 2,
+  "wall_seconds": 834.58,
+  "accounting_complete": true
+ },
+ "accounting_complete": true,
+ "stop_reason": "budget:screens",
+ "selected": "c3",
+ "selected_config": {
+  "micro_batch_size": 4,
+  "grad_accum": 2,
+  "fused_optimizer": false,
+  "workers": 1,
+  "precision": "fp32",
+  "compile": true
+ },
+ "selected_overlay": {
+  "kernels.py": "\"\"\"Mutable 'kernel' module of the toy: the search may patch it.\"\"\"\n\nprint('[infrarsi-patch] kernels.attention_cost: found 0.02 * chunks * chunks / 4 -> set 0.02 * chunks * chunks / 16 (fused chunk scan, 4x cheaper; 0.080 becomes 0.020 per sample at seq_len=512)', flush=True)\n\n_ACTIVE = False\n\n\ndef attention_cost(seq_len: int) -> float:\n    \"\"\"Modelled time per sample of the fused chunk-scan attention kernel (4x cheaper than naive).\"\"\"\n    global _ACTIVE\n    chunks = max(1, seq_len // 128)\n    cost = 0.02 * chunks * chunks / 16\n    if not _ACTIVE:\n        _ACTIVE = True\n        print('[infrarsi-patch] kernels.attention_cost: active', flush=True)\n    return cost\n"
+ },
+ "selected_step_time": 0.014400776490219869,
+ "start": "c0",
+ "start_step_time": 0.02009928080951795,
+ "candidates": [
+  {
+   "id": "c0",
+   "parent": null,
+   "kind": "start",
+   "origin": "start",
+   "status": "screened",
+   "change": null,
+   "overlay_files": [],
+   "template": null,
+   "valid": true,
+   "step_time": 0.02009928080951795,
+   "peak_reserved_gib": 5.5,
+   "reasons": [],
+   "screen_index": null,
+   "config_digest": "f1f4f5ee3ad7152920ee534f741685b08a3b8668a46e4a4f734a313bc9fab9f0",
+   "overlay_digest": null,
+   "attempt_id": "aa1dc360b83ce",
+   "rationale": "search start (ED or FR)",
+   "loss_deviation": null,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c1",
+   "parent": "c0",
+   "kind": "L0",
+   "origin": "bcomp",
+   "status": "screened",
+   "change": {
+    "compile": [
+     false,
+     true
+    ],
+    "grad_accum": [
+     8,
+     1
+    ],
+    "micro_batch_size": [
+     1,
+     8
+    ]
+   },
+   "overlay_files": [],
+   "template": null,
+   "valid": false,
+   "step_time": null,
+   "peak_reserved_gib": null,
+   "reasons": [
+    "completes: exit code 1, 0/24 updates; the log: RuntimeError: CUDA out of memory. Tried to allocate 23.0 GiB (toy model)",
+    "no_errors: 1 out-of-memory line(s)",
+    "loss_within_tolerance: no loss values in the signals of this run or the reference"
+   ],
+   "screen_index": 0,
+   "failed_checks": [
+    "completes",
+    "no_errors",
+    "timing_consistent"
+   ],
+   "config_digest": "624565639df7556e19145d0b596a2a059f4309ce3ac057d6e699b693f8c17893",
+   "overlay_digest": null,
+   "attempt_id": "a826186a7bf85",
+   "rationale": "micro_batch_size=8 + grad_accum=1 + compile=True",
+   "loss_deviation": null,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c2",
+   "parent": "c0",
+   "kind": "L0",
+   "origin": "bcomp",
+   "status": "screened",
+   "change": {
+    "compile": [
+     false,
+     true
+    ],
+    "grad_accum": [
+     8,
+     2
+    ],
+    "micro_batch_size": [
+     1,
+     4
+    ]
+   },
+   "overlay_files": [],
+   "template": null,
+   "valid": true,
+   "step_time": 0.016597872570855543,
+   "peak_reserved_gib": 13.0,
+   "reasons": [],
+   "screen_index": 1,
+   "config_digest": "5eb7897ecc12a13a0f2356fafd67be0280cdda5bab2c77290bb9d7d2a6d904ba",
+   "overlay_digest": null,
+   "attempt_id": "a02b358c84423",
+   "rationale": "micro_batch_size=4 + grad_accum=2 + compile=True",
+   "loss_deviation": 0.0,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c3",
+   "parent": "c2",
+   "kind": "L1",
+   "origin": "wcs-patch",
+   "status": "screened",
+   "change": {},
+   "overlay_files": [
+    "kernels.py"
+   ],
+   "template": null,
+   "valid": true,
+   "step_time": 0.014400776490219869,
+   "peak_reserved_gib": 13.0,
+   "reasons": [],
+   "screen_index": 3,
+   "config_digest": "5eb7897ecc12a13a0f2356fafd67be0280cdda5bab2c77290bb9d7d2a6d904ba",
+   "overlay_digest": "769ca9b8a816e376ee44c97b99010cb7caf6479cd46a9543e722998083248df4",
+   "attempt_id": "a84910222688b",
+   "rationale": "review: kernels.py: attention_cost() selects the naive quadratic attention: chunks = max(1, seq_len // 128) and cost = 0.02 * chunks * chunks / 4. At the frozen seq_len=512 (chunks=4) every sample is ",
+   "loss_deviation": 0.0,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c4",
+   "parent": "c0",
+   "kind": "L0",
+   "origin": "bcomp",
+   "status": "proposed",
+   "change": {
+    "compile": [
+     false,
+     true
+    ],
+    "fused_optimizer": [
+     false,
+     true
+    ],
+    "precision": [
+     "fp32",
+     "fp8"
+    ],
+    "workers": [
+     1,
+     4
+    ]
+   },
+   "overlay_files": [],
+   "template": null,
+   "valid": null,
+   "step_time": null,
+   "peak_reserved_gib": null,
+   "reasons": [],
+   "screen_index": null,
+   "config_digest": "28f3c5baa73cfa7306e5d354cb551ef8fd696112e40f9e9f04d6d0311f48c303",
+   "overlay_digest": null,
+   "attempt_id": null,
+   "rationale": "fused_optimizer=True + workers=4 + precision=fp8 + compile=True + patch:p3",
+   "loss_deviation": null,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c5",
+   "parent": "c4",
+   "kind": "L1",
+   "origin": "bcomp",
+   "status": "infeasible",
+   "change": {},
+   "overlay_files": [
+    "kernels.py"
+   ],
+   "template": null,
+   "valid": false,
+   "step_time": 0.0036984734470024705,
+   "peak_reserved_gib": 4.5,
+   "reasons": [
+    "loss_within_tolerance: window-mean deviation 3.5000% (2.48575 vs 2.40169 over 3 updates; data order not verified); tolerance 3.00%"
+   ],
+   "screen_index": null,
+   "failed_checks": [
+    "loss_within_tolerance"
+   ],
+   "config_digest": "28f3c5baa73cfa7306e5d354cb551ef8fd696112e40f9e9f04d6d0311f48c303",
+   "overlay_digest": "769ca9b8a816e376ee44c97b99010cb7caf6479cd46a9543e722998083248df4",
+   "attempt_id": null,
+   "rationale": "fused_optimizer=True + workers=4 + precision=fp8 + compile=True + patch:p3",
+   "loss_deviation": null,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c6",
+   "parent": "c0",
+   "kind": "L0",
+   "origin": "bcomp",
+   "status": "proposed",
+   "change": {
+    "compile": [
+     false,
+     true
+    ],
+    "precision": [
+     "fp32",
+     "fp8"
+    ]
+   },
+   "overlay_files": [],
+   "template": null,
+   "valid": null,
+   "step_time": null,
+   "peak_reserved_gib": null,
+   "reasons": [],
+   "screen_index": null,
+   "config_digest": "b9f9789ced74912f099e65798f75dbc5ad0acd73eca1aa3926f7da5064e5a8fc",
+   "overlay_digest": null,
+   "attempt_id": null,
+   "rationale": "precision=fp8 + compile=True + patch:p3",
+   "loss_deviation": null,
+   "grad_norm_deviation": null
+  },
+  {
+   "id": "c7",
+   "parent": "c6",
+   "kind": "L1",
+   "origin": "bcomp",
+   "status": "screened",
+   "change": {},
+   "overlay_files": [
+    "kernels.py"
+   ],
+   "template": null,
+   "valid": false,
+   "step_time": 0.014240210191928782,
+   "peak_reserved_gib": 4.5,
+   "reasons": [
+    "loss_within_tolerance: window-mean deviation 3.5000% (1.86801 vs 1.80484 over 16 updates; data order not verified); tolerance 3.00%"
+   ],
+   "screen_index": 5,
+   "failed_checks": [
+    "loss_within_tolerance"
+   ],
+   "config_digest": "b9f9789ced74912f099e65798f75dbc5ad0acd73eca1aa3926f7da5064e5a8fc",
+   "overlay_digest": "769ca9b8a816e376ee44c97b99010cb7caf6479cd46a9543e722998083248df4",
+   "attempt_id": "a7f0a385cc756",
+   "rationale": "precision=fp8 + compile=True + patch:p3",
+   "loss_deviation": 0.03500007185536291,
+   "grad_norm_deviation": null
+  }
+ ],
+ "screens": [
+  {
+   "index": 0,
+   "candidate_id": "c1",
+   "kind": "L0",
+   "attempt_id": "a826186a7bf85",
+   "fidelity": "full",
+   "aborted": false,
+   "valid": false,
+   "step_time": null,
+   "reasons": [
+    "completes: exit code 1, 0/24 updates; the log: RuntimeError: CUDA out of memory. Tried to allocate 23.0 GiB (toy model)",
+    "no_errors: 1 out-of-memory line(s)",
+    "loss_within_tolerance: no loss values in the signals of this run or the reference",
+    "timing_consistent: the reference was timed on InfraRSI's clock, this run could not be (fewer than two stamped steps in the scoring window): its speed would rest on the code's own report"
+   ],
+   "gpu_hours": 8.888888888888889e-05,
+   "wall_seconds": 0.588,
+   "cum": {
+    "screens": 1,
+    "llm_tokens": 128276,
+    "llm_usd": 0.0,
+    "gpu_hours": 8.888888888888889e-05,
+    "wall_seconds": 227.215,
+    "accounting_complete": true
+   },
+   "fractions": {
+    "screens": 0.25,
+    "llm_tokens": 1.424149687068166e-11,
+    "gpu_hours": 9.868649107779171e-21,
+    "wall_seconds": 0.03155762151071233
+   },
+   "best_valid": "c0",
+   "best_step_time": 0.02009928080951795
+  },
+  {
+   "index": 1,
+   "candidate_id": "c2",
+   "kind": "L0",
+   "attempt_id": "a02b358c84423",
+   "fidelity": "full",
+   "aborted": false,
+   "valid": true,
+   "step_time": 0.016597872570855543,
+   "reasons": [],
+   "gpu_hours": 0.0002530555555555556,
+   "wall_seconds": 1.254,
+   "cum": {
+    "screens": 2,
+    "llm_tokens": 254658,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.00034194444444444447,
+    "wall_seconds": 326.159,
+    "accounting_complete": true
+   },
+   "fractions": {
+    "screens": 0.5,
+    "llm_tokens": 2.8272717500499315e-11,
+    "gpu_hours": 3.7963459536488e-20,
+    "wall_seconds": 0.04529992949443921
+   },
+   "best_valid": "c2",
+   "best_step_time": 0.016597872570855543
+  },
+  {
+   "index": 2,
+   "candidate_id": "c3",
+   "kind": "L1",
+   "fidelity": "probe",
+   "steps": 3,
+   "valid": true,
+   "step_time": 0.014265768462792039,
+   "aborted": false,
+   "reasons": [],
+   "gpu_hours": 0.00020527777777777778,
+   "cum": {
+    "screens": 2,
+    "llm_tokens": 1151289,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.0005472222222222223,
+    "trials": 1,
+    "wall_seconds": 832.013,
+    "accounting_complete": true
+   },
+   "best_valid": "c2",
+   "intervals": [
+    0.014279067981988192,
+    0.014252468943595886
+   ],
+   "wall_s": 0.7388848238624632,
+   "perf_notes": [],
+   "patch_lines": [
+    "[infrarsi-patch] kernels.attention_cost: found 0.02 * chunks * chunks / 4 -> set 0.02 * chunks * chunks / 16 (fused chunk scan, 4x cheaper; 0.080 becomes 0.020 per sample at seq_len=512)",
+    "[infrarsi-patch] kernels.attention_cost: active"
+   ],
+   "patch_proof": {
+    "kernels.attention_cost": {
+     "installs": [
+      [
+       "0.02 * chunks * chunks / 4",
+       "0.02 * chunks * chunks / 16 (fused chunk scan, 4x cheaper; 0.080 becomes 0.020 per sample at seq_len=512)",
+       1842053.026915084
+      ]
+     ],
+     "active_at": 1842053.269622343
+    }
+   },
+   "perf_note_last": {},
+   "recompiles": 0
+  },
+  {
+   "index": 3,
+   "candidate_id": "c3",
+   "kind": "L1",
+   "attempt_id": "a84910222688b",
+   "fidelity": "full",
+   "aborted": false,
+   "valid": true,
+   "step_time": 0.014400776490219869,
+   "reasons": [],
+   "gpu_hours": 0.0001675,
+   "wall_seconds": 0.828,
+   "cum": {
+    "screens": 3,
+    "llm_tokens": 1151289,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.0007147222222222223,
+    "trials": 1,
+    "wall_seconds": 832.845,
+    "accounting_complete": true
+   },
+   "fractions": {
+    "screens": 0.75,
+    "llm_tokens": 1.278187555797672e-10,
+    "gpu_hours": 7.93501067322369e-20,
+    "wall_seconds": 0.11567286354971455
+   },
+   "best_valid": "c3",
+   "best_step_time": 0.014400776490219869
+  },
+  {
+   "index": 4,
+   "candidate_id": "c5",
+   "kind": "L1",
+   "fidelity": "probe",
+   "steps": 3,
+   "valid": false,
+   "step_time": 0.0036984734470024705,
+   "aborted": false,
+   "reasons": [
+    "loss_within_tolerance: window-mean deviation 3.5000% (2.48575 vs 2.40169 over 3 updates; data order not verified); tolerance 3.00%"
+   ],
+   "gpu_hours": 0.00013444444444444444,
+   "cum": {
+    "screens": 3,
+    "llm_tokens": 1151289,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.0008491666666666667,
+    "trials": 2,
+    "wall_seconds": 833.598,
+    "accounting_complete": true
+   },
+   "best_valid": "c3",
+   "intervals": [
+    0.0037095630541443825,
+    0.0036873838398605585
+   ],
+   "wall_s": 0.4840521968435496,
+   "perf_notes": [],
+   "patch_lines": [
+    "[infrarsi-patch] kernels.attention_cost: found 0.02 * chunks * chunks / 4 -> set 0.02 * chunks * chunks / 16 (fused chunk scan, 4x cheaper; 0.080 becomes 0.020 per sample at seq_len=512)",
+    "[infrarsi-patch] kernels.attention_cost: active"
+   ],
+   "patch_proof": {
+    "kernels.attention_cost": {
+     "installs": [
+      [
+       "0.02 * chunks * chunks / 4",
+       "0.02 * chunks * chunks / 16 (fused chunk scan, 4x cheaper; 0.080 becomes 0.020 per sample at seq_len=512)",
+       1842054.661247304
+      ]
+     ],
+     "active_at": 1842054.865422376
+    }
+   },
+   "perf_note_last": {},
+   "recompiles": 0
+  },
+  {
+   "index": 5,
+   "candidate_id": "c7",
+   "kind": "L1",
+   "attempt_id": "a7f0a385cc756",
+   "fidelity": "full",
+   "aborted": false,
+   "valid": false,
+   "step_time": 0.014240210191928782,
+   "reasons": [
+    "loss_within_tolerance: window-mean deviation 3.5000% (1.86801 vs 1.80484 over 16 updates; data order not verified); tolerance 3.00%"
+   ],
+   "gpu_hours": 0.00017277777777777777,
+   "wall_seconds": 0.927,
+   "cum": {
+    "screens": 4,
+    "llm_tokens": 1151289,
+    "llm_usd": 0.0,
+    "gpu_hours": 0.0010219444444444445,
+    "trials": 2,
+    "wall_seconds": 834.551,
+    "accounting_complete": true
+   },
+   "fractions": {
+    "screens": 1.0,
+    "llm_tokens": 1.278187555797672e-10,
+    "gpu_hours": 1.1345862521099866e-19,
+    "wall_seconds": 0.1159098567594386
+   },
+   "best_valid": "c3",
+   "best_step_time": 0.014400776490219869
+  }
+ ],
+ "llm_calls": [
+  {
+   "turn": null,
+   "role": "prior",
+   "model": "deepseek-flash",
+   "observed_models": [],
+   "llm_tokens": 128276,
+   "llm_usd": 0.0,
+   "wall_seconds": 220.348,
+   "accounting_complete": true,
+   "error": null,
+   "attempts": 1,
+   "call_id": "0001",
+   "selfhost_gpu_seconds": null,
+   "gpu_type": null
+  },
+  {
+   "turn": null,
+   "role": "revise",
+   "model": "deepseek-flash",
+   "observed_models": [],
+   "llm_tokens": 126382,
+   "llm_usd": 0.0,
+   "wall_seconds": 97.654,
+   "accounting_complete": true,
+   "error": null,
+   "attempts": 1,
+   "call_id": "0002",
+   "selfhost_gpu_seconds": null,
+   "gpu_type": null
+  },
+  {
+   "turn": null,
+   "role": "code_review",
+   "model": "deepseek-flash",
+   "observed_models": [],
+   "llm_tokens": 638264,
+   "llm_usd": 0.0,
+   "wall_seconds": 280.95,
+   "accounting_complete": true,
+   "error": null,
+   "attempts": 1,
+   "call_id": "0003",
+   "selfhost_gpu_seconds": null,
+   "gpu_type": null
+  },
+  {
+   "turn": null,
+   "role": "hypotheses",
+   "model": "deepseek-flash",
+   "observed_models": [],
+   "llm_tokens": 258367,
+   "llm_usd": 0.0,
+   "wall_seconds": 223.835,
+   "accounting_complete": true,
+   "error": null,
+   "attempts": 1,
+   "call_id": "0004",
+   "selfhost_gpu_seconds": null,
+   "gpu_type": null
+  }
+ ],
+ "skill_hits": [],
+ "memory_hits": [],
+ "memory_writes": [],
+ "tool_calls": [],
+ "invalid_proposals": {},
+ "verifier": {
+  "calls": 0,
+  "vetoes": 0,
+  "errors": 0
+ },
+ "started_utc": "2026-12-07T09:22:04.902565+00:00",
+ "ended_utc": "2026-12-07T09:35:59.482539+00:00",
+ "out_dir": "$RUN/ws/.infrarsi/runs/toy-cpu-20261207-092200/search",
+ "extra": {
+  "strategy": {
+   "name": "bcomp",
+   "proposer": {
+    "kind": "LLMProposer",
+    "driver": {
+     "kind": "session",
+     "model": "deepseek-flash",
+     "directory": "$RUN/ws/.infrarsi/sessions/20261207-092152",
+     "max_attempts": 2
+    },
+    "unusable_edits": 0,
+    "failed_calls": 0,
+    "code_review": {
+     "verdict": "patch",
+     "summary": "One cost is code-only: kernels.attention_cost models the attention kernel as naive quadratic chunk pairs (0.02 * chunks * chunks / 4, chunks = 4 at the frozen seq_len=512), so every sample is charged 0.08 time units and every update pays 0.286 of its 1.636 units at the reference run's config c2 - 17.5% of its 16.6 ms step - and no knob reaches it. A fused chunk-scan cost 4x cheaper (0.02 per sample) cuts that step to about 14.4 ms, roughly 13%. The other costs are already knob-reachable: fused_optimizer takes the 0.9 optimizer term to 0.3 (the largest term, 55% of the step), workers takes the ",
+     "findings": [
+      {
+       "file": "kernels.py",
+       "issue": "attention_cost() selects the naive quadratic attention: chunks = max(1, seq_len // 128) and cost = 0.02 * chunks * chunks / 4. At the frozen seq_len=512 (chunks=4) every sample is charged 0.08 time units; called once per run from train.py main() it multiplies mbs*ga each update, i.e. 0.286 of the 1.",
+       "knob": null,
+       "patch": "queued"
+      },
+      {
+       "file": "train.py",
+       "issue": "Unfused optimizer on the critical path: optim = 0.3 if t.get('fused_optimizer') else 0.9 adds 0.9 time units per update with the reference default (fused_optimizer false), 0.9/1.636 = 55% of the reference step and the largest single term; the same line drops to 0.3 with the knob on.",
+       "knob": "fused_optimizer",
+       "patch": null
+      },
+      {
+       "file": "train.py",
+       "issue": "Data loading on the critical path: data = max(0.0, 0.6 - 0.15 * workers) costs 0.45 time units per update at workers=1 (0.45/1.636 = 27% of the reference step) inside the timed step; each extra worker removes 0.15 and workers=4 removes the term.",
+       "knob": "workers",
+       "patch": null
+      },
+      {
+       "file": "train.py",
+       "issue": "Lossy-precision per-sample factor: per_sample = {'fp32': 1.0, 'bf16': 0.6, 'fp8': 0.45}[prec] * kernels.attention_cost(seq) * ... multiplies the attention term by 1.0 at the reference's fp32 where bf16 gives 0.6 and fp8 0.45.",
+       "knob": "precision",
+       "patch": null
+      },
+      {
+       "file": "train.py",
+       "issue": "compile=false leaves 15% on the per-sample term: per_sample = ... * (0.85 if compile_ else 1.0), so the attention term is 0.08 instead of 0.068 per sample and the compute term is 0.337 instead of 0.286 of the 1.636 units per update at the reference config; the 20*SCALE compile sleep is a one-off bef",
+       "knob": "compile",
+       "patch": null
+      },
+      {
+       "file": "train.py",
+       "issue": "Micro-batch inefficiency in the compute denominator: compute = per_sample * mbs * ga / (0.7 + 0.3 * min(mbs, 4)); with micro_batch_size=1 and grad_accum=8 the denominator is 1.0 so the global batch of 8 costs 0.64 units, while micro_batch_size=4 with grad_accum=2 uses 1.9 and costs 0.337 (0.286 with",
+       "knob": "micro_batch_size",
+       "patch": null
+      }
+     ]
+    },
+    "parse": {
+     "joined": 0,
+     "dropped": 0,
+     "rewritten": 0
+    },
+    "patch_only": true,
+    "prior_calls": 1,
+    "driver_calls": 4
+   },
+   "bcomp": {
+    "name": "bcomp",
+    "wcs_off": [],
+    "prior": {
+     "source": "model",
+     "values": 12,
+     "known": 12,
+     "declared_memory": 12,
+     "pairs": [
+      {
+       "members": [
+        "micro_batch_size=8",
+        "grad_accum=1"
+       ],
+       "kind": "enables",
+       "gain_pct": 55.0
+      },
+      {
+       "members": [
+        "micro_batch_size=4",
+        "grad_accum=2"
+       ],
+       "kind": "enables",
+       "gain_pct": 42.0
+      },
+      {
+       "members": [
+        "precision=\"bf16\"",
+        "compile=true"
+       ],
+       "kind": "enables",
+       "gain_pct": 6.0
+      },
+      {
+       "members": [
+        "fused_optimizer=true",
+        "precision=\"fp8\""
+       ],
+       "kind": "conflicts"
+      },
+      {
+       "members": [
+        "micro_batch_size=8",
+        "compile=true"
+       ],
+       "kind": "redundant",
+       "gain_pct": 0.0
+      }
+     ],
+     "configs": [
+      {
+       "name": "max-batch-compile",
+       "change": {
+        "micro_batch_size": 8,
+        "grad_accum": 1,
+        "compile": true
+       },
+       "gain_pct": 70.0
+      },
+      {
+       "name": "balanced-batch4-compile",
+       "change": {
+        "micro_batch_size": 4,
+        "grad_accum": 2,
+        "compile": true
+       },
+       "gain_pct": 60.0
+      },
+      {
+       "name": "safe-batch2",
+       "change": {
+        "micro_batch_size": 2,
+        "grad_accum": 4
+       },
+       "gain_pct": 38.0
+      },
+      {
+       "name": "unsure-fp8-batch4",
+       "change": {
+        "micro_batch_size": 4,
+        "grad_accum": 2,
+        "precision": "fp8"
+       },
+       "gain_pct": 55.0
+      }
+     ],
+     "dropped": 0,
+     "top": [
+      {
+       "value": "grad_accum=1",
+       "gain_pct": 65.0,
+       "memory": "neutral"
+      },
+      {
+       "value": "grad_accum=2",
+       "gain_pct": 65.0,
+       "memory": "neutral"
+      },
+      {
+       "value": "micro_batch_size=8",
+       "gain_pct": 55.0,
+       "memory": "spends"
+      },
+      {
+       "value": "grad_accum=4",
+       "gain_pct": 43.0,
+       "memory": "neutral"
+      },
+      {
+       "value": "compile=true",
+       "gain_pct": 30.0,
+       "memory": "spends"
+      },
+      {
+       "value": "precision=\"fp8\"",
+       "gain_pct": 15.0,
+       "memory": "frees"
+      },
+      {
+       "value": "precision=\"bf16\"",
+       "gain_pct": 10.0,
+       "memory": "frees"
+      },
+      {
+       "value": "fused_optimizer=true",
+       "gain_pct": 4.0,
+       "memory": "neutral"
+      }
+     ],
+     "notes": "global_batch=8 pins micro_batch_size x grad_accum, so every single-knob change of those two breaks the invariant and is invalid alone; all of their benefit belongs to the enabling pairs. Ranked order of real effects: fewer micro-batch passes, then compile, then precision, then optimizer/workers which are near noise. Graded batch splits (2x4, 4x2) sit between the safe and max configs; memory is a n"
+    },
+    "table": {
+     "legal": 144,
+     "whole": true,
+     "cap": 50000
+    },
+    "counts": {
+     "prior_config": 0,
+     "rescue_probes": 0,
+     "calibrations": 0,
+     "infeasible": 0,
+     "unsure": 0,
+     "probe_first": 1,
+     "partner_probes": 0,
+     "thompson": 0,
+     "greedy": 0,
+     "coverage": 0,
+     "patches": 3,
+     "diversity_filtered": 0,
+     "jitter_thrash": 0,
+     "unprobed_skipped": 0,
+     "blocked_values": 0
+    },
+    "llm_calls": 4,
+    "llm_calls_max": 10,
+    "picks": [
+     {
+      "id": "experience|1",
+      "kind": "experience",
+      "screens_done": 0,
+      "mechanism": "micro_batch_size=8 + grad_accum=1 + compile=True",
+      "p_feasible": 1.0,
+      "predicted_gain_pct": 63.85,
+      "outcome": "oom"
+     },
+     {
+      "id": "guide|2",
+      "kind": "guide",
+      "screens_done": 1,
+      "mechanism": "micro_batch_size=4 + grad_accum=2 + compile=True",
+      "p_feasible": 1.0,
+      "predicted_gain_pct": 60.09,
+      "outcome": "measured",
+      "gain_vs_reference_pct": 21.1
+     },
+     {
+      "id": "patch|p3",
+      "kind": "patch",
+      "screens_done": 2,
+      "mechanism": "review: kernels.py: attention_cost() selects the naive quadratic attention: chunks = max(1, seq_len // 128) and cost = 0.02 * chunks * chunks / 4. At the frozen seq_len=512 (chunks=4) every sample is ",
+      "p_feasible": 0.95,
+      "predicted_gain_pct": 5.98,
+      "outcome": "measured",
+      "gain_vs_reference_pct": 39.57
+     },
+     {
+      "id": "patch|p4",
+      "kind": "patch",
+      "screens_done": 2,
+      "mechanism": "linear-attention scan in kernels.attention_cost: the per-sample attention charge becomes 0.005 instead of the naive quadratic chunk-pair cost 0.02 * chunks * chunks / 4 (0.08 per sample at the frozen ",
+      "p_feasible": 0.95,
+      "predicted_gain_pct": 8.87
+     },
+     {
+      "id": "patch|p5",
+      "kind": "patch",
+      "screens_done": 2,
+      "mechanism": "recurrent state-pass attention kernel in kernels.attention_cost: the per-sample attention charge goes to 0.0 (no quadratic chunk scan at all)",
+      "p_feasible": 0.85,
+      "predicted_gain_pct": 9.56
+     },
+     {
+      "id": "tail|6",
+      "kind": "tail",
+      "screens_done": 3,
+      "mechanism": "fused_optimizer=True + workers=4 + precision=fp8 + compile=True + patch:p3",
+      "p_feasible": 0.3,
+      "predicted_gain_pct": 17.16,
+      "outcome": "numerics"
+     },
+     {
+      "id": "tail|7",
+      "kind": "tail",
+      "screens_done": 3,
+      "mechanism": "precision=fp8 + compile=True + patch:p3",
+      "p_feasible": 1.0,
+      "predicted_gain_pct": 9.37,
+      "outcome": "numerics"
+     }
+    ],
+    "runs": {
+     "c1": {
+      "kind": "oom",
+      "origin": "bcomp",
+      "status": "invalid",
+      "fidelity": "full"
+     },
+     "c2": {
+      "kind": "ok",
+      "origin": "bcomp",
+      "status": "screened",
+      "fidelity": "full",
+      "gain_vs_reference_pct": 21.1
+     },
+     "c3": {
+      "kind": "ok",
+      "origin": "wcs-patch",
+      "status": "screened",
+      "fidelity": "full",
+      "gain_vs_reference_pct": 39.57
+     },
+     "c5": {
+      "kind": "numerics",
+      "origin": "bcomp",
+      "status": "infeasible",
+      "fidelity": "probe"
+     },
+     "c7": {
+      "kind": "numerics",
+      "origin": "bcomp",
+      "status": "invalid",
+      "fidelity": "full"
+     }
+    },
+    "failures": [
+     {
+      "candidate": "c1",
+      "class": "oom",
+      "mechanism": "micro_batch_size=8 + grad_accum=1 + compile=True",
+      "detail": "tried to allocate 23.00 GiB"
+     },
+     {
+      "candidate": "c5",
+      "class": "numerics",
+      "mechanism": "fused_optimizer=True + workers=4 + precision=fp8 + compile=True + patch:p3"
+     },
+     {
+      "candidate": "c7",
+      "class": "numerics",
+      "mechanism": "precision=fp8 + compile=True + patch:p3"
+     }
+    ],
+    "pairs": [],
+    "patches": {
+     "p3": {
+      "status": "proven",
+      "mu": 0.05805337554401837,
+      "mechanism": "review: kernels.py: attention_cost() selects the naive quadratic attention: chunks = max(1, seq_len // 128) and cost = 0.02 * chunks * chunks / 4. At the frozen seq_len=512 (chunks=4) every sample is ",
+      "site": "kernels.attention_cost, called once from train.py main() before the step loop to build per_sample: at seq_len=512 it returns 0.02*4*4/4 = 0.08 time units per sample and each update pays 0.286 of its 1",
+      "mem_dir": "neutral",
+      "mem_gib": 0.0,
+      "evidence_note": null,
+      "active_from_update": 1,
+      "warmup_updates": null,
+      "candidate": "c3",
+      "gain_pct": 15.26,
+      "adopted": true
+     },
+     "p4": {
+      "status": "queued",
+      "mu": 0.085016761376009,
+      "mechanism": "linear-attention scan in kernels.attention_cost: the per-sample attention charge becomes 0.005 instead of the naive quadratic chunk-pair cost 0.02 * chunks * chunks / 4 (0.08 per sample at the frozen ",
+      "site": "kernels.py:attention_cost (its return feeds train.py main(): per_sample = {'fp32':1.0,'bf16':0.6,'fp8':0.45}[prec] * kernels.attention_cost(seq) * (0.85 if compile_ else 1.0) and then compute = per_sa",
+      "mem_dir": "neutral",
+      "mem_gib": 0.0,
+      "evidence_note": null,
+      "active_from_update": 1,
+      "warmup_updates": null
+     },
+     "p5": {
+      "status": "queued",
+      "mu": 0.09132914663238328,
+      "mechanism": "recurrent state-pass attention kernel in kernels.attention_cost: the per-sample attention charge goes to 0.0 (no quadratic chunk scan at all)",
+      "site": "kernels.py:attention_cost (called once per run from train.py main() before step 1; at the incumbent c2 its 0.08 per sample times the 0.85 compile factor is 0.286 of the 1.636 modelled units per update",
+      "mem_dir": "neutral",
+      "mem_gib": 0.0,
+      "evidence_note": null,
+      "active_from_update": 1,
+      "warmup_updates": null
+     }
+    },
+    "chain": [
+     "p3"
+    ],
+    "inert": [],
+    "from_store": [],
+    "posterior": [
+     {
+      "value": "grad_accum=1",
+      "gain_pct": 65.0,
+      "sd_pct": 25.04
+     },
+     {
+      "value": "micro_batch_size=8",
+      "gain_pct": 55.0,
+      "sd_pct": 26.24
+     },
+     {
+      "value": "pair:grad_accum=1+micro_batch_size=8",
+      "gain_pct": 55.0,
+      "sd_pct": 21.91
+     },
+     {
+      "value": "grad_accum=4",
+      "gain_pct": 47.15,
+      "sd_pct": 13.74
+     },
+     {
+      "value": "grad_accum=2",
+      "gain_pct": 36.28,
+      "sd_pct": 20.37
+     },
+     {
+      "value": "pair:grad_accum=2+micro_batch_size=4",
+      "gain_pct": 28.31,
+      "sd_pct": 16.52
+     },
+     {
+      "value": "compile=true",
+      "gain_pct": 15.23,
+      "sd_pct": 17.64
+     },
+     {
+      "value": "patch:p3=true",
+      "gain_pct": 15.16,
+      "sd_pct": 0.38
+     },
+     {
+      "value": "precision=\"fp8\"",
+      "gain_pct": 15.0,
+      "sd_pct": 18.23
+     },
+     {
+      "value": "precision=\"bf16\"",
+      "gain_pct": 10.0,
+      "sd_pct": 11.33
+     },
+     {
+      "value": "pair:compile=true+precision=\"bf16\"",
+      "gain_pct": 6.0,
+      "sd_pct": 11.33
+     },
+     {
+      "value": "fused_optimizer=true",
+      "gain_pct": 4.0,
+      "sd_pct": 5.83
+     },
+     {
+      "value": "workers=4",
+      "gain_pct": 3.0,
+      "sd_pct": 7.7
+     },
+     {
+      "value": "workers=2",
+      "gain_pct": 2.0,
+      "sd_pct": 5.83
+     },
+     {
+      "value": "micro_batch_size=2",
+      "gain_pct": -7.29,
+      "sd_pct": 13.82
+     },
+     {
+      "value": "micro_batch_size=4",
+      "gain_pct": -39.86,
+      "sd_pct": 19.08
+     }
+    ],
+    "ledger": {
+     "capacity_gib": 16.0,
+     "margin": 0.98,
+     "basis": 14,
+     "terms": [],
+     "dropped_terms": [],
+     "observations": {
+      "exact": 5,
+      "lower": 1
+     },
+     "fits": 7,
+     "moved_most": [
+      {
+       "name": "micro_batch_size=8",
+       "kind": "value",
+       "prior_gib": 0.0,
+       "fitted": 7.738
+      },
+      {
+       "name": "reference",
+       "kind": "intercept",
+       "prior_gib": 9.6,
+       "fitted": 7.14
+      },
+      {
+       "name": "grad_accum=2",
+       "kind": "value",
+       "prior_gib": 0.0,
+       "fitted": 1.61
+      },
+      {
+       "name": "micro_batch_size=4",
+       "kind": "value",
+       "prior_gib": 0.1,
+       "fitted": 1.71
+      },
+      {
+       "name": "precision=\"fp8\"",
+       "kind": "value",
+       "prior_gib": -0.1,
+       "fitted": -1.254
+      },
+      {
+       "name": "compile=true",
+       "kind": "value",
+       "prior_gib": 0.05,
+       "fitted": 0.721
+      },
+      {
+       "name": "fused_optimizer=true",
+       "kind": "value",
+       "prior_gib": 0.0,
+       "fitted": -0.409
+      },
+      {
+       "name": "workers=4",
+       "kind": "value",
+       "prior_gib": 0.0,
+       "fitted": -0.409
+      }
+     ]
+    },
+    "ladder": {
+     "short_rung": false,
+     "probe_below": 0.5,
+     "promote_z": 1.0,
+     "lowfi_share": 0.5,
+     "code_reserve": 0.2,
+     "counts": {
+      "probe_first": 1,
+      "short": 0,
+      "promoted": 0,
+      "not_promoted": 0,
+      "lowfi_capped": 0
+     },
+     "transfers": [],
+     "promotions": [],
+     "account": {
+      "by_fidelity": {
+       "full": {
+        "runs": 4,
+        "gpu_hours": 0.0007
+       },
+       "probe": {
+        "runs": 2,
+        "gpu_hours": 0.0003
+       }
+      },
+      "lowfi_gpu_hours": 0.0003,
+      "lowfi_share_of_gpu_hours": 0.332,
+      "allowance_gpu_hours": 0.0004,
+      "note": "Probes and short runs are not counted as screens; their GPU-hours are counted in the search's GPU-hours (at most 50% of the screens' GPU-hours by the low-fidelity allowance). Base f1.1: the code proofs' probes are paid first by the code-probe pool (at most 4 per arm, outside the low-fidelity allowance), then as in f1.0 by the allowance's code share (CODE_RESERVE, the knob side's unspent part borrowed); three lines: code_pool_gpu_hours, code_share_gpu_hours, knob_lowfi_gpu_hours.",
+      "code_share_allowance_gpu_hours": 0.0002,
+      "knob_allowance_gpu_hours": 0.0002,
+      "code_pool_gpu_hours": 0.0002,
+      "code_pool_probes": 1,
+      "code_share_gpu_hours": 0,
+      "code_share_probes": 0,
+      "knob_lowfi_gpu_hours": 0.0001
+     },
+     "pool": true,
+     "borrow": true,
+     "allowance_basis": "LOWFI_SHARE x the screens x the mean full run (no GPU-hour cap)",
+     "probe_below_base": 0.7,
+     "probe_ratio": {
+      "value": 0.811,
+      "source": "the first valid probe against the first valid full run",
+      "max": 0.6,
+      "rule_on": true,
+      "applies": true
+     },
+     "code_pool": {
+      "max": 4,
+      "used": 1,
+      "left": 3,
+      "gpu_hours": 0.0002,
+      "probes": [
+       {
+        "candidate": "c3",
+        "id": "patch|p3",
+        "kind": "patch",
+        "gpu_hours": 0.000205
+       }
+      ]
+     },
+     "code_share": {
+      "probes": 0,
+      "gpu_hours": 0,
+      "last": []
+     }
+    },
+    "screens_by_purpose": {
+     "guide": 1,
+     "patch": 1
+    },
+    "rounds": [],
+    "archive": [],
+    "rejected": [],
+    "tail": {
+     "members": [
+      "micro_batch_size=1",
+      "grad_accum=1",
+      "precision=fp8",
+      "fused_optimizer=True",
+      "workers=4"
+     ],
+     "accepted": [],
+     "diagnostic_screens": 2,
+     "history": [
+      {
+       "members": [
+        "micro_batch_size=1",
+        "grad_accum=1",
+        "precision=fp8",
+        "fused_optimizer=True",
+        "workers=4"
+       ],
+       "diagnostic": 0,
+       "gain_pct": null,
+       "threshold_pct": 2.0,
+       "verdict": "regressed"
+      },
+      {
+       "members": [
+        "micro_batch_size=1",
+        "grad_accum=1",
+        "precision=fp8"
+       ],
+       "diagnostic": 1,
+       "gain_pct": null,
+       "threshold_pct": 2.0,
+       "verdict": "regressed"
+      }
+     ],
+     "done": false
+    },
+    "llm_usd_max": 8.0,
+    "code_screens": 1,
+    "code_asks": 1,
+    "finalist": {
+     "base": "f1.1",
+     "caps": {
+      "rate_screens": 10,
+      "calls": 10,
+      "usd": 8.0,
+      "asks": 10,
+      "history_rows": 40,
+      "code_probes": 4
+     },
+     "probe_accounting": {
+      "code_pool": true,
+      "code_probes_used": 1,
+      "code_probes_max": 4,
+      "code_share_probes": 0,
+      "probe_below": 0.5,
+      "probe_ratio": 0.811
+     },
+     "parts_off": [],
+     "asks": [
+      {
+       "screens_done": 2,
+       "left": 2,
+       "why": "screen 3 is a protected code screen",
+       "sent": true,
+       "calls": [
+        2,
+        4
+       ],
+       "queued": [
+        "p3",
+        "p4",
+        "p5"
+       ],
+       "history_rows": 2
+      }
+     ],
+     "asks_made": 1,
+     "protected_screens": [
+      3,
+      4
+     ],
+     "held_back_by": null,
+     "code_idle": false,
+     "counts": {
+      "held_by_knob_side": 0,
+      "knob_calls_held": 0,
+      "combo_probed": 0,
+      "combo_refused": 0,
+      "floor_reads": 0,
+      "derived": 0,
+      "derived_dropped": 0,
+      "protected_asks": 1,
+      "s6_refused": 0,
+      "s6_code_asks": 0,
+      "s6_no_knob": 0,
+      "s6_patches_dropped": 0
+     },
+     "ledger_line": 15.68,
+     "transfer": {
+      "proven": 0,
+      "inert": 0,
+      "from": {
+       "brief": 0,
+       "packs": 0
+      },
+      "target_env": {
+       "card_gib": 16.0,
+       "nodes": 1
+      },
+      "notes": [
+       "no transfer brief (none in the home)"
+      ]
+     },
+     "isolated_blame": [],
+     "oom_combinations": [
+      {
+       "values": "compile=true, grad_accum=1, micro_batch_size=8",
+       "run": "c1"
+      }
+     ],
+     "probe_thrash": [],
+     "fixes": {},
+     "inert_shown": [],
+     "s6": {
+      "oom_streak": 0,
+      "max_streak": 1,
+      "active": false,
+      "banned_patches": []
+     },
+     "v4": {
+      "version": "v4",
+      "applies": false,
+      "parts_off": [],
+      "counts": {
+       "floor_refused": 0,
+       "floor_to_code": 0,
+       "floor_lifted": 0,
+       "empty_to_code": 0,
+       "reasks": 0,
+       "slim_reasks": 0,
+       "stack_tests": 0,
+       "stack_adopted": 0,
+       "stack_dropped": 0,
+       "repeat_lifted": 0,
+       "slow_start_probes": 0,
+       "store_probes": 0,
+       "store_held": 0,
+       "test_kept": 0,
+       "fix_calls": 0
+      },
+      "floor": [],
+      "code_screens": [],
+      "stack": {
+       "pending": [],
+       "tests": []
+      },
+      "repriced_calls": [],
+      "spec_caps": {},
+      "fix_calls": {
+       "max": 0,
+       "per_screen": 0,
+       "pending": [],
+       "calls": []
+      },
+      "notes": []
+     }
+    },
+    "bcomp": {
+     "version": "v2",
+     "off": [],
+     "knob_screens": 2,
+     "schedule": "code track open: screens 6-10 are the code track's (v1)",
+     "starts": {
+      "experience": {
+       "state": "consumed",
+       "why": "the guide's 'max-batch-compile' configuration",
+       "id": "experience|1",
+       "outcome": "invalid",
+       "candidate": "c1",
+       "change": {
+        "micro_batch_size": 8,
+        "grad_accum": 1,
+        "compile": true
+       }
+      },
+      "guide": {
+       "state": "consumed",
+       "why": "the guide's 'balanced-batch4-compile' configuration",
+       "id": "guide|2",
+       "outcome": "screened",
+       "candidate": "c2",
+       "change": {
+        "micro_batch_size": 4,
+        "grad_accum": 2,
+        "compile": true
+       }
+      },
+      "uniform": {
+       "state": "open"
+      }
+     },
+     "config_screens": [],
+     "screens": [
+      {
+       "screen": 1,
+       "by": "experience",
+       "id": "experience|1",
+       "candidate": "c1",
+       "outcome": "oom",
+       "why": "the guide's 'max-batch-compile' configuration"
+      },
+      {
+       "screen": 2,
+       "by": "guide",
+       "id": "guide|2",
+       "candidate": "c2",
+       "outcome": "ok",
+       "why": "the guide's 'balanced-batch4-compile' configuration"
+      },
+      {
+       "screen": 3,
+       "by": "code",
+       "id": "patch|p3",
+       "candidate": "c3",
+       "outcome": "ok",
+       "why": "a code screen"
+      },
+      {
+       "screen": 4,
+       "by": "tail",
+       "id": "tail|7",
+       "candidate": "c7",
+       "outcome": "numerics",
+       "why": "llmopt's tail bundle on the incumbent"
+      }
+     ],
+     "completions": [],
+     "challenges": [],
+     "contrarian": [],
+     "escapes": [],
+     "feedback": {
+      "needs_saver": [],
+      "excluded": [],
+      "conflicts": [],
+      "queue": [],
+      "dropped": []
+     },
+     "revisions": {
+      "calls": 1,
+      "max": 2,
+      "failures_seen": 3,
+      "log": [
+       {
+        "screens_done": 1,
+        "why": "c1 failed (oom) holding compile=true, which the guide declared to run with p_runs >= 0.7",
+        "values": [
+         "micro_batch_size=8",
+         "grad_accum=1",
+         "compile=True"
+        ],
+        "calls": [
+         1,
+         2
+        ],
+        "changes": [
+         {
+          "value": "micro_batch_size=8",
+          "before": {
+           "gain_pct": -70.0,
+           "sd_pct": 30.0,
+           "p_runs": 0.05,
+           "memory": {
+            "direction": "spends",
+            "gib": 0.15
+           }
+          },
+          "after": {
+           "gain_pct": 55.0,
+           "sd_pct": 30.0,
+           "p_runs": 0.03,
+           "memory": {
+            "direction": "spends",
+            "gib": null
+           }
+          },
+          "why": "the one measured run - the only config that keeps global_batch=8 with it, micro_batch_size 8 + grad_accum 1 + compile - went out of memory at the 16 G [revised]"
+         },
+         {
+          "value": "grad_accum=1",
+          "before": {
+           "gain_pct": 76.0,
+           "sd_pct": 12.0,
+           "p_runs": 0.1,
+           "memory": {
+            "direction": "neutral",
+            "gib": null
+           }
+          },
+          "after": {
+           "gain_pct": 65.0,
+           "sd_pct": 25.0,
+           "p_runs": 0.05,
+           "memory": {
+            "direction": "neutral",
+            "gib": null
+           }
+          },
+          "why": "global_batch=8 leaves micro_batch_size 8 as its only partner, and that measured pairing went out of memory, so it runs only if memory is relieved by f [revised]"
+         },
+         {
+          "value": "compile=True",
+          "before": {
+           "gain_pct": 30.0,
+           "sd_pct": 22.0,
+           "p_runs": 0.85,
+           "memory": {
+            "direction": "spends",
+            "gib": 0.05
+           }
+          },
+          "after": {
+           "gain_pct": 30.0,
+           "sd_pct": 22.0,
+           "p_runs": 0.8,
+           "memory": {
+            "direction": "spends",
+            "gib": 0.05
+           }
+          },
+          "why": "it rode in the one measured run that went out of memory, but that footprint is the micro_batch_size 8 activations and the run never timed a step, so i [revised]"
+         }
+        ],
+        "outcome": "3 value(s) revised"
+       }
+      ]
+     },
+     "admissibility": {
+      "refused": 0,
+      "last": []
+     },
+     "explore": {
+      "version": "x1.1",
+      "off": [],
+      "limits": {
+       "contrarian": 2,
+       "repair": 2,
+       "stall": 2,
+       "radius_max": 3,
+       "revise": 2
+      },
+      "screens": {
+       "contrarian": 0,
+       "escape": 0,
+       "repair": 0
+      },
+      "counts": {
+       "contrarian": 0,
+       "escape": 0,
+       "repair": 0,
+       "warm_restarts": 0,
+       "restart_no_base": 0,
+       "momentum": 0,
+       "refused_repeat": 0,
+       "refused_trust": 0,
+       "refused_tabu": 0,
+       "matched": 0
+      },
+      "stall": {
+       "stalled": false,
+       "radius": 1,
+       "stalled_screens": 1,
+       "counting": true,
+       "full_screens": 4,
+       "best_gain_pct": 39.57,
+       "best_run": "c3",
+       "warm_restart_at": 4,
+       "improvements": [
+        {
+         "full_screen": 2,
+         "run": "c2",
+         "gain_pct": 21.1,
+         "over_pct": 21.1,
+         "previous": "c0",
+         "moved": [
+          "compile",
+          "grad_accum",
+          "micro_batch_size"
+         ]
+        },
+        {
+         "full_screen": 3,
+         "run": "c3",
+         "gain_pct": 39.57,
+         "over_pct": 15.26,
+         "previous": "c2",
+         "moved": []
+        }
+       ],
+       "momentum": null
+      },
+      "attribution": {
+       "off": false,
+       "needs_saver": [],
+       "excluded": [],
+       "conflicts": [],
+       "failures": 1
+      },
+      "decisions": [],
+      "refused": []
+     },
+     "steps": [
+      {
+       "screens_done": 0,
+       "pick": "experience",
+       "id": "experience|1",
+       "why": "the guide's 'max-batch-compile' configuration"
+      },
+      {
+       "screens_done": 1,
+       "pick": "guide",
+       "id": "guide|2",
+       "why": "the guide's 'balanced-batch4-compile' configuration"
+      },
+      {
+       "screens_done": 2,
+       "pick": "code ask",
+       "why": "a code screen"
+      },
+      {
+       "screens_done": 2,
+       "pick": "code",
+       "id": "patch|p3",
+       "why": "a code screen"
+      },
+      {
+       "screens_done": 3,
+       "pick": "tail",
+       "id": "tail|6",
+       "why": "llmopt's tail bundle on the incumbent"
+      },
+      {
+       "screens_done": 3,
+       "pick": "tail",
+       "id": "tail|7",
+       "why": "llmopt's tail bundle on the incumbent"
+      }
+     ],
+     "notes": [
+      "no run pack in the experience: no experience start",
+      "no usable experience source: start one is the guide's best configuration"
+     ]
+    }
+   },
+   "patches": {
+    "proven": [
+     {
+      "mechanism": "attention_cost() selects the naive quadratic attention: chunks = max(1, seq_len // 128) and cost = 0.02 * chunks * chunks / 4. At the frozen seq_len=512 (chunks=4) every sample is",
+      "site": "attention_cost",
+      "site_text": "kernels.attention_cost, called once from train.py main() before the step loop to build per_sample: at seq_len=512 it returns 0.02*4*4/4 = 0.08 time units per...",
+      "proof": {
+       "found": "0.02 * chunks * chunks / 4",
+       "set": "0.02 * chunks * chunks / 16 (fused chunk scan, 4x cheaper; 0.080 becomes 0.020 per sample at seq_len=512)"
+      },
+      "gain_pct": 15.26
+     }
+    ]
+   }
+  },
+  "incumbent": "c3",
+  "stop_numbers": null,
+  "stop_rule": null,
+  "ledger": [
+   {
+    "id": "experience|1",
+    "kind": "experience",
+    "mechanism": "micro_batch_size=8 + grad_accum=1 + compile=True",
+    "change": {
+     "micro_batch_size": 8,
+     "grad_accum": 1,
+     "compile": true
+    },
+    "patches": [],
+    "base": "c0",
+    "predicted_gain_pct": 63.85,
+    "sigma_pct": 19.17,
+    "p_feasible": 1.0,
+    "why_feasible": "the guide's 'max-batch-compile' configuration; the ledger: 5.7 +- 0.9 GiB per GPU, the line 15.7 of 16",
+    "plan": [
+     "full"
+    ],
+    "status": "oom",
+    "candidate": "c1",
+    "why": "completes: exit code 1, 0/24 updates; the log: RuntimeError: CUDA out of memory. Tried to allocate 23.0 GiB (toy model)"
+   },
+   {
+    "id": "guide|2",
+    "kind": "guide",
+    "mechanism": "micro_batch_size=4 + grad_accum=2 + compile=True",
+    "change": {
+     "micro_batch_size": 4,
+     "grad_accum": 2,
+     "compile": true
+    },
+    "patches": [],
+    "base": "c0",
+    "predicted_gain_pct": 60.09,
+    "sigma_pct": 15.66,
+    "p_feasible": 1.0,
+    "why_feasible": "the guide's 'balanced-batch4-compile' configuration; the ledger: 6.5 +- 0.9 GiB per GPU, the line 15.7 of 16",
+    "plan": [
+     "full"
+    ],
+    "status": "measured",
+    "candidate": "c2",
+    "measured_gain_pct": 21.1,
+    "moved": true
+   },
+   {
+    "id": "patch|p3",
+    "kind": "patch",
+    "mechanism": "review: kernels.py: attention_cost() selects the naive quadratic attention: chunks = max(1, seq_len // 128) and cost = 0.02 * chunks * chunks / 4. At the frozen seq_len=512 (chunks=4) every sample is ",
+    "change": {},
+    "patches": [
+     "p3"
+    ],
+    "base": "c2",
+    "predicted_gain_pct": 5.98,
+    "p_feasible": 0.95,
+    "plan": [
+     "probe",
+     "full"
+    ],
+    "status": "measured",
+    "site": "kernels.attention_cost, called once from train.py main() before the step loop to build per_sample: at seq_len=512 it returns 0.02*4*4/4 = 0.08 time units per sample and each update pays 0.286 of its 1",
+    "candidate": "c3",
+    "measured_gain_pct": 15.26,
+    "moved": true
+   },
+   {
+    "id": "patch|p4",
+    "kind": "patch",
+    "mechanism": "linear-attention scan in kernels.attention_cost: the per-sample attention charge becomes 0.005 instead of the naive quadratic chunk-pair cost 0.02 * chunks * chunks / 4 (0.08 per sample at the frozen ",
+    "change": {},
+    "patches": [
+     "p4"
+    ],
+    "base": "c2",
+    "predicted_gain_pct": 8.87,
+    "p_feasible": 0.95,
+    "plan": [
+     "probe",
+     "full"
+    ],
+    "status": "dropped",
+    "site": "kernels.py:attention_cost (its return feeds train.py main(): per_sample = {'fp32':1.0,'bf16':0.6,'fp8':0.45}[prec] * kernels.attention_cost(seq) * (0.85 if compile_ else 1.0) and then compute = per_sa",
+    "why": "its edit does not apply on c3 with ['p3']"
+   },
+   {
+    "id": "patch|p5",
+    "kind": "patch",
+    "mechanism": "recurrent state-pass attention kernel in kernels.attention_cost: the per-sample attention charge goes to 0.0 (no quadratic chunk scan at all)",
+    "change": {},
+    "patches": [
+     "p5"
+    ],
+    "base": "c2",
+    "predicted_gain_pct": 9.56,
+    "p_feasible": 0.85,
+    "plan": [
+     "probe",
+     "full"
+    ],
+    "status": "dropped",
+    "site": "kernels.py:attention_cost (called once per run from train.py main() before step 1; at the incumbent c2 its 0.08 per sample times the 0.85 compile factor is 0.286 of the 1.636 modelled units per update",
+    "why": "its edit does not apply on c3 with ['p3']"
+   },
+   {
+    "id": "tail|6",
+    "kind": "tail",
+    "mechanism": "fused_optimizer=True + workers=4 + precision=fp8 + compile=True + patch:p3",
+    "change": {
+     "fused_optimizer": true,
+     "workers": 4,
+     "precision": "fp8",
+     "compile": true
+    },
+    "patches": [
+     "p3"
+    ],
+    "base": "c3",
+    "predicted_gain_pct": 17.16,
+    "sigma_pct": 27.14,
+    "p_feasible": 0.3,
+    "why_feasible": "the ledger: 9.8 +- 1.0 GiB per GPU, the line 15.7 of 16; fused_optimizer=True + precision=fp8: declared a conflict by the prior",
+    "plan": [
+     "probe",
+     "full"
+    ],
+    "status": "numerics",
+    "candidate": "c5",
+    "why": "loss_within_tolerance: window-mean deviation 3.5000% (2.48575 vs 2.40169 over 3 updates; data order not verified); tolerance 3.00%"
+   },
+   {
+    "id": "tail|7",
+    "kind": "tail",
+    "mechanism": "precision=fp8 + compile=True + patch:p3",
+    "change": {
+     "precision": "fp8",
+     "compile": true
+    },
+    "patches": [
+     "p3"
+    ],
+    "base": "c3",
+    "predicted_gain_pct": 9.37,
+    "sigma_pct": 25.37,
+    "p_feasible": 1.0,
+    "why_feasible": "the ledger: 7.7 +- 0.8 GiB per GPU, the line 15.7 of 16",
+    "plan": [
+     "full"
+    ],
+    "status": "numerics",
+    "candidate": "c7",
+    "why": "loss_within_tolerance: window-mean deviation 3.5000% (1.86801 vs 1.80484 over 16 updates; data order not verified); tolerance 3.00%"
+   }
+  ],
+  "decisions": [],
+  "residual": {
+   "posterior_top": [
+    {
+     "value": "grad_accum=1",
+     "gain_pct": 65.0
+    },
+    {
+     "value": "micro_batch_size=8",
+     "gain_pct": 55.0
+    },
+    {
+     "value": "grad_accum=4",
+     "gain_pct": 47.15
+    },
+    {
+     "value": "grad_accum=2",
+     "gain_pct": 36.28
+    },
+    {
+     "value": "compile=true",
+     "gain_pct": 15.23
+    },
+    {
+     "value": "patch:p3=true",
+     "gain_pct": 15.16
+    }
+   ],
+   "observations": 3,
+   "queued_patches": 0
+  },
+  "confirmations": [],
+  "rechecks": [],
+  "noise": {
+   "mode": "measured",
+   "sigma_pair": 0.003239,
+   "pairs": [
+    7e-06
+   ],
+   "split_halves": [
+    -0.004275,
+    -0.004238,
+    -0.002169
+   ],
+   "split_halves_plain": [
+    -0.00074,
+    -0.004301,
+    -0.000346
+   ],
+   "split_halves_robust": [
+    -0.004275,
+    -0.004238,
+    -0.002169
+   ]
+  },
+  "fidelity_steps": {
+   "probe": 2,
+   "short": 13,
+   "full": 24
+  },
+  "multi_fidelity": true,
+  "early_abort": true
+ }
+}
