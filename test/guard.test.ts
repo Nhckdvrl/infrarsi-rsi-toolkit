@@ -75,8 +75,8 @@ describe("guard-answerer decide", () => {
       ["write_file", { file_path: path.join(REQ, "notes.txt"), content: "x" }, "something other than"],
       ["write_file", { file_path: path.join(ROOT, "answer.json"), content: "x" }, "something other than"],
       ["exec_command", { cmd: `python3 -c "print(1)"` }, "exec_command"],
-      ["exec_command", { cmd: `cat ${path.join(ROOT, "project", "train.py")}` }, "exec_command"],
-      ["exec_command", { cmd: `cat prompt.txt > ${path.join(ROOT, "copy.txt")}` }, "exec_command"],
+      ["exec_command", { cmd: `cat "${path.join(ROOT, "project", "train.py")}"` }, "exec_command"],
+      ["exec_command", { cmd: `cat prompt.txt > "${path.join(ROOT, "copy.txt")}"` }, "exec_command"],
       ["edit_file", { file_path: path.join(REQ, "answer.json") }, "may not use"],
       ["run_subagent", { prompt: "hi" }, "may not use"],
     ] as const) {
