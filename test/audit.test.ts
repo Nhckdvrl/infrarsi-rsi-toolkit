@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { guarded } from "./guarded.js";
 
 const SCRIPT = path.join(
   import.meta.dirname,
@@ -30,7 +31,7 @@ function trace(calls: [string, Record<string, unknown>][], tools = TOOLS, tokens
     });
   }
   lines.push({ type: "event_msg", payload: { type: "token_usage", session: { total: tokens } } });
-  return lines.map((l) => JSON.stringify(l)).join("\n");
+  return guarded(lines.map((l) => JSON.stringify(l)).join("\n"), REQ);
 }
 
 const CLEAN: [string, Record<string, unknown>][] = [
@@ -41,6 +42,40 @@ const CLEAN: [string, Record<string, unknown>][] = [
   ["write_file", { file_path: `${REQ}/answer.json`, content: "{}" }],
 ];
 
+describe("the guard's record in the Trace", () => {
+  const plain = (calls: [string, Record<string, unknown>][]) =>
+    [
+      { type: "session_meta", payload: { session_id: "s", workspace: REQ, source: "subagent" } },
+      { type: "event_msg", payload: { type: "tool_list_ready", tools: TOOLS.map((name) => ({ name })) } },
+      ...calls.map(([name, args], i) => ({
+        type: "model_msg",
+        payload: { type: "tool_call", name, arguments: JSON.stringify(args), tool_call_id: `c${i}` },
+      })),
+      ...calls.map((_, i) => ({ type: "event_msg", payload: { type: "approval_decision", decision: "allow", tool_call_id: `c${i}` } })),
+    ]
+      .map((l) => JSON.stringify(l))
+      .join("\n");
+
+  it("flags every call the guard did not decide, as in a run_subagent answerer or one without the guard", () => {
+    const res = audit(plain(CLEAN), REQ);
+    expect(res.ok).toBe(false);
+    expect(res.guard).toEqual({ allowed: 0, refused: 0, unguarded: 5 });
+    expect(res.violations).toContain("read_file has no decision of the infrarsi-answerer-guard hook");
+  });
+
+  it("marks a call the guard refused, and still discards the answer of a session that tried it", () => {
+    const call = ["read_file", { file_path: `${REQ}/../../train.py` }] as [string, Record<string, unknown>];
+    const res = audit(guarded(plain([call]).split("\n").slice(0, 3).join("\n"), REQ, "deny"), REQ);
+    expect(res.guard).toEqual({ allowed: 0, refused: 1, unguarded: 0 });
+    expect(res.violations).toEqual([`refused before it ran: read_file outside the request directory: ${REQ}/../../train.py`]);
+  });
+
+  it("flags a session whose Workspace is not the request directory", () => {
+    const text = trace(CLEAN).replace(`"workspace":"${REQ}"`, '"workspace":"/r/ws"');
+    expect(audit(text, REQ).violations).toEqual(["the session's Workspace /r/ws is not the request directory"]);
+  });
+});
+
 describe("auditing an answerer session", () => {
   it("passes a session that only read the request and wrote its answer, and reports its tokens", () => {
     expect(audit(trace(CLEAN), REQ)).toEqual({
@@ -48,6 +83,8 @@ describe("auditing an answerer session", () => {
       tools: TOOLS,
       calls: 5,
       discarded_calls: 0,
+      guard: { allowed: 5, refused: 0, unguarded: 0 },
+      source: "cli",
       tokens: 1234,
       violations: [],
       shell: "bash",
@@ -245,10 +282,10 @@ describe("auditing an answerer session", () => {
     }
   });
 
-  it("reports the SHA-256 of itself and of the viewer", () => {
+  it("reports the SHA-256 of itself, the guard and the viewer", () => {
     const hashes = scriptHashes();
     const dir = path.dirname(SCRIPT);
-    for (const f of ["audit-answerer.mjs", "print-request.mjs"]) {
+    for (const f of ["audit-answerer.mjs", "guard-answerer.mjs", "print-request.mjs"]) {
       expect(hashes[f]).toBe(
         createHash("sha256")
           .update(readFileSync(path.join(dir, f)))
@@ -269,6 +306,7 @@ describe("auditing an answerer session", () => {
       expect(JSON.parse(ok.stdout).ok).toBe(true);
       expect(Object.keys(JSON.parse(ok.stdout).scripts_sha256)).toEqual([
         "audit-answerer.mjs",
+        "guard-answerer.mjs",
         "print-request.mjs",
       ]);
       const no = spawnSync(process.execPath, [SCRIPT, bad, REQ], { encoding: "utf8" });

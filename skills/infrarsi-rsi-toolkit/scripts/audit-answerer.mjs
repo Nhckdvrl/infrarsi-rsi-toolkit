@@ -795,43 +795,57 @@ export function checkCommand(cmd, dir, env = { platform: process.platform, shell
   return [...new Set(problems)];
 }
 
-export function audit(traceText, requestDir, answerName = "answer.json") {
-  const env = sessionEnv(traceText);
+/**
+ * The problems of one tool call of an answerer whose request directory is `requestDir` and whose
+ * answer file is `answerName`: an empty list when the call keeps to the answerer's rules. The
+ * same check runs twice: before the call runs, in the answerer's pre_tool_use guard
+ * (guard-answerer.mjs), and afterwards on the Trace, in audit().
+ */
+export function checkCall(name, argumentsJson, requestDir, answerName, env) {
   const P = pathsFor(requestDir, env);
   const dir = P.resolve(requestDir, ".");
-  const answer = P.resolve(dir, answerName);
+  let args;
+  try {
+    args = JSON.parse(argumentsJson ?? "{}");
+  } catch {
+    return [`${name}: arguments are not JSON`];
+  }
+  if (args === null || typeof args !== "object") return [`${name}: arguments are not an object`];
+  if (name === "read_file") {
+    // Reading the viewer itself (to see how to call it) shows no project data.
+    if (!P.inside(args.file_path ?? "") && !VIEWER.test(args.file_path ?? ""))
+      return [`read_file outside the request directory: ${args.file_path}`];
+  } else if (name === "write_file") {
+    if (P.resolve(dir, args.file_path ?? "") !== P.resolve(dir, answerName))
+      return [`write_file to something other than ${answerName}: ${args.file_path}`];
+  } else if (name === "exec_command") {
+    return checkCommand(String(args.cmd ?? ""), requestDir, env).map((p) => `exec_command: ${p}`);
+  } else {
+    return [`called ${name}, which the answerer may not use`];
+  }
+  return [];
+}
+
+export const GUARD = "infrarsi-answerer-guard";
+
+export function audit(traceText, requestDir, answerName = "answer.json") {
+  const env = sessionEnv(traceText);
   const violations = [];
   let tools = null;
-  let calls = 0;
-  let discarded = 0;
   let tokens = null;
-  const check = (p) => {
-    calls += 1;
-    let args;
-    try {
-      args = JSON.parse(p.arguments ?? "{}");
-    } catch {
-      violations.push(`${p.name}: arguments are not JSON`);
-      return;
-    }
-    if (p.name === "read_file") {
-      // Reading the viewer itself (to see how to call it) shows no project data.
-      if (!P.inside(args.file_path ?? "") && !VIEWER.test(args.file_path ?? ""))
-        violations.push(`read_file outside the request directory: ${args.file_path}`);
-    } else if (p.name === "write_file") {
-      if (P.resolve(dir, args.file_path ?? "") !== answer)
-        violations.push(`write_file to something other than ${answerName}: ${args.file_path}`);
-    } else if (p.name === "exec_command") {
-      for (const problem of checkCommand(String(args.cmd ?? ""), requestDir, env))
-        violations.push(`exec_command: ${problem}`);
-    } else {
-      violations.push(`called ${p.name}, which the answerer may not use`);
-    }
-  };
+  let workspace = null;
+  let source = null;
   // Tool calls are checked per model request: a request that ended other than "completed" (a
   // dropped stream the harness retried) ran none of its calls, which may be cut off mid-way; they
   // are counted in `discarded_calls`, not checked. Calls of a request with no end are checked.
+  const checked = [];
+  let discarded = 0;
   let pending = [];
+  // Before a call runs, PenguinHarness consults the pre_tool_use hooks, then the approval: the
+  // hook event right before a call's approval_decision is that call's guard answer.
+  const guard = new Map();
+  const approval = new Map();
+  let lastHook = null;
   for (const line of traceText.split("\n")) {
     if (!line.trim()) continue;
     let rec;
@@ -842,18 +856,43 @@ export function audit(traceText, requestDir, answerName = "answer.json") {
       continue;
     }
     const p = rec.payload ?? {};
+    if (rec.type === "session_meta") {
+      workspace ??= typeof p.workspace === "string" ? p.workspace : null;
+      source ??= typeof p.source === "string" ? p.source : null;
+    }
     if (p.type === "tool_list_ready") tools = (p.tools ?? []).map((t) => t.name);
     if (p.type === "token_usage" && typeof p.session?.total === "number") tokens = p.session.total;
     if (p.type === "request_begin") {
-      pending.forEach(check);
+      checked.push(...pending);
       pending = [];
     } else if (p.type === "request_end") {
-      if (p.status === undefined || p.status === "completed") pending.forEach(check);
+      if (p.status === undefined || p.status === "completed") checked.push(...pending);
       else discarded += pending.length;
       pending = [];
     } else if (p.type === "tool_call") pending.push(p);
+    else if (p.type === "hook" && p.hook === "pre_tool_use") lastHook = p;
+    else if (p.type === "approval_decision") {
+      if (lastHook?.name === GUARD) guard.set(p.tool_call_id, lastHook.decision);
+      approval.set(p.tool_call_id, p.decision);
+      lastHook = null;
+    }
   }
-  pending.forEach(check);
+  checked.push(...pending);
+  const counts = { allowed: 0, refused: 0, unguarded: 0 };
+  for (const p of checked) {
+    const ran = approval.get(p.tool_call_id) === "allow";
+    const problems = checkCall(p.name, p.arguments, requestDir, answerName, env);
+    // A refused call did not run, but it is still what the session tried: its answer is discarded.
+    violations.push(...problems.map((v) => (ran || !approval.has(p.tool_call_id) ? v : `refused before it ran: ${v}`)));
+    if (guard.get(p.tool_call_id) === "allow") counts.allowed += 1;
+    else if (guard.get(p.tool_call_id) === "deny") counts.refused += 1;
+    if (!guard.has(p.tool_call_id)) {
+      counts.unguarded += 1;
+      violations.push(`${p.name} has no decision of the ${GUARD} hook`);
+    } else if (ran && guard.get(p.tool_call_id) !== "allow") {
+      violations.push(`${p.name} ran although the ${GUARD} hook refused it`);
+    }
+  }
   if (tools === null) {
     violations.push("the Trace records no tool list");
   } else {
@@ -863,13 +902,18 @@ export function audit(traceText, requestDir, answerName = "answer.json") {
         `was offered tools beyond read_file, write_file and exec_command: ${extra.join(", ")}`,
       );
   }
+  const P = pathsFor(requestDir, env);
+  if (workspace === null || P.resolve(workspace, ".") !== P.resolve(requestDir, "."))
+    violations.push(`the session's Workspace ${workspace} is not the request directory`);
   return {
     ok: violations.length === 0,
     tools,
-    calls,
+    calls: checked.length,
     discarded_calls: discarded,
+    guard: counts,
+    source,
     tokens,
-    violations,
+    violations: [...new Set(violations)],
     shell: env.shell,
     platform: env.platform,
   };
@@ -923,10 +967,10 @@ export function findSession(tracesDir, requestDir) {
   return { session, files };
 }
 
-/** SHA-256 of this script and of the viewer beside it, so a run can show that neither changed. */
+/** SHA-256 of this script, the guard and the viewer beside it, so a run can show that none changed. */
 export function scriptHashes(dir = path.dirname(fileURLToPath(import.meta.url))) {
   const out = {};
-  for (const f of ["audit-answerer.mjs", "print-request.mjs"]) {
+  for (const f of ["audit-answerer.mjs", "guard-answerer.mjs", "print-request.mjs"]) {
     try {
       out[f] = createHash("sha256")
         .update(readFileSync(path.join(dir, f)))

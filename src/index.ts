@@ -13,7 +13,7 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
         title: "InfraRSI RSI Toolkit",
         titleZh: "InfraRSI 自进化工具包",
         descriptionZh:
-          "InfraRSI RSI 工具包：按固定 commit 运行上游 InfraRSI 引擎，每个搜索请求交给新的子智能体回答，只报告与原训练任务对照验证通过的提速改动。",
+          "InfraRSI RSI 工具包：按固定 commit 运行上游 InfraRSI 引擎，每个搜索请求交给一个新的、受限的回答会话，只报告与原训练任务对照验证通过的提速改动。",
         shortDescription: "InfraRSI RSI Toolkit: a faster training job, verified.",
         shortDescriptionZh: "InfraRSI RSI 工具包：验证过的训练提速。",
         category: "rsi",

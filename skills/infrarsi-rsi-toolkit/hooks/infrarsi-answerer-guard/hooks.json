@@ -1,0 +1,6 @@
+{
+  "name": "infrarsi-answerer-guard",
+  "description": "InfraRSI answerer guard: before each tool call of the answerer, refuses every call that leaves its request (a read outside the request directory, a write other than the answer file, a command that does more than print request files). Install it on the infrarsi_answerer Agent only, with guard-answerer.mjs and audit-answerer.mjs from the toolkit's scripts/ beside this file.",
+  "version": "2026.12.07.1",
+  "pre_tool_use": [{ "command": "guard-answerer.mjs", "timeout": 20 }]
+}

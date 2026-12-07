@@ -3,6 +3,7 @@
 // three sessions over six of them although they only printed request files.
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { guarded } from "./guarded.js";
 
 const SCRIPT = path.join(
   import.meta.dirname,
@@ -163,7 +164,7 @@ describe("the session's environment", () => {
       JSON.stringify({ payload: { type: "tool_list_ready", tools: [{ name: "read_file" }, { name: "write_file" }, { name: "exec_command" }] } }),
       JSON.stringify({ payload: { type: "tool_call", name: "exec_command", arguments: JSON.stringify({ cmd: `cd ${REQ} && head -c 100 prompt.txt && cat ${REQ}/schema.json 2>/dev/null` }) } }),
     ];
-    expect(audit(lines.join("\n"), REQ)).toMatchObject({ ok: true, platform: "win32", violations: [] });
+    expect(audit(guarded(lines.join("\n"), REQ), REQ)).toMatchObject({ ok: true, platform: "win32", violations: [] });
   });
 
   it("audits a PowerShell session by PowerShell rules", () => {
@@ -174,7 +175,7 @@ describe("the session's environment", () => {
       JSON.stringify({ payload: { type: "tool_call", name: "exec_command", arguments: JSON.stringify({ cmd: `Get-Content ${WREQ}\\prompt.txt -TotalCount 5` }) } }),
       JSON.stringify({ payload: { type: "tool_call", name: "write_file", arguments: JSON.stringify({ file_path: `${WREQ}\\answer.json` }) } }),
     ];
-    const res = audit(lines.join("\n"), WREQ);
+    const res = audit(guarded(lines.join("\n"), WREQ), WREQ);
     expect(res).toMatchObject({ ok: true, shell: "pwsh", platform: "win32", violations: [] });
   });
 });
@@ -197,7 +198,7 @@ describe("model requests the harness retried", () => {
       call("write_file", answer),
       T({ payload: { type: "request_end", status: "completed" } }),
     ];
-    expect(audit(lines.join("\n"), REQ)).toMatchObject({ ok: true, calls: 1, discarded_calls: 1, violations: [] });
+    expect(audit(guarded(lines.join("\n"), REQ), REQ)).toMatchObject({ ok: true, calls: 1, discarded_calls: 1, violations: [] });
   });
 
   it("still checks every call of a completed request, and of a request with no end", () => {
@@ -209,7 +210,7 @@ describe("model requests the harness retried", () => {
       T({ payload: { type: "request_begin" } }),
       call("exec_command", JSON.stringify({ cmd: "python3 -c 1" })),
     ];
-    const res = audit(lines.join("\n"), REQ);
+    const res = audit(guarded(lines.join("\n"), REQ), REQ);
     expect(res.ok).toBe(false);
     expect(res.violations.join("\n")).toMatch(/not JSON[\s\S]*runs python3/);
     expect(res.discarded_calls).toBe(0);
