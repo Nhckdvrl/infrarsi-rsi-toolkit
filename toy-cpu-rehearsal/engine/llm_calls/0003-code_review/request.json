@@ -1,0 +1,151 @@
+{
+ "system": "You review the code of one training job for InfraRSI, which makes the job faster without changing\nit: speed (time per update of the fixed workload) is the only objective. Read the files you may patch (`code.mutable`)\nand the read-only ones (`code.readable`) next to the reference run's receipt and the knobs the search already changes.\nList the costs in the code that make an update slower than it needs to be: host-device syncs, per-step allocations or\ncache flushes, slow kernels or attention implementations chosen in code, Python loops over tensors, unfused\nelement-wise work, data work on the critical path, needless copies. For each give the file, the issue, the knob that\nalready reaches it (null when none does) and, when only code reaches it, the change, either as `edits`, a list of {\"file\", \"old\", \"new\"} where `old` is an exact excerpt of the shown text that\noccurs once in the file, or as `patch` = {\"<path of the file>\": \"<its complete new text>\"}, not both. A `patch` with\na file's complete text only for a file NOT listed in `code.edits_only`: those files are long, and a reply that writes\none out in full is cut at the output limit and lost - change them with `edits`. Keep a patch small and keep the\ncomputation the same: frozen files, the model, the data, the loss and the optimizer's arithmetic must not change, and\ncode that measures, logs, limits or simulates time, memory or the workload (timers, sleeps, log lines, counters, caps)\nis not a cost: never change it.\nWith a change give your predicted speed gain in percent, your uncertainty in percent and the probability that it runs\n(null without a change).\nThen decide: verdict \"patch\" when at least one finding needs a code change worth a test run, else \"no_patch\" (the\nsearch then changes knobs only), and say why in `summary`. Reply with exactly one JSON object: {\"verdict\", \"summary\",\n\"findings\": [{\"file\", \"issue\", \"knob\", \"edits\", \"patch\", \"predicted_gain_pct\", \"uncertainty_pct\", \"p_feasible\",\n\"change_class\"}]} (change_class: \"execution\", \"numerics\" or \"algorithmic\", as for hypotheses).\nSITE: before a patch, find its site - the function or kernel path whose time it removes and the evidence that it dominates\n(a log note, a phase, an allocation size) - give it as `site`, and the smallest patch that removes that cost (the search\nweighs the expected gain per changed line).\nPROOF: every patch prints two greppable lines - when it installs, `[infrarsi-patch] <site>: found <what it found> -> set\n<what it set>`, and the first time the patched code runs, `[infrarsi-patch] <site>: active` - and quotes in\n`evidence_note` the job-log note it removes, if any, as the log prints it (`job_log_notes`). Its probe runs a few\nupdates; if the patched code first runs later, give `active_from_update` (the update, 1 to 8: code that first runs later\ncannot be proven). After its probe a patch is inert - no full run; it comes back in `inert_patches` with the reason, the\nlines it printed and its code - when a line is missing, when found equals set, or when the note it quotes is still\nreported after it installed.\nPrint `active` only after the new code path has run - not on entering a wrapper that may still hand the call back. When\nyour replacement hands a call back to the original (an argument, a shape or a mode it does not handle), print once per\nprocess `[infrarsi-patch] <site>: deferred (<which argument or condition>)`: an installation whose calls all went\nback is inert with that reason, and a note still reported after `active` means it defers on some calls.\nWARM-UP: a probe's updates after the second are compared with its base's same updates; much slower ones, on a\nconfiguration that may spend memory, end the move without a full run. If your change needs more updates to reach its\nspeed (compiling, autotuning), give `warmup_updates`: how many (1 to 6; a larger value is not supported and is ignored).\nMEMORY: give each finding with a change `memory`: {\"direction\": \"frees\" | \"spends\" | \"neutral\" | \"unknown\", \"gib\": the GiB per GPU it\nfrees or adds relative to the incumbent, null when you cannot say} - the search reads what fits from it and from the runs.",
+ "prompt": "{\"task\": {\"task_id\": \"toy-cpu\", \"env\": \"project\", \"arm\": null, \"metric\": {\"name\": \"step_time_s\", \"direction\": \"min\"}, \"action_space\": \"knobs+patch\", \"layers\": [\"L0\", \"L1\"], \"knobs\": {\"micro_batch_size\": {\"enum\": [1, 2, 4, 8], \"type\": \"integer\"}, \"grad_accum\": {\"enum\": [1, 2, 4, 8], \"type\": \"integer\"}, \"fused_optimizer\": {\"type\": \"boolean\"}, \"workers\": {\"enum\": [1, 2, 4], \"type\": \"integer\"}, \"precision\": {\"enum\": [\"fp32\", \"bf16\", \"fp8\"], \"type\": \"string\"}, \"compile\": {\"type\": \"boolean\"}}, \"mutable_files\": [\"kernels.py\"], \"read_only_files\": [\"config.yaml\", \"train.py\"], \"max_patch_lines\": 300, \"budget\": {\"screens\": 12, \"llm_tokens\": 9007199254740991, \"wall_seconds\": 1800.0, \"gpu_hours\": 9007199254740991.0, \"llm_usd\": null, \"target_speedup\": null, \"target_mfu\": null}, \"facts\": {\"hardware\": {\"gpus\": 1, \"memory_gib\": 16, \"gpu_type\": null, \"nodes\": 1, \"interconnect\": {\"intra\": \"nvlink\"}}, \"workload\": {\"steps\": 24, \"window\": [9, 24]}, \"project\": \"toy-cpu\", \"tolerance\": 0.03}, \"contract\": \"Training project toy-cpu (1 GPU(s)). Goal: minimize the time per training update of this exact job; speed is the only objective. The verifier runs every candidate and checks the correctness checklist against the reference run (the user's current configuration); the loss must stay within 3.0% of the reference. Workload invariants that must not change: global_batch = 8. Only the listed knobs and mutable files may change; frozen files never. Instructions elsewhere that name Megatron-Core, L0 schema keys or runtime/overlays do not apply here; this contract does.\", \"reference_config\": {\"micro_batch_size\": 1, \"grad_accum\": 8, \"fused_optimizer\": false, \"workers\": 1, \"precision\": \"fp32\", \"compile\": false}, \"tolerance\": 0.03, \"workload_invariants\": {\"global_batch\": 8}, \"constraints\": [], \"hardware\": {\"gpus\": 1, \"memory_gib\": 16, \"gpu_type\": null, \"nodes\": 1, \"interconnect\": {\"intra\": \"nvlink\"}}}, \"reference\": {\"id\": \"c2\", \"config\": {\"micro_batch_size\": 4, \"grad_accum\": 2, \"fused_optimizer\": false, \"workers\": 1, \"precision\": \"fp32\", \"compile\": true}, \"receipt\": {\"id\": {\"attempt_id\": \"a02b358c84423\", \"purpose\": \"screen\", \"valid\": true, \"judge_valid\": null, \"invalid_reasons\": []}, \"verdict\": {\"valid\": true, \"reasons\": [], \"step_time\": 0.016597872570855543, \"reward\": 0.19140950503657678}, \"metric\": {\"name\": \"step_time_s\", \"value\": 0.016597872570855543, \"direction\": \"min\"}, \"guards\": {\"rejections\": [], \"reports\": []}, \"phases\": {\"materialize\": 0.006, \"run\": 1.071, \"total\": 1.254}, \"cost\": {\"gpu_seconds\": 0.911, \"wall_seconds\": 1.254, \"accounting_complete\": true}}}, \"code\": {\"mutable\": {\"kernels.py\": \"\\\"\\\"\\\"Mutable 'kernel' module of the toy: the search may patch it.\\\"\\\"\\\"\\n\\n\\ndef attention_cost(seq_len: int) -> float:\\n    \\\"\\\"\\\"Modelled time per sample of the attention kernel (naive: quadratic chunks).\\\"\\\"\\\"\\n    chunks = max(1, seq_len // 128)\\n    return 0.02 * chunks * chunks / 4\\n\"}, \"readable\": {\"config.yaml\": \"train:\\n  micro_batch_size: 1\\n  grad_accum: 8\\n  fused_optimizer: false\\n  workers: 1\\n  precision: fp32\\ndata:\\n  seq_len: 512\\noptim:\\n  lr: 0.001\\n\", \"train.py\": \"\\\"\\\"\\\"A CPU-only toy 'training job' for InfraRSI's tests and the quickstart: no framework, no GPU, a few seconds.\\n\\nIt sleeps for a modelled step time (knobs: micro-batch size, fused optimizer, data workers, precision, compile, the\\nattention kernel in kernels.py) and prints one log line per update. Loss and gradient norm follow a fixed curve of the\\ndata, so the reference and a correct candidate agree; lossy precision moves them. A fake memory model OOMs large\\nmicro-batches.\\n\\\"\\\"\\\"\\nimport argparse\\nimport json\\nimport math\\nimport os\\nimport random\\nimport time\\n\\nimport yaml\\n\\nimport kernels\\nfrom loss import loss_of\\n\\nMEMORY_CAP_GIB = 16.0\\nSCALE = float(os.environ.get('TOY_TIME_SCALE', '0.01'))        # seconds per modelled time unit\\n\\n\\ndef main():\\n    ap = argparse.ArgumentParser()\\n    ap.add_argument('--config', required=True)\\n    ap.add_argument('--steps', type=int, default=30)\\n    ap.add_argument('--save')\\n    ap.add_argument('--save-at', type=int)\\n    ap.add_argument('--load')\\n    ap.add_argument('--workers', type=int)\\n    ap.add_argument('--compile', action='store_true')\\n    a = ap.parse_args()\\n    cfg = yaml.safe_load(open(a.config, encoding='utf-8'))\\n    t = cfg['train']\\n    mbs, ga, prec = int(t['micro_batch_size']), int(t['grad_accum']), t.get('precision', 'fp32')\\n    workers = a.workers if a.workers is not None else int(t.get('workers', 1))\\n    compile_ = a.compile or bool(t.get('compile', False))\\n    seq = int(cfg['data']['seq_len'])\\n    mem = 3.0 + 2.5 * mbs * (0.6 if prec != 'fp32' else 1.0)\\n    if mem > MEMORY_CAP_GIB:\\n        raise SystemExit(f'RuntimeError: CUDA out of memory. Tried to allocate {mem:.1f} GiB (toy model)')\\n    if compile_:\\n        time.sleep(20 * SCALE)                                  # compile warm-up before step 1\\n    start, state = 1, {'w': 1.0}\\n    if a.load:\\n        ck = json.load(open(os.path.join(a.load, 'ckpt.json'), encoding='utf-8'))\\n        start, state = ck['step'] + 1, ck['state']\\n    probe = os.environ.get('INFRARSI_PROBE')\\n    pf = open(probe, 'a', encoding='utf-8') if probe else None\\n    per_sample = {'fp32': 1.0, 'bf16': 0.6, 'fp8': 0.45}[prec] * kernels.attention_cost(seq) * (0.85 if compile_ else 1.0)\\n    for step in range(start, a.steps + 1):\\n        rng = random.Random(1000 + step)                        # the data of this update (same for every config)\\n        batch = [rng.random() for _ in range(mbs * ga)]\\n        compute = per_sample * mbs * ga / (0.7 + 0.3 * min(mbs, 4))\\n        data = max(0.0, 0.6 - 0.15 * workers)\\n        optim = 0.3 if t.get('fused_optimizer') else 0.9\\n        jitter = 1 + 0.01 * math.sin(step * 1.7)\\n        time.sleep((compute + data + optim) * jitter * SCALE)\\n        loss, gn = loss_of(step, batch, prec)\\n        lr = float(cfg['optim']['lr']) * min(1.0, step / 10) * (1 - (step - 1) / a.steps)   # warm-up, then linear decay\\n        state['w'] = state['w'] * 0.999 + lr\\n        tokens = mbs * ga * seq\\n        print(f'step {step} | loss {loss:.6f} | grad_norm {gn:.6f} | lr {lr:.6e} | tokens {tokens} | mem {mem:.2f}GiB',\\n              flush=True)\\n        if pf:\\n            pf.write(json.dumps({'step': step, 't': time.time(), 'loss': loss, 'grad_norm': gn, 'lr': lr,\\n                                 'tokens': tokens, 'data': f'{hash(tuple(batch)) & 0xffffffffffff:012x}'}) + '\\\\n')\\n            pf.flush()\\n        if a.save and a.save_at == step:\\n            os.makedirs(a.save, exist_ok=True)\\n            json.dump({'step': step, 'state': state, 'precision': prec}, open(os.path.join(a.save, 'ckpt.json'), 'w', encoding='utf-8'))\\n            print(f'saved checkpoint at step {step}', flush=True)\\n            return\\n    print('training done', flush=True)\\n\\n\\nif __name__ == '__main__':\\n    main()\\n\"}}}",
+ "schema": {
+  "type": "object",
+  "required": [
+   "verdict",
+   "findings"
+  ],
+  "properties": {
+   "verdict": {
+    "type": "string",
+    "enum": [
+     "patch",
+     "no_patch"
+    ]
+   },
+   "summary": {
+    "type": "string"
+   },
+   "findings": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "required": [
+      "file",
+      "issue"
+     ],
+     "properties": {
+      "file": {
+       "type": "string"
+      },
+      "issue": {
+       "type": "string"
+      },
+      "knob": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "edits": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "object",
+        "required": [
+         "file",
+         "old",
+         "new"
+        ],
+        "properties": {
+         "file": {
+          "type": "string"
+         },
+         "old": {
+          "type": "string"
+         },
+         "new": {
+          "type": "string"
+         }
+        }
+       }
+      },
+      "patch": {
+       "type": [
+        "object",
+        "null",
+        "string"
+       ]
+      },
+      "predicted_gain_pct": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "uncertainty_pct": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "p_feasible": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "change_class": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "memory": {
+       "type": [
+        "object",
+        "null"
+       ],
+       "properties": {
+        "direction": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "gib": {
+         "type": [
+          "number",
+          "null"
+         ]
+        }
+       }
+      },
+      "site": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "evidence_note": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "active_from_update": {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "minimum": 1,
+       "maximum": 8
+      },
+      "warmup_updates": {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "minimum": 1,
+       "maximum": 6
+      }
+     }
+    }
+   }
+  }
+ }
+}

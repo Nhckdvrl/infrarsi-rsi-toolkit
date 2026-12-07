@@ -1,0 +1,61 @@
+18:22:00 [infrarsi] toy-cpu-20261207-092200: reference run of the current configuration (progress: $RUN/ws/.infrarsi/runs/toy-cpu-20261207-092200/run.log)
+18:22:00 toy-cpu-20261207-092200/c0: reference -> $BENCH/venv/bin/python train.py --config config.yaml --steps 24 --workers 1
+18:22:01 toy-cpu-20261207-092200/c0: reference: peak memory unknown - no process wrote it (a full run reads it at its interpreter exit only)
+18:22:01 toy-cpu-20261207-092200/c0: reference exit=0 step_time=0.02009928080951795
+18:22:01 [infrarsi] the log shows no phases: one short profiled run of the reference configuration
+18:22:01 toy-cpu-20261207-092200/c0: profile -> export PYTHONPATH=$RUN/ws/.infrarsi/runs/toy-cpu-20261207-092200/attempts/toy-cpu-20261207-092200/c0-profile-afbd6613/tree/.infrarsi_profhook"${PYTHONPATH:+:$PYTHONPATH}" && $BENCH/venv/bin/python train.py --config config.yaml --steps 11 --workers 1
+18:22:04 toy-cpu-20261207-092200/c0: profile: peak memory unknown - no process wrote it (a full run reads it at its interpreter exit only)
+18:22:04 toy-cpu-20261207-092200/c0: profile exit=0 step_time=0.020014543493743986
+18:22:04 [infrarsi] profile run: no phases (no phases.json: the hook did not load - the job may not use PyTorch, or it sets PYTHONPATH without keeping it)
+18:22:04 [infrarsi] experience: 11 packs; evidence for the 6 knob moves of this project: covered 0, null 0, partial 0, none 6; no mechanism known for micro_batch_size, grad_accum, fused_optimizer, workers (knobs.<name>.mechanism / states)
+18:22:04 [infrarsi] search: strategy bcomp; budget 4 full runs, 2 h, no GPU-hour cap, no token cap; model deepseek-flash, capability 0.50 (inferred from the model name)
+18:22:04 [infrarsi] code patches on: the search may edit kernels.py; frozen: loss.py
+18:22:04 [infrarsi] Ctrl-C stops the search and re-verifies the best candidate so far; Ctrl-C again stops without that
+18:25:51 toy-cpu-20261207-092200/c1: screen -> $BENCH/venv/bin/python train.py --config config.yaml --steps 24 --workers 1 --compile
+18:25:52 toy-cpu-20261207-092200/c1: screen: peak memory unknown - no process wrote it (a full run reads it at its interpreter exit only)
+18:25:52 toy-cpu-20261207-092200/c1: screen exit=1 step_time=None
+18:25:52 [infrarsi] run 1 of 4: c1: invalid (completes): exit code 1, 0/24 updates; the log: RuntimeError: CUDA out of memory. Tried to allocate 23.0 GiB (toy model); nothing faster than the reference so far
+18:25:52 [search] bcomp: micro_batch_size=8 + grad_accum=1 + compile=True -> invalid (completes: exit code 1, 0/24 updates; the log: RuntimeError: CUDA out of memory. Tried to allocate 23.0 GiB (toy model))
+18:27:29 toy-cpu-20261207-092200/c2: screen -> $BENCH/venv/bin/python train.py --config config.yaml --steps 24 --workers 1 --compile
+18:27:30 toy-cpu-20261207-092200/c2: screen: peak memory unknown - no process wrote it (a full run reads it at its interpreter exit only)
+18:27:31 toy-cpu-20261207-092200/c2: screen exit=0 step_time=0.016597872570855543
+18:27:31 [infrarsi] run 2 of 4: c2: valid, 0.0166 s per update (x1.211 vs the reference); the best so far
+18:27:31 [search] bcomp: micro_batch_size=4 + grad_accum=2 + compile=True -> screened, +19.14 % vs its base -> new incumbent
+18:32:12 [search] code review: patch, 6 findings, 1 patches queued (kernels.py): One cost is code-only: kernels.attention_cost models the attention kernel as naive quadratic chunk pairs (0.02 * chunks * chunks / 4, chunks = 4 at the frozen seq_len=512), so every sample is charged 
+18:35:55 toy-cpu-20261207-092200/c3: probe -> $BENCH/venv/bin/python train.py --config config.yaml --steps 24 --workers 1 --compile
+18:35:56 toy-cpu-20261207-092200/c3: probe: peak memory unknown - no process wrote it (a full run reads it at its interpreter exit only)
+18:35:56 toy-cpu-20261207-092200/c3: probe stopped as planned after 3 updates (exit=-15 from the stop) step_time=0.014265768462792039
+18:35:56 [infrarsi] probe run of c3 (3 updates): valid, 0.01427 s per update (x1.409 vs the reference); best so far c2 (x1.211 vs the reference)
+18:35:56 toy-cpu-20261207-092200/c3: screen -> $BENCH/venv/bin/python train.py --config config.yaml --steps 24 --workers 1 --compile
+18:35:57 toy-cpu-20261207-092200/c3: screen: peak memory unknown - no process wrote it (a full run reads it at its interpreter exit only)
+18:35:57 toy-cpu-20261207-092200/c3: screen exit=0 step_time=0.014400776490219869
+18:35:57 [infrarsi] run 3 of 4: c3: valid, 0.0144 s per update (x1.396 vs the reference); the best so far
+18:35:57 [search] bcomp: review: kernels.py: attention_cost() selects the naive quadratic attention: chunks = max(1, seq_len // 128) and cost = 0 -> screened, +14.20 % vs its base -> new incumbent
+18:35:57 toy-cpu-20261207-092200/c5: probe -> $BENCH/venv/bin/python train.py --config config.yaml --steps 24 --workers 4 --compile
+18:35:58 toy-cpu-20261207-092200/c5: probe: peak memory unknown - no process wrote it (a full run reads it at its interpreter exit only)
+18:35:58 toy-cpu-20261207-092200/c5: probe stopped as planned after 3 updates (exit=-15 from the stop) step_time=0.0036984734470024705
+18:35:58 [infrarsi] probe run of c5 (3 updates): invalid (loss_within_tolerance): window-mean deviation 3.5000% (2.48575 vs 2.40169 over 3 updates; data order not verified); tolerance 3.00%; best so far c3 (x1.396 vs the reference)
+18:35:58 [search] bcomp: fused_optimizer=True + workers=4 + precision=fp8 + compile=True + patch:p3 -> infeasible (loss_within_tolerance: window-mean deviation 3.5000% (2.48575 vs 2.40169 over 3 updates; data order not verified); tolerance 3.00%)
+18:35:58 toy-cpu-20261207-092200/c7: screen -> $BENCH/venv/bin/python train.py --config config.yaml --steps 24 --workers 1 --compile
+18:35:59 toy-cpu-20261207-092200/c7: screen: peak memory unknown - no process wrote it (a full run reads it at its interpreter exit only)
+18:35:59 toy-cpu-20261207-092200/c7: screen exit=0 step_time=0.014240210191928782
+18:35:59 [infrarsi] run 4 of 4: c7: invalid (loss_within_tolerance): window-mean deviation 3.5000% (1.86801 vs 1.80484 over 16 updates; data order not verified); tolerance 3.00%; best so far c3 (x1.396 vs the reference)
+18:35:59 [search] bcomp: precision=fp8 + compile=True + patch:p3 -> invalid (loss_within_tolerance: window-mean deviation 3.5000% (1.86801 vs 1.80484 over 16 updates; data order not verified); tolerance 3.00%)
+18:35:59 [infrarsi] 💾 Resume: infrarsi run --resume $RUN/ws/.infrarsi/runs/toy-cpu-20261207-092200 --screens TOTAL (TOTAL includes completed runs; increase other exhausted caps too)
+18:35:59 [infrarsi] promotion: fresh re-runs of the fastest valid candidates against the reference
+18:35:59 toy-cpu-20261207-092200/c0: rescore -> $BENCH/venv/bin/python train.py --config config.yaml --steps 24 --workers 1
+18:36:00 toy-cpu-20261207-092200/c0: rescore: peak memory unknown - no process wrote it (a full run reads it at its interpreter exit only)
+18:36:00 toy-cpu-20261207-092200/c0: rescore exit=0 step_time=0.020048911130288616
+18:36:00 toy-cpu-20261207-092200/c3: rescore -> $BENCH/venv/bin/python train.py --config config.yaml --steps 24 --workers 1 --compile
+18:36:01 toy-cpu-20261207-092200/c3: rescore: peak memory unknown - no process wrote it (a full run reads it at its interpreter exit only)
+18:36:01 toy-cpu-20261207-092200/c3: rescore exit=0 step_time=0.014409186129341833
+18:36:01 toy-cpu-20261207-092200/c3: save -> $BENCH/venv/bin/python train.py --config config.yaml --steps 12 --workers 1 --compile --save $RUN/ws/.infrarsi/runs/toy-cpu-20261207-092200/attempts/toy-cpu-20261207-092200/ckpt-c3 --save-at 12
+18:36:01 toy-cpu-20261207-092200/c3: save: peak memory unknown - no process wrote it (a full run reads it at its interpreter exit only)
+18:36:01 toy-cpu-20261207-092200/c3: save exit=0 step_time=0.014415921381441876
+18:36:01 toy-cpu-20261207-092200/c3: resume -> $BENCH/venv/bin/python train.py --config config.yaml --steps 24 --workers 1 --compile --load $RUN/ws/.infrarsi/runs/toy-cpu-20261207-092200/attempts/toy-cpu-20261207-092200/ckpt-c3
+18:36:02 toy-cpu-20261207-092200/c3: resume: peak memory unknown - no process wrote it (a full run reads it at its interpreter exit only)
+18:36:02 toy-cpu-20261207-092200/c3: resume exit=0 step_time=0.014341212364590981
+18:36:02 toy-cpu-20261207-092200/c0: save -> $BENCH/venv/bin/python train.py --config config.yaml --steps 12 --workers 1 --save $RUN/ws/.infrarsi/runs/toy-cpu-20261207-092200/attempts/toy-cpu-20261207-092200/ckpt-c0 --save-at 12
+18:36:03 toy-cpu-20261207-092200/c0: save: peak memory unknown - no process wrote it (a full run reads it at its interpreter exit only)
+18:36:03 toy-cpu-20261207-092200/c0: save exit=0 step_time=0.020080773247173056
+18:36:03 [infrarsi] improved, x1.391 on the fresh re-run; report: $RUN/ws/.infrarsi/runs/toy-cpu-20261207-092200/REPORT.md

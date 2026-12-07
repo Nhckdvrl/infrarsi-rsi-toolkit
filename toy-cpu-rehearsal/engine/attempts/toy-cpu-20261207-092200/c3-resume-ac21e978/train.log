@@ -1,0 +1,15 @@
+[infrarsi-patch] kernels.attention_cost: found 0.02 * chunks * chunks / 4 -> set 0.02 * chunks * chunks / 16 (fused chunk scan, 4x cheaper; 0.080 becomes 0.020 per sample at seq_len=512)
+[infrarsi-patch] kernels.attention_cost: active
+step 13 | loss 1.935199 | grad_norm 1.269133 | lr 5.000000e-04 | tokens 4096 | mem 13.00GiB
+step 14 | loss 1.888174 | grad_norm 1.248603 | lr 4.583333e-04 | tokens 4096 | mem 13.00GiB
+step 15 | loss 1.852935 | grad_norm 1.228258 | lr 4.166667e-04 | tokens 4096 | mem 13.00GiB
+step 16 | loss 1.814139 | grad_norm 1.221961 | lr 3.750000e-04 | tokens 4096 | mem 13.00GiB
+step 17 | loss 1.777838 | grad_norm 1.213334 | lr 3.333333e-04 | tokens 4096 | mem 13.00GiB
+step 18 | loss 1.747801 | grad_norm 1.201164 | lr 2.916667e-04 | tokens 4096 | mem 13.00GiB
+step 19 | loss 1.712595 | grad_norm 1.184056 | lr 2.500000e-04 | tokens 4096 | mem 13.00GiB
+step 20 | loss 1.672220 | grad_norm 1.176194 | lr 2.083333e-04 | tokens 4096 | mem 13.00GiB
+step 21 | loss 1.633630 | grad_norm 1.175591 | lr 1.666667e-04 | tokens 4096 | mem 13.00GiB
+step 22 | loss 1.616483 | grad_norm 1.159084 | lr 1.250000e-04 | tokens 4096 | mem 13.00GiB
+step 23 | loss 1.581416 | grad_norm 1.158090 | lr 8.333333e-05 | tokens 4096 | mem 13.00GiB
+step 24 | loss 1.552832 | grad_norm 1.156538 | lr 4.166667e-05 | tokens 4096 | mem 13.00GiB
+training done

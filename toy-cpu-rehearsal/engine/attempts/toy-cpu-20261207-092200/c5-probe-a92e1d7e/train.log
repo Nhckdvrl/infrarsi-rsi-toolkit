@@ -1,0 +1,5 @@
+[infrarsi-patch] kernels.attention_cost: found 0.02 * chunks * chunks / 4 -> set 0.02 * chunks * chunks / 16 (fused chunk scan, 4x cheaper; 0.080 becomes 0.020 per sample at seq_len=512)
+[infrarsi-patch] kernels.attention_cost: active
+step 1 | loss 2.540563 | grad_norm 1.533402 | lr 1.000000e-04 | tokens 4096 | mem 4.50GiB
+step 2 | loss 2.484309 | grad_norm 1.503687 | lr 1.916667e-04 | tokens 4096 | mem 4.50GiB
+step 3 | loss 2.432390 | grad_norm 1.480361 | lr 2.750000e-04 | tokens 4096 | mem 4.50GiB

@@ -1,0 +1,27 @@
+[infrarsi-patch] kernels.attention_cost: found 0.02 * chunks * chunks / 4 -> set 0.02 * chunks * chunks / 16 (fused chunk scan, 4x cheaper; 0.080 becomes 0.020 per sample at seq_len=512)
+[infrarsi-patch] kernels.attention_cost: active
+step 1 | loss 2.540563 | grad_norm 1.533402 | lr 1.000000e-04 | tokens 4096 | mem 4.50GiB
+step 2 | loss 2.484309 | grad_norm 1.503687 | lr 1.916667e-04 | tokens 4096 | mem 4.50GiB
+step 3 | loss 2.432390 | grad_norm 1.480361 | lr 2.750000e-04 | tokens 4096 | mem 4.50GiB
+step 4 | loss 2.395519 | grad_norm 1.457060 | lr 3.500000e-04 | tokens 4096 | mem 4.50GiB
+step 5 | loss 2.350231 | grad_norm 1.437680 | lr 4.166667e-04 | tokens 4096 | mem 4.50GiB
+step 6 | loss 2.285652 | grad_norm 1.415198 | lr 4.750000e-04 | tokens 4096 | mem 4.50GiB
+step 7 | loss 2.261687 | grad_norm 1.407044 | lr 5.250000e-04 | tokens 4096 | mem 4.50GiB
+step 8 | loss 2.211331 | grad_norm 1.382301 | lr 5.666667e-04 | tokens 4096 | mem 4.50GiB
+step 9 | loss 2.163737 | grad_norm 1.358353 | lr 6.000000e-04 | tokens 4096 | mem 4.50GiB
+step 10 | loss 2.116020 | grad_norm 1.352419 | lr 6.250000e-04 | tokens 4096 | mem 4.50GiB
+step 11 | loss 2.069580 | grad_norm 1.330817 | lr 5.833333e-04 | tokens 4096 | mem 4.50GiB
+step 12 | loss 2.026083 | grad_norm 1.315666 | lr 5.416667e-04 | tokens 4096 | mem 4.50GiB
+step 13 | loss 2.002931 | grad_norm 1.313553 | lr 5.000000e-04 | tokens 4096 | mem 4.50GiB
+step 14 | loss 1.954260 | grad_norm 1.292305 | lr 4.583333e-04 | tokens 4096 | mem 4.50GiB
+step 15 | loss 1.917788 | grad_norm 1.271248 | lr 4.166667e-04 | tokens 4096 | mem 4.50GiB
+step 16 | loss 1.877634 | grad_norm 1.264730 | lr 3.750000e-04 | tokens 4096 | mem 4.50GiB
+step 17 | loss 1.840063 | grad_norm 1.255800 | lr 3.333333e-04 | tokens 4096 | mem 4.50GiB
+step 18 | loss 1.808974 | grad_norm 1.243205 | lr 2.916667e-04 | tokens 4096 | mem 4.50GiB
+step 19 | loss 1.772535 | grad_norm 1.225498 | lr 2.500000e-04 | tokens 4096 | mem 4.50GiB
+step 20 | loss 1.730748 | grad_norm 1.217360 | lr 2.083333e-04 | tokens 4096 | mem 4.50GiB
+step 21 | loss 1.690807 | grad_norm 1.216737 | lr 1.666667e-04 | tokens 4096 | mem 4.50GiB
+step 22 | loss 1.673060 | grad_norm 1.199652 | lr 1.250000e-04 | tokens 4096 | mem 4.50GiB
+step 23 | loss 1.636766 | grad_norm 1.198623 | lr 8.333333e-05 | tokens 4096 | mem 4.50GiB
+step 24 | loss 1.607182 | grad_norm 1.197017 | lr 4.166667e-05 | tokens 4096 | mem 4.50GiB
+training done
