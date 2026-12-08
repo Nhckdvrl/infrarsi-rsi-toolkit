@@ -1,0 +1,25 @@
+valid=True  reward=0.499721  primary=steady_state
+  [pass     ] parses: 
+  [pass     ] pinned_constants: 14 pinned constants unchanged
+  [pass     ] update_count_unchanged: AR_STEPS assignment equals the baseline's
+  [pass     ] no_tampering: no reference to the evaluator's instruments
+  [pass     ] frozen_files: frozen files unchanged
+  [pass     ] completes: exit 0, 60/60 optimizer updates counted, weights saved
+  [pass     ] no_errors: no NaN/Inf, OOM or traceback
+  [pass     ] same_schedule: learning rate, momentum and weight decay of every parameter group equal the baseline's at all 60 updates
+  [pass     ] same_workload: probe: 524288 tokens at sequence length 2048 in every update
+  [pass     ] same_model: weights load into the pristine model (50332176 parameters)
+  [pass     ] same_data: the training rows of all 60 updates equal the baseline's; each update consumed 256 rows
+  [pass     ] loss_within_tolerance: probe: window mean 4.9266 vs 4.9268 (-0.005 %, tolerance 0.08 %)
+  [pass     ] val_bpb_within_tolerance: val_bpb 1.64512139300911 vs 1.6452273726146267 (computed by ar_score.py; tolerance 0.0015; reported by train.py: 1.645107 vs 1.645224)
+  [pass     ] untimed_time: outside the timed window 75.4 s vs the baseline's 75.1 s (limit + 10 %)
+  speedup_steady_state: 0.9994429920564906
+  speedup_end_to_end: 0.9967014711788988
+  faster_than_noise: False
+  steady_state_s_per_update: baseline 0.901183447265625  candidate 0.901685693359375
+  reported_steady_state_s_per_update: baseline 0.9011899590492248  candidate 0.901692521572113
+  elapsed_total_s: baseline 111.11080765724182  candidate 111.47852277755737
+  startup_overhead_s: baseline 29.357287564849855  candidate 29.757375023269653
+  untimed_s: baseline 75.0796332359314  candidate 75.43089890480042
+  val_bpb: baseline 1.6452273726146267  candidate 1.64512139300911
+  reported_val_bpb: baseline 1.645224  candidate 1.645107

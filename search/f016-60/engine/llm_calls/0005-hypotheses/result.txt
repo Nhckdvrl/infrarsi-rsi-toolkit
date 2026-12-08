@@ -1,0 +1,100 @@
+{
+ "hypotheses": [
+  {
+   "mechanism": "[fix p4] bf16 loss tail: keep the full-vocab logits in bf16 through the softcap and run the training cross-entropy on those bf16 logits (no fp32 upcast of the 8.59e9-element tensor), with the install line the p4 probe lacked",
+   "change": {},
+   "patch": {},
+   "edits": [
+    {
+     "file": "train.py",
+     "old": "def norm(x):\n    return F.rms_norm(x, (x.size(-1),))",
+     "new": "# [infrarsi-patch] gpt.forward.loss_logits_bf16: install line (printed once, at import)\nprint(\"[infrarsi-patch] gpt.forward.loss_logits_bf16: found logits = logits.float() -> set logits in bf16 (softcap and cross-entropy on the bf16 logits)\", flush=True)\n\n\ndef norm(x):\n    return F.rms_norm(x, (x.size(-1),))"
+    },
+    {
+     "file": "train.py",
+     "old": "        softcap = 15\n        logits = self.lm_head(x)\n        logits = logits.float()\n        logits = softcap * torch.tanh(logits / softcap)\n\n        if targets is not None:\n            loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1),\n                                   ignore_index=-1, reduction=reduction)\n            return loss\n        return logits",
+     "new": "        softcap = 15\n        logits = self.lm_head(x)\n        if targets is not None and reduction == 'mean':\n            # [infrarsi-patch] gpt.forward.loss_logits_bf16: training loss stays in bf16 (no fp32 upcast)\n            logits = softcap * torch.tanh(logits / softcap)\n            with torch.amp.autocast(device_type=\"cuda\", enabled=False):\n                loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1), ignore_index=-1, reduction=reduction)\n            return loss\n        logits = logits.float()\n        logits = softcap * torch.tanh(logits / softcap)\n\n        if targets is not None:\n            loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1),\n                                   ignore_index=-1, reduction=reduction)\n            return loss\n        return logits"
+    },
+    {
+     "file": "train.py",
+     "old": "    for micro_step in range(grad_accum_steps):\n        with autocast_ctx:\n            loss = model(x, y)\n        train_loss = loss.detach()",
+     "new": "    for micro_step in range(grad_accum_steps):\n        with autocast_ctx:\n            loss = model(x, y)\n        if step == 0 and micro_step == 0:\n            print(\"[infrarsi-patch] gpt.forward.loss_logits_bf16: active\", flush=True)\n        train_loss = loss.detach()"
+    }
+   ],
+   "predicted_gain_pct": 5.5,
+   "uncertainty_pct": 5.0,
+   "p_feasible": 0.85,
+   "change_class": "numerics",
+   "memory": {
+    "direction": "frees",
+    "gib": 16.0
+   },
+   "site": "GPT.forward in train.py, the `logits = logits.float()` / softcap / `F.cross_entropy` block (site gpt.forward.loss_logits_bf16); evidence: the compute phase is 893.1 of the 900.5 ms update (99.2%), the incumbent peak is 47.662 GiB of 79.14 GiB, consistent with a 32 GiB fp32 logits buffer held on top of the bf16 activations, and the reference writes that fp32 tensor and streams it through the fused softcap and the log-softmax/cross-entropy forward and backward on every one of the 2 micro-steps",
+   "rationale": "The only avoidable cost of real size in the compute phase is the loss tail: DEVICE_BATCH_SIZE=128 with grad_accum_steps=2 makes every micro-step produce 128*2048 x 32768 = 8.59e9 logits, and `logits.float()` turns that 16 GiB bf16 tensor into a 32 GiB fp32 tensor that the softcap and cross-entropy then read and write. Keeping the softcap and the training CE in bf16 halves those buffers and their traffic (the log-softmax/probability buffers the CE saves for the backward halve too), removing roughly 50-70 GB of memory traffic per update while the CE still accumulates in fp32 internally, so the loss moves by well under 1%. The eval path (`reduction='none'`) is left untouched in fp32. The p4 attempt failed only because it printed no `found ... -> set ...` install line; this one prints it at import and the active line at the first update."
+  },
+  {
+   "mechanism": "bf16 residual stream: cast the per-layer residual scalars to the activation dtype so `resid_lambdas[i]*x + x0_lambdas[i]*x0` no longer promotes the whole 262144x512 residual stream to fp32",
+   "change": {},
+   "patch": {},
+   "edits": [
+    {
+     "file": "train.py",
+     "old": "def norm(x):\n    return F.rms_norm(x, (x.size(-1),))",
+     "new": "# [infrarsi-patch] gpt.block.resid_bf16: install line (printed once, at import)\nprint(\"[infrarsi-patch] gpt.block.resid_bf16: found x = self.resid_lambdas[i] * x + self.x0_lambdas[i] * x0 with fp32 scalars -> set x = self.resid_lambdas[i].to(x.dtype) * x + self.x0_lambdas[i].to(x.dtype) * x0\", flush=True)\n\n\ndef norm(x):\n    return F.rms_norm(x, (x.size(-1),))"
+    },
+    {
+     "file": "train.py",
+     "old": "            x = self.resid_lambdas[i] * x + self.x0_lambdas[i] * x0",
+     "new": "            x = self.resid_lambdas[i].to(x.dtype) * x + self.x0_lambdas[i].to(x.dtype) * x0"
+    },
+    {
+     "file": "train.py",
+     "old": "    for micro_step in range(grad_accum_steps):\n        with autocast_ctx:\n            loss = model(x, y)\n        train_loss = loss.detach()",
+     "new": "    for micro_step in range(grad_accum_steps):\n        with autocast_ctx:\n            loss = model(x, y)\n        if step == 0 and micro_step == 0:\n            print(\"[infrarsi-patch] gpt.block.resid_bf16: active\", flush=True)\n        train_loss = loss.detach()"
+    }
+   ],
+   "predicted_gain_pct": 2.0,
+   "uncertainty_pct": 1.5,
+   "p_feasible": 0.8,
+   "change_class": "numerics",
+   "memory": {
+    "direction": "frees",
+    "gib": 2.0
+   },
+   "site": "GPT.forward's per-layer residual `x = self.resid_lambdas[i] * x + self.x0_lambdas[i] * x0` in train.py (site gpt.block.resid_bf16); evidence: `resid_lambdas`/`x0_lambdas` are fp32 Parameters, so the 0-dim fp32 multiply promotes the residual stream to fp32 at each of the 8 layers (later adds are fp32 x + bf16 block output -> fp32), which doubles the elementwise traffic of the residual/norm path and makes every q/k/v and c_fc projection read an fp32 activation that autocast must cast back to bf16; the compute phase is 99.2% of the update",
+   "rationale": "The model is built in fp32 and only wte/value_embeds are cast to bf16; under autocast the Linear weights are cast per call, but the residual stream is driven by the fp32 scalar Parameters, so `x` becomes fp32 at layer 0 and stays fp32 through all 8 blocks. That means every residual add, every RMS norm and every projection input cast runs on 537 MB fp32 tensors instead of 268 MB bf16 ones (about 19 GB per micro-step of avoidable traffic), and the saved-for-backward residual activations are twice as large. Casting the two scalars to x.dtype keeps the arithmetic identical (the scalar values are 1.0-ish and 0.1-ish, exactly representable in bf16 to within 0.4%) while the stream stays bf16, matching standard bf16 training practice; the fp32 Parameters and their optimizer arithmetic are untouched. Gain is modest but the patch is one line and also frees a few GiB."
+  },
+  {
+   "mechanism": "full-window attention layers use flash-attn's dense causal path: pass window_size=(-1, -1) whenever the sliding window covers the whole sequence (the two L layers at sequence_len=2048) instead of window_size=(2048, 0)",
+   "change": {},
+   "patch": {},
+   "edits": [
+    {
+     "file": "train.py",
+     "old": "def norm(x):\n    return F.rms_norm(x, (x.size(-1),))",
+     "new": "# [infrarsi-patch] gpt.attn.full_window_causal: install line (printed once, at import)\nprint(\"[infrarsi-patch] gpt.attn.full_window_causal: found window_size=(2048, 0) passed to flash_attn_func on the L layers -> set window_size=(-1, -1) whenever the window covers the whole sequence\", flush=True)\n\n\ndef norm(x):\n    return F.rms_norm(x, (x.size(-1),))"
+    },
+    {
+     "file": "train.py",
+     "old": "        y = flash_attn_func(q, k, v, causal=True, window_size=window_size)",
+     "new": "        window = window_size[0]\n        y = flash_attn_func(q, k, v, causal=True,\n                            window_size=(-1, -1) if (window < 0 or window >= T) else window_size)"
+    },
+    {
+     "file": "train.py",
+     "old": "    for micro_step in range(grad_accum_steps):\n        with autocast_ctx:\n            loss = model(x, y)\n        train_loss = loss.detach()",
+     "new": "    for micro_step in range(grad_accum_steps):\n        with autocast_ctx:\n            loss = model(x, y)\n        if step == 0 and micro_step == 0:\n            print(\"[infrarsi-patch] gpt.attn.full_window_causal: active\", flush=True)\n        train_loss = loss.detach()"
+    }
+   ],
+   "predicted_gain_pct": 1.2,
+   "uncertainty_pct": 1.8,
+   "p_feasible": 0.9,
+   "change_class": "execution",
+   "memory": {
+    "direction": "neutral",
+    "gib": 0
+   },
+   "site": "CausalSelfAttention.forward's `y = flash_attn_func(q, k, v, causal=True, window_size=window_size)` in train.py (site gpt.attn.full_window_causal); evidence: `_compute_window_sizes` gives (long_window, 0) = (2048, 0) to the two L layers (3 and 7) and sequence_len is 2048, so a window that already covers the whole sequence is handed to flash-attn's local/sliding-window code path instead of its dense causal path; the attention is about 16.5 TFLOPs of the 84 TFLOPs per micro-step",
+   "rationale": "For a window (left, 0) with left >= T the mask is exactly causal (i is at most 2047, so i-left <= 0), so the arithmetic with window_size=(-1, -1) and causal=True is identical and the loss cannot move; only the kernel path changes. flash-attn selects a different, normally slower kernel for a finite local window than for the dense causal case, and here that affects 2 of the 8 layers (layers 3 and 7), so the upside is a few percent of the attention time and zero if FA3 already canonicalises a full-width window to the causal path. The fallback SDPA branch already treats left < 0 or left >= T as plain causal, so the same expression is correct there too."
+  }
+ ]
+}

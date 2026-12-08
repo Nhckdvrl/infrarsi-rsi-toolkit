@@ -1,0 +1,409 @@
+Vocab size: 8,192
+Model config: {'sequence_len': 2048, 'vocab_size': 8192, 'n_layer': 8, 'n_head': 4, 'n_kv_head': 4, 'n_embd': 512, 'window_pattern': 'SSSL'}
+Parameter counts:
+  wte                     : 4,194,304
+  value_embeds            : 16,777,216
+  lm_head                 : 4,194,304
+  transformer_matrices    : 25,166,336
+  scalars                 : 16
+  total                   : 50,332,176
+Estimated FLOPs per token: 2.390784e+08
+Scaling AdamW LRs by 1/sqrt(512/768) = 1.224745
+[infrarsi-patch] rotary-fused: found y1 = x1 * cos + x2 * sin; y2 = x1 * (-sin) + x2 * cos; torch.cat([y1, y2], 3) -> set two slice writes into one empty_like buffer
+[infrarsi-patch] inductor-mode: found torch.compile(dynamic=False) -> set mode=max-autotune-no-cudagraphs
+[infrarsi-patch] qkv-fused-gemm: found q = self.c_q(x); k = self.c_k(x); v = self.c_v(x) as three N=512 GEMMs per layer -> set one matmul on torch.cat([c_q.weight, c_k.weight, c_v.weight], 0), output split into q/k/v by head group
+Autotune Choices Stats:
+{"num_choices": 19, "num_triton_choices": 18, "best_kernel": "mm", "best_time": 2.481152057647705, "best_triton_pos": 1, "best_triton_time": 2.826240062713623, "best_triton_kernel": "triton_mm_51", "best_triton_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4"}
+AUTOTUNE mm(262144x512, 512x2048)
+strides: [512, 1], [1, 512]
+dtypes: torch.bfloat16, torch.bfloat16
+  mm 2.4812 ms 100.0% 
+  triton_mm_51 2.8262 ms 87.8% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_52 2.9143 ms 85.1% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_45 2.9420 ms 84.3% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_48 3.2307 ms 76.8% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_47 3.4765 ms 71.4% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_50 3.6895 ms 67.2% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=8
+  triton_mm_53 3.7222 ms 66.7% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=8
+  triton_mm_42 4.0950 ms 60.6% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=4
+  triton_mm_46 4.1288 ms 60.1% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+SingleProcess AUTOTUNE benchmarking takes 1.1723 seconds and 0.0003 seconds precompiling for 19 choices
+Autotune Choices Stats:
+{"num_choices": 19, "num_triton_choices": 18, "best_kernel": "mm", "best_time": 1.9005440473556519, "best_triton_pos": 1, "best_triton_time": 2.0695040225982666, "best_triton_kernel": "triton_mm_16", "best_triton_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4"}
+AUTOTUNE mm(262144x512, 512x1536)
+strides: [512, 1], [1, 512]
+dtypes: torch.bfloat16, torch.bfloat16
+  mm 1.9005 ms 100.0% 
+  triton_mm_16 2.0695 ms 91.8% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_15 2.1033 ms 90.4% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_9 2.2231 ms 85.5% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_12 2.4443 ms 77.8% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_11 2.6214 ms 72.5% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_17 2.8877 ms 65.8% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=8
+  triton_mm_14 2.9870 ms 63.6% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=8
+  triton_mm_6 3.0321 ms 62.7% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=4
+  triton_mm_10 3.1498 ms 60.3% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+SingleProcess AUTOTUNE benchmarking takes 1.0393 seconds and 0.0002 seconds precompiling for 19 choices
+Autotune Choices Stats:
+{"num_choices": 19, "num_triton_choices": 18, "best_kernel": "mm", "best_time": 0.6891520023345947, "best_triton_pos": 1, "best_triton_time": 0.7106559872627258, "best_triton_kernel": "triton_mm_33", "best_triton_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4"}
+AUTOTUNE mm(262144x512, 512x512)
+strides: [512, 1], [1, 512]
+dtypes: torch.bfloat16, torch.bfloat16
+  mm 0.6892 ms 100.0% 
+  triton_mm_33 0.7107 ms 97.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_34 0.7342 ms 93.9% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_27 0.7803 ms 88.3% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_30 0.8489 ms 81.2% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_29 0.8919 ms 77.3% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_35 0.9708 ms 71.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=8
+  triton_mm_28 1.0363 ms 66.5% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+  triton_mm_32 1.0455 ms 65.9% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=8
+  triton_mm_24 1.0742 ms 64.2% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=4
+SingleProcess AUTOTUNE benchmarking takes 0.7418 seconds and 0.0002 seconds precompiling for 19 choices
+Autotune Choices Stats:
+{"num_choices": 19, "num_triton_choices": 18, "best_kernel": "mm", "best_time": 2.4033279418945312, "best_triton_pos": 1, "best_triton_time": 2.7289600372314453, "best_triton_kernel": "triton_mm_69", "best_triton_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4"}
+AUTOTUNE mm(262144x2048, 2048x512)
+strides: [2048, 1], [1, 2048]
+dtypes: torch.bfloat16, torch.bfloat16
+  mm 2.4033 ms 100.0% 
+  triton_mm_69 2.7290 ms 88.1% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_70 2.7863 ms 86.3% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_63 2.8426 ms 84.5% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_66 3.1324 ms 76.7% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_65 3.1683 ms 75.9% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_71 3.5492 ms 67.7% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=8
+  triton_mm_68 3.7632 ms 63.9% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=8
+  triton_mm_64 3.8472 ms 62.5% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+  triton_mm_67 3.8666 ms 62.2% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+SingleProcess AUTOTUNE benchmarking takes 1.1143 seconds and 0.0002 seconds precompiling for 19 choices
+Autotune Choices Stats:
+{"num_choices": 13, "num_triton_choices": 12, "best_kernel": "triton_mm_91", "best_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=32, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=2", "best_time": 0.02969600073993206, "best_triton_pos": 0}
+AUTOTUNE mm(262144x32, 32x4)
+strides: [512, 1], [1, 32]
+dtypes: torch.bfloat16, torch.bfloat16
+  triton_mm_91 0.0297 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=32, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=2
+  triton_mm_92 0.0297 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=32, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=2
+  triton_mm_93 0.0297 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=4
+  triton_mm_95 0.0297 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=4
+  triton_mm_96 0.0297 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_97 0.0297 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=4
+  triton_mm_98 0.0297 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_99 0.0297 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+  triton_mm_100 0.0297 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=8
+  triton_mm_101 0.0297 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=8
+SingleProcess AUTOTUNE benchmarking takes 0.1513 seconds and 0.0002 seconds precompiling for 13 choices
+Autotune Choices Stats:
+{"num_choices": 19, "num_triton_choices": 18, "best_kernel": "mm", "best_time": 9.89798355102539, "best_triton_pos": 1, "best_triton_time": 10.746879577636719, "best_triton_kernel": "triton_mm_639", "best_triton_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4"}
+AUTOTUNE mm(262144x512, 512x8192)
+strides: [512, 1], [1, 512]
+dtypes: torch.bfloat16, torch.bfloat16
+  mm 9.8980 ms 100.0% 
+  triton_mm_639 10.7469 ms 92.1% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_640 11.8999 ms 83.2% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_633 12.0269 ms 82.3% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_636 13.2854 ms 74.5% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_635 13.9889 ms 70.8% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_641 14.7456 ms 67.1% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=8
+  triton_mm_638 15.6324 ms 63.3% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=8
+  triton_mm_630 16.1638 ms 61.2% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=4
+  triton_mm_637 16.4424 ms 60.2% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+SingleProcess AUTOTUNE benchmarking takes 3.1788 seconds and 0.0002 seconds precompiling for 19 choices
+Time budget: 300s
+Gradient accumulation steps: 2
+[infrarsi-patch] inductor-mode: active
+[infrarsi-patch] qkv-fused-gemm: active
+[infrarsi-patch] rotary-fused: active
+Autotune Choices Stats:
+{"num_choices": 19, "num_triton_choices": 18, "best_kernel": "mm", "best_time": 2.417664051055908, "best_triton_pos": 1, "best_triton_time": 2.6654720306396484, "best_triton_kernel": "triton_mm_711", "best_triton_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4"}
+AUTOTUNE mm(262144x512, 512x2048)
+strides: [512, 1], [2048, 1]
+dtypes: torch.bfloat16, torch.bfloat16
+  mm 2.4177 ms 100.0% 
+  triton_mm_711 2.6655 ms 90.7% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_705 2.8508 ms 84.8% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_712 2.8969 ms 83.5% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_708 3.2819 ms 73.7% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_707 3.3608 ms 71.9% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_710 3.5359 ms 68.4% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=8
+  triton_mm_713 3.8134 ms 63.4% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=8
+  triton_mm_706 3.9465 ms 61.3% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+  triton_mm_709 4.0253 ms 60.1% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+SingleProcess AUTOTUNE benchmarking takes 1.1545 seconds and 0.0002 seconds precompiling for 19 choices
+Autotune Choices Stats:
+{"num_choices": 24, "num_triton_choices": 18, "best_kernel": "mm", "best_time": 8.164352416992188, "best_triton_pos": 6, "best_triton_time": 12.445695877075195, "best_triton_kernel": "triton_mm_657", "best_triton_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4"}
+AUTOTUNE mm(8192x262144, 262144x512)
+strides: [1, 8192], [512, 1]
+dtypes: torch.bfloat16, torch.bfloat16
+  mm 8.1644 ms 100.0% 
+  decompose_k_mm_8_split_2 8.2145 ms 99.4% k_split=8
+  decompose_k_mm_16_split_3 8.3210 ms 98.1% k_split=16
+  decompose_k_mm_4_split_1 8.5094 ms 95.9% k_split=4
+  decompose_k_mm_2_split_0 8.5217 ms 95.8% k_split=2
+  decompose_k_mm_32_split_4 8.5647 ms 95.3% k_split=32
+  triton_mm_657 12.4457 ms 65.6% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_658 13.2475 ms 61.6% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_659 14.1599 ms 57.7% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=8
+  triton_mm_652 14.6074 ms 55.9% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+SingleProcess AUTOTUNE benchmarking takes 9.1558 seconds and 0.0002 seconds precompiling for 24 choices
+Autotune Choices Stats:
+{"num_choices": 26, "num_triton_choices": 18, "best_kernel": "mm", "best_time": 2.180095911026001, "best_triton_pos": 8, "best_triton_time": 4.05299186706543, "best_triton_kernel": "triton_mm_695", "best_triton_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=8"}
+AUTOTUNE mm(512x262144, 262144x2048)
+strides: [1, 512], [2048, 1]
+dtypes: torch.bfloat16, torch.bfloat16
+  mm 2.1801 ms 100.0% 
+  decompose_k_mm_16_split_8 2.2118 ms 98.6% k_split=16
+  decompose_k_mm_32_split_9 2.4545 ms 88.8% k_split=32
+  decompose_k_mm_64_split_10 2.5170 ms 86.6% k_split=64
+  decompose_k_mm_4_split_6 2.5334 ms 86.1% k_split=4
+  decompose_k_mm_128_split_11 2.5436 ms 85.7% k_split=128
+  decompose_k_mm_8_split_7 2.7156 ms 80.3% k_split=8
+  decompose_k_mm_2_split_5 3.3044 ms 66.0% k_split=2
+  triton_mm_695 4.0530 ms 53.8% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=8
+  triton_mm_694 4.0970 ms 53.2% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+SingleProcess AUTOTUNE benchmarking takes 10.4983 seconds and 0.0002 seconds precompiling for 26 choices
+Autotune Choices Stats:
+{"num_choices": 26, "num_triton_choices": 18, "best_kernel": "mm", "best_time": 2.0531198978424072, "best_triton_pos": 8, "best_triton_time": 4.097023963928223, "best_triton_kernel": "triton_mm_731", "best_triton_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=8"}
+AUTOTUNE mm(2048x262144, 262144x512)
+strides: [1, 2048], [512, 1]
+dtypes: torch.bfloat16, torch.bfloat16
+  mm 2.0531 ms 100.0% 
+  decompose_k_mm_8_split_14 2.1832 ms 94.0% k_split=8
+  decompose_k_mm_16_split_15 2.2098 ms 92.9% k_split=16
+  decompose_k_mm_32_split_16 2.4013 ms 85.5% k_split=32
+  decompose_k_mm_64_split_17 2.5262 ms 81.3% k_split=64
+  decompose_k_mm_128_split_18 2.5262 ms 81.3% k_split=128
+  decompose_k_mm_4_split_13 2.5364 ms 80.9% k_split=4
+  decompose_k_mm_2_split_12 3.2737 ms 62.7% k_split=2
+  triton_mm_731 4.0970 ms 50.1% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=8
+  triton_mm_730 4.1052 ms 50.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+SingleProcess AUTOTUNE benchmarking takes 3.3765 seconds and 0.0002 seconds precompiling for 26 choices
+Autotune Choices Stats:
+{"num_choices": 28, "num_triton_choices": 18, "best_kernel": "mm", "best_time": 0.6174719929695129, "best_triton_pos": 10, "best_triton_time": 1.4213119745254517, "best_triton_kernel": "triton_mm_758", "best_triton_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=128, BLOCK_M=64, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=4"}
+AUTOTUNE mm(512x262144, 262144x512)
+strides: [1, 512], [512, 1]
+dtypes: torch.bfloat16, torch.bfloat16
+  mm 0.6175 ms 100.0% 
+  decompose_k_mm_32_split_23 0.6492 ms 95.1% k_split=32
+  decompose_k_mm_128_split_25 0.6840 ms 90.3% k_split=128
+  decompose_k_mm_64_split_24 0.6871 ms 89.9% k_split=64
+  decompose_k_mm_16_split_22 0.7117 ms 86.8% k_split=16
+  decompose_k_mm_256_split_26 0.7680 ms 80.4% k_split=256
+  decompose_k_mm_8_split_21 0.7956 ms 77.6% k_split=8
+  decompose_k_mm_2_split_19 1.0260 ms 60.2% k_split=2
+  decompose_k_mm_512_split_27 1.0291 ms 60.0% k_split=512
+  decompose_k_mm_4_split_20 1.0998 ms 56.1% k_split=4
+SingleProcess AUTOTUNE benchmarking takes 11.6546 seconds and 0.0002 seconds precompiling for 28 choices
+Autotune Choices Stats:
+{"num_choices": 22, "num_triton_choices": 11, "best_kernel": "decompose_k_mm_512_split_36", "best_kernel_desc": "k_split=512", "best_time": 0.050175998359918594, "best_triton_pos": 10, "best_triton_time": 0.9359359741210938, "best_triton_kernel": "triton_mm_789", "best_triton_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=128, BLOCK_M=16, BLOCK_N=32, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=2"}
+AUTOTUNE mm(4x262144, 262144x32)
+strides: [1, 4], [512, 1]
+dtypes: torch.bfloat16, torch.bfloat16
+  decompose_k_mm_512_split_36 0.0502 ms 100.0% k_split=512
+  decompose_k_mm_1024_split_37 0.0512 ms 98.0% k_split=1024
+  decompose_k_mm_256_split_35 0.0522 ms 96.1% k_split=256
+  mm 0.0543 ms 92.5% 
+  decompose_k_mm_128_split_34 0.0584 ms 86.0% k_split=128
+  decompose_k_mm_64_split_33 0.0727 ms 69.0% k_split=64
+  decompose_k_mm_32_split_32 0.1311 ms 38.3% k_split=32
+  decompose_k_mm_16_split_31 0.2468 ms 20.3% k_split=16
+  decompose_k_mm_8_split_30 0.4731 ms 10.6% k_split=8
+  decompose_k_mm_4_split_29 0.9216 ms 5.4% k_split=4
+SingleProcess AUTOTUNE benchmarking takes 5.9007 seconds and 0.0002 seconds precompiling for 22 choices
+Autotune Choices Stats:
+{"num_choices": 19, "num_triton_choices": 18, "best_kernel": "mm", "best_time": 8.056832313537598, "best_triton_pos": 1, "best_triton_time": 10.74892807006836, "best_triton_kernel": "triton_mm_676", "best_triton_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4"}
+AUTOTUNE mm(262144x8192, 8192x512)
+strides: [8192, 1], [512, 1]
+dtypes: torch.bfloat16, torch.bfloat16
+  mm 8.0568 ms 100.0% 
+  triton_mm_676 10.7489 ms 75.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_675 10.7766 ms 74.8% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_669 11.0090 ms 73.2% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_677 12.5614 ms 64.1% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=8
+  triton_mm_671 12.8819 ms 62.5% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_672 13.9500 ms 57.8% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_674 13.9837 ms 57.6% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=8
+  triton_mm_670 14.0196 ms 57.5% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+  triton_mm_673 15.3037 ms 52.6% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+SingleProcess AUTOTUNE benchmarking takes 2.7165 seconds and 0.0002 seconds precompiling for 19 choices
+Autotune Choices Stats:
+{"num_choices": 19, "num_triton_choices": 18, "best_kernel": "mm", "best_time": 2.415616035461426, "best_triton_pos": 1, "best_triton_time": 2.672640085220337, "best_triton_kernel": "triton_mm_747", "best_triton_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4"}
+AUTOTUNE mm(262144x2048, 2048x512)
+strides: [2048, 1], [512, 1]
+dtypes: torch.bfloat16, torch.bfloat16
+  mm 2.4156 ms 100.0% 
+  triton_mm_747 2.6726 ms 90.4% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_748 2.7587 ms 87.6% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_741 2.8580 ms 84.5% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_744 2.9276 ms 82.5% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_743 3.1693 ms 76.2% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_749 3.3976 ms 71.1% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=8
+  triton_mm_742 3.6096 ms 66.9% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+  triton_mm_746 3.7386 ms 64.6% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=8
+  triton_mm_745 4.0929 ms 59.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+SingleProcess AUTOTUNE benchmarking takes 1.0958 seconds and 0.0002 seconds precompiling for 19 choices
+Autotune Choices Stats:
+{"num_choices": 19, "num_triton_choices": 18, "best_kernel": "mm", "best_time": 0.6676480174064636, "best_triton_pos": 1, "best_triton_time": 0.7024639844894409, "best_triton_kernel": "triton_mm_783", "best_triton_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4"}
+AUTOTUNE mm(262144x512, 512x512)
+strides: [512, 1], [512, 1]
+dtypes: torch.bfloat16, torch.bfloat16
+  mm 0.6676 ms 100.0% 
+  triton_mm_783 0.7025 ms 95.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_784 0.7475 ms 89.3% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_777 0.7680 ms 86.9% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_780 0.8458 ms 78.9% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_779 0.8888 ms 75.1% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_778 0.9994 ms 66.8% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+  triton_mm_782 1.0004 ms 66.7% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=8
+  triton_mm_785 1.0148 ms 65.8% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=8
+  triton_mm_781 1.0209 ms 65.4% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+SingleProcess AUTOTUNE benchmarking takes 0.7357 seconds and 0.0002 seconds precompiling for 19 choices
+Autotune Choices Stats:
+{"num_choices": 15, "num_triton_choices": 14, "best_kernel": "triton_mm_801", "best_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=16, BLOCK_M=64, BLOCK_N=32, EVEN_K=False, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=4", "best_time": 0.016383999958634377, "best_triton_pos": 0}
+AUTOTUNE mm(262144x4, 4x32)
+strides: [4, 1], [32, 1]
+dtypes: torch.bfloat16, torch.bfloat16
+  triton_mm_801 0.0164 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=16, BLOCK_M=64, BLOCK_N=32, EVEN_K=False, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=4
+  triton_mm_803 0.0164 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=16, BLOCK_M=64, BLOCK_N=32, EVEN_K=False, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=8
+  triton_mm_806 0.0164 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=16, BLOCK_M=64, BLOCK_N=32, EVEN_K=False, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=4
+  triton_mm_807 0.0164 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=16, BLOCK_M=128, BLOCK_N=32, EVEN_K=False, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_808 0.0164 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=16, BLOCK_M=128, BLOCK_N=32, EVEN_K=False, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+  triton_mm_809 0.0164 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=16, BLOCK_M=128, BLOCK_N=32, EVEN_K=False, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=8
+  triton_mm_810 0.0164 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=16, BLOCK_M=128, BLOCK_N=32, EVEN_K=False, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=8
+  triton_mm_797 0.0174 ms 94.1% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=16, BLOCK_M=32, BLOCK_N=32, EVEN_K=False, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=1, num_warps=2
+  triton_mm_798 0.0174 ms 94.1% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=16, BLOCK_M=32, BLOCK_N=32, EVEN_K=False, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=4
+  triton_mm_799 0.0174 ms 94.1% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=16, BLOCK_M=32, BLOCK_N=32, EVEN_K=False, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=4
+SingleProcess AUTOTUNE benchmarking takes 0.1594 seconds and 0.0002 seconds precompiling for 15 choices
+Autotune Choices Stats:
+{"num_choices": 26, "num_triton_choices": 18, "best_kernel": "mm", "best_time": 1.5257600545883179, "best_triton_pos": 8, "best_triton_time": 2.8272640705108643, "best_triton_kernel": "triton_mm_822", "best_triton_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4"}
+AUTOTUNE mm(1536x262144, 262144x512)
+strides: [1, 1536], [512, 1]
+dtypes: torch.bfloat16, torch.bfloat16
+  mm 1.5258 ms 100.0% 
+  decompose_k_mm_2_split_38 1.6701 ms 91.4% k_split=2
+  decompose_k_mm_4_split_39 1.6794 ms 90.9% k_split=4
+  decompose_k_mm_8_split_40 1.7480 ms 87.3% k_split=8
+  decompose_k_mm_16_split_41 1.7562 ms 86.9% k_split=16
+  decompose_k_mm_32_split_42 1.8125 ms 84.2% k_split=32
+  decompose_k_mm_64_split_43 1.8995 ms 80.3% k_split=64
+  decompose_k_mm_128_split_44 1.9169 ms 79.6% k_split=128
+  triton_mm_822 2.8273 ms 54.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_824 2.9491 ms 51.7% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+SingleProcess AUTOTUNE benchmarking takes 10.3562 seconds and 0.0002 seconds precompiling for 26 choices
+Autotune Choices Stats:
+{"num_choices": 19, "num_triton_choices": 18, "best_kernel": "mm", "best_time": 1.9353599548339844, "best_triton_pos": 1, "best_triton_time": 1.9916800260543823, "best_triton_kernel": "triton_mm_844", "best_triton_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4"}
+AUTOTUNE mm(262144x1536, 1536x512)
+strides: [1536, 1], [512, 1]
+dtypes: torch.bfloat16, torch.bfloat16
+  mm 1.9354 ms 100.0% 
+  triton_mm_844 1.9917 ms 97.2% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_845 2.0664 ms 93.7% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_838 2.2159 ms 87.3% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_840 2.3562 ms 82.1% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_841 2.4136 ms 80.2% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_846 2.5190 ms 76.8% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=8
+  triton_mm_839 2.5928 ms 74.6% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+  triton_mm_842 2.7976 ms 69.2% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+  triton_mm_843 2.8498 ms 67.9% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=8
+SingleProcess AUTOTUNE benchmarking takes 0.9749 seconds and 0.0002 seconds precompiling for 19 choices
+step 00000 (0.0%) | loss: 9.011578 | lrm: 1.00 | dt: 148529ms | tok/sec: 3,529 | mfu: 0.1% | epoch: 1 | remaining: 300s
+step 00001 (1.7%) | loss: 9.187583 | lrm: 1.00 | dt: 840ms | tok/sec: 624,311 | mfu: 15.1% | epoch: 1 | remaining: 300s
+step 00002 (3.3%) | loss: 8.968441 | lrm: 1.00 | dt: 850ms | tok/sec: 616,504 | mfu: 14.9% | epoch: 1 | remaining: 300s
+step 00003 (5.0%) | loss: 8.521762 | lrm: 1.00 | dt: 848ms | tok/sec: 618,102 | mfu: 14.9% | epoch: 1 | remaining: 300s
+step 00004 (6.7%) | loss: 8.144068 | lrm: 1.00 | dt: 848ms | tok/sec: 618,145 | mfu: 14.9% | epoch: 1 | remaining: 300s
+step 00005 (8.3%) | loss: 7.762128 | lrm: 1.00 | dt: 851ms | tok/sec: 616,089 | mfu: 14.9% | epoch: 1 | remaining: 300s
+step 00006 (10.0%) | loss: 7.456931 | lrm: 1.00 | dt: 851ms | tok/sec: 616,349 | mfu: 14.9% | epoch: 1 | remaining: 300s
+step 00007 (11.7%) | loss: 7.204841 | lrm: 1.00 | dt: 851ms | tok/sec: 616,370 | mfu: 14.9% | epoch: 1 | remaining: 300s
+step 00008 (13.3%) | loss: 6.991359 | lrm: 1.00 | dt: 850ms | tok/sec: 616,591 | mfu: 14.9% | epoch: 1 | remaining: 300s
+step 00009 (15.0%) | loss: 6.806641 | lrm: 1.00 | dt: 851ms | tok/sec: 615,887 | mfu: 14.9% | epoch: 1 | remaining: 300s
+step 00010 (16.7%) | loss: 6.645605 | lrm: 1.00 | dt: 851ms | tok/sec: 616,008 | mfu: 14.9% | epoch: 1 | remaining: 300s
+step 00011 (18.3%) | loss: 6.509192 | lrm: 1.00 | dt: 850ms | tok/sec: 616,754 | mfu: 14.9% | epoch: 1 | remaining: 299s
+step 00012 (20.0%) | loss: 6.387603 | lrm: 1.00 | dt: 855ms | tok/sec: 612,873 | mfu: 14.8% | epoch: 1 | remaining: 298s
+step 00013 (21.7%) | loss: 6.278677 | lrm: 1.00 | dt: 856ms | tok/sec: 612,593 | mfu: 14.8% | epoch: 1 | remaining: 297s
+step 00014 (23.3%) | loss: 6.186143 | lrm: 1.00 | dt: 853ms | tok/sec: 614,797 | mfu: 14.9% | epoch: 1 | remaining: 297s
+step 00015 (25.0%) | loss: 6.102591 | lrm: 1.00 | dt: 853ms | tok/sec: 614,724 | mfu: 14.9% | epoch: 1 | remaining: 296s
+step 00016 (26.7%) | loss: 6.030400 | lrm: 1.00 | dt: 854ms | tok/sec: 614,110 | mfu: 14.8% | epoch: 1 | remaining: 295s
+step 00017 (28.3%) | loss: 5.961809 | lrm: 1.00 | dt: 855ms | tok/sec: 613,322 | mfu: 14.8% | epoch: 1 | remaining: 294s
+step 00018 (30.0%) | loss: 5.900180 | lrm: 1.00 | dt: 858ms | tok/sec: 611,386 | mfu: 14.8% | epoch: 1 | remaining: 293s
+step 00019 (31.7%) | loss: 5.842327 | lrm: 1.00 | dt: 856ms | tok/sec: 612,298 | mfu: 14.8% | epoch: 1 | remaining: 292s
+step 00020 (33.3%) | loss: 5.789452 | lrm: 1.00 | dt: 853ms | tok/sec: 614,485 | mfu: 14.8% | epoch: 1 | remaining: 291s
+step 00021 (35.0%) | loss: 5.740301 | lrm: 1.00 | dt: 855ms | tok/sec: 613,399 | mfu: 14.8% | epoch: 1 | remaining: 291s
+step 00022 (36.7%) | loss: 5.696575 | lrm: 1.00 | dt: 857ms | tok/sec: 611,893 | mfu: 14.8% | epoch: 1 | remaining: 290s
+step 00023 (38.3%) | loss: 5.652295 | lrm: 1.00 | dt: 860ms | tok/sec: 609,977 | mfu: 14.7% | epoch: 1 | remaining: 289s
+step 00024 (40.0%) | loss: 5.610474 | lrm: 1.00 | dt: 856ms | tok/sec: 612,424 | mfu: 14.8% | epoch: 1 | remaining: 288s
+step 00025 (41.7%) | loss: 5.572015 | lrm: 1.00 | dt: 855ms | tok/sec: 613,044 | mfu: 14.8% | epoch: 1 | remaining: 287s
+step 00026 (43.3%) | loss: 5.535936 | lrm: 1.00 | dt: 862ms | tok/sec: 608,139 | mfu: 14.7% | epoch: 1 | remaining: 286s
+step 00027 (45.0%) | loss: 5.501418 | lrm: 1.00 | dt: 855ms | tok/sec: 613,429 | mfu: 14.8% | epoch: 1 | remaining: 285s
+step 00028 (46.7%) | loss: 5.469948 | lrm: 1.00 | dt: 859ms | tok/sec: 610,175 | mfu: 14.7% | epoch: 1 | remaining: 285s
+step 00029 (48.3%) | loss: 5.437433 | lrm: 1.00 | dt: 858ms | tok/sec: 610,787 | mfu: 14.8% | epoch: 1 | remaining: 284s
+step 00030 (50.0%) | loss: 5.404100 | lrm: 1.00 | dt: 858ms | tok/sec: 610,766 | mfu: 14.8% | epoch: 1 | remaining: 283s
+step 00031 (51.7%) | loss: 5.373203 | lrm: 0.97 | dt: 859ms | tok/sec: 610,129 | mfu: 14.7% | epoch: 1 | remaining: 282s
+step 00032 (53.3%) | loss: 5.345230 | lrm: 0.93 | dt: 857ms | tok/sec: 611,424 | mfu: 14.8% | epoch: 1 | remaining: 281s
+step 00033 (55.0%) | loss: 5.317380 | lrm: 0.90 | dt: 860ms | tok/sec: 609,667 | mfu: 14.7% | epoch: 1 | remaining: 280s
+step 00034 (56.7%) | loss: 5.284572 | lrm: 0.87 | dt: 860ms | tok/sec: 609,836 | mfu: 14.7% | epoch: 1 | remaining: 279s
+step 00035 (58.3%) | loss: 5.256043 | lrm: 0.83 | dt: 860ms | tok/sec: 609,779 | mfu: 14.7% | epoch: 1 | remaining: 279s
+step 00036 (60.0%) | loss: 5.228133 | lrm: 0.80 | dt: 861ms | tok/sec: 608,776 | mfu: 14.7% | epoch: 1 | remaining: 278s
+step 00037 (61.7%) | loss: 5.199792 | lrm: 0.77 | dt: 857ms | tok/sec: 611,981 | mfu: 14.8% | epoch: 1 | remaining: 277s
+step 00038 (63.3%) | loss: 5.171462 | lrm: 0.73 | dt: 863ms | tok/sec: 607,791 | mfu: 14.7% | epoch: 1 | remaining: 276s
+step 00039 (65.0%) | loss: 5.144038 | lrm: 0.70 | dt: 858ms | tok/sec: 611,339 | mfu: 14.8% | epoch: 1 | remaining: 275s
+step 00040 (66.7%) | loss: 5.115644 | lrm: 0.67 | dt: 863ms | tok/sec: 607,681 | mfu: 14.7% | epoch: 1 | remaining: 274s
+step 00041 (68.3%) | loss: 5.089485 | lrm: 0.63 | dt: 862ms | tok/sec: 608,010 | mfu: 14.7% | epoch: 1 | remaining: 273s
+step 00042 (70.0%) | loss: 5.064779 | lrm: 0.60 | dt: 858ms | tok/sec: 610,924 | mfu: 14.8% | epoch: 1 | remaining: 273s
+step 00043 (71.7%) | loss: 5.038768 | lrm: 0.57 | dt: 864ms | tok/sec: 606,578 | mfu: 14.7% | epoch: 1 | remaining: 272s
+step 00044 (73.3%) | loss: 5.013376 | lrm: 0.53 | dt: 860ms | tok/sec: 609,297 | mfu: 14.7% | epoch: 1 | remaining: 271s
+step 00045 (75.0%) | loss: 4.988755 | lrm: 0.50 | dt: 862ms | tok/sec: 608,296 | mfu: 14.7% | epoch: 1 | remaining: 270s
+step 00046 (76.7%) | loss: 4.965014 | lrm: 0.47 | dt: 865ms | tok/sec: 606,433 | mfu: 14.7% | epoch: 1 | remaining: 269s
+step 00047 (78.3%) | loss: 4.935094 | lrm: 0.43 | dt: 862ms | tok/sec: 608,243 | mfu: 14.7% | epoch: 1 | remaining: 268s
+step 00048 (80.0%) | loss: 4.917508 | lrm: 0.40 | dt: 861ms | tok/sec: 609,179 | mfu: 14.7% | epoch: 1 | remaining: 267s
+step 00049 (81.7%) | loss: 4.893684 | lrm: 0.37 | dt: 865ms | tok/sec: 605,836 | mfu: 14.6% | epoch: 1 | remaining: 267s
+step 00050 (83.3%) | loss: 4.870420 | lrm: 0.33 | dt: 863ms | tok/sec: 607,204 | mfu: 14.7% | epoch: 1 | remaining: 266s
+step 00051 (85.0%) | loss: 4.851467 | lrm: 0.30 | dt: 861ms | tok/sec: 608,886 | mfu: 14.7% | epoch: 1 | remaining: 265s
+step 00052 (86.7%) | loss: 4.832348 | lrm: 0.27 | dt: 866ms | tok/sec: 605,427 | mfu: 14.6% | epoch: 1 | remaining: 264s
+step 00053 (88.3%) | loss: 4.813884 | lrm: 0.23 | dt: 864ms | tok/sec: 606,629 | mfu: 14.7% | epoch: 1 | remaining: 263s
+step 00054 (90.0%) | loss: 4.795928 | lrm: 0.20 | dt: 860ms | tok/sec: 609,978 | mfu: 14.7% | epoch: 1 | remaining: 262s
+step 00055 (91.7%) | loss: 4.780432 | lrm: 0.17 | dt: 866ms | tok/sec: 605,506 | mfu: 14.6% | epoch: 1 | remaining: 261s
+step 00056 (93.3%) | loss: 4.768007 | lrm: 0.13 | dt: 865ms | tok/sec: 606,402 | mfu: 14.7% | epoch: 1 | remaining: 260s
+step 00057 (95.0%) | loss: 4.755786 | lrm: 0.10 | dt: 862ms | tok/sec: 608,554 | mfu: 14.7% | epoch: 1 | remaining: 260s
+step 00058 (96.7%) | loss: 4.737772 | lrm: 0.07 | dt: 864ms | tok/sec: 607,051 | mfu: 14.7% | epoch: 1 | remaining: 259s
+step 00059 (98.3%) | loss: 4.726838 | lrm: 0.03 | dt: 868ms | tok/sec: 604,123 | mfu: 14.6% | epoch: 1 | remaining: 258s
+Autotune Choices Stats:
+{"num_choices": 19, "num_triton_choices": 18, "best_kernel": "mm", "best_time": 1.8647040128707886, "best_triton_pos": 1, "best_triton_time": 2.0490241050720215, "best_triton_kernel": "triton_mm_1945", "best_triton_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4"}
+AUTOTUNE mm(262144x512, 512x1536)
+strides: [512, 1], [1536, 1]
+dtypes: torch.bfloat16, torch.bfloat16
+  mm 1.8647 ms 100.0% 
+  triton_mm_1945 2.0490 ms 91.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_1946 2.1443 ms 87.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_1939 2.1740 ms 85.8% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_1942 2.5108 ms 74.3% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_1941 2.6010 ms 71.7% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_1944 2.7064 ms 68.9% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=8
+  triton_mm_1947 2.8928 ms 64.5% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=8
+  triton_mm_1940 2.9307 ms 63.6% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+  triton_mm_1943 3.0044 ms 62.1% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+SingleProcess AUTOTUNE benchmarking takes 1.0174 seconds and 0.0002 seconds precompiling for 19 choices
+Autotune Choices Stats:
+{"num_choices": 13, "num_triton_choices": 12, "best_kernel": "triton_bmm_2021", "best_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=32, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=2", "best_time": 0.02969600073993206, "best_triton_pos": 0}
+AUTOTUNE bmm(128x2048x32, 128x32x4)
+strides: [1048576, 512, 1], [0, 1, 32]
+dtypes: torch.bfloat16, torch.bfloat16
+  triton_bmm_2021 0.0297 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=32, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=2
+  triton_bmm_2022 0.0297 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=32, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=2
+  triton_bmm_2023 0.0297 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=4
+  triton_bmm_2025 0.0297 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=4
+  triton_bmm_2026 0.0297 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_bmm_2027 0.0297 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=4
+  triton_bmm_2028 0.0297 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_bmm_2029 0.0297 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=8
+  triton_bmm_2030 0.0297 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=2, num_warps=8
+  triton_bmm_2031 0.0297 ms 100.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=16, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=8
+SingleProcess AUTOTUNE benchmarking takes 0.1506 seconds and 0.0002 seconds precompiling for 13 choices
+---
+val_bpb:          1.644330
+training_seconds: 42.1
+total_seconds:    246.8
+peak_vram_mb:     51616.4
+mfu_percent:      15.04
+total_tokens_M:   31.5
+num_steps:        60
+num_params_M:     50.3
+depth:            8

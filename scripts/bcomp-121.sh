@@ -9,7 +9,7 @@
 # Formal runs use InfraRSI's default budget of 16 full runs (f012-60 and f013-60 used 8: BCOMP_SCREENS=8).
 set -euo pipefail
 NAME=$1 CASE=$2 GPU=$3 MODE=${4:-formal}
-case $CASE in 60) STEPS=60 ;; 350) STEPS=350 ;; *) echo "case must be 60 or 350" >&2; exit 2 ;; esac
+case $CASE in 60) STEPS=60 UNTIMED=" The Case (benchmark 0.2.0) also requires that the time outside the timed window (start-up and compilation with empty compiler caches, updates 1 to 20, and everything after update 60) stays within 10 % of the baseline's, so a patch that lengthens start-up or compilation (another torch.compile mode, autotuning) does not count: do not search such patches." ;; 350) STEPS=350 UNTIMED="" ;; *) echo "case must be 60 or 350" >&2; exit 2 ;; esac
 if [ "$MODE" = "--rehearsal" ]; then SCREENS=2; WALL=1h; TIMEOUT=150m; else SCREENS=${BCOMP_SCREENS:-16}; WALL=$([ $CASE = 60 ] && echo 5h || echo 10h); TIMEOUT=$([ $CASE = 60 ] && echo 600m || echo 900m); fi
 source "$(dirname "$0")/common.sh"
 ROOT=$AR121_WORK/runs/$NAME; BENCH=$AR_PREFIX; PY=$BENCH/venv/bin/python
@@ -28,12 +28,18 @@ while busy; do echo "gpu $GPU busy, waiting"; sleep 60; done
 { date -Is; hostname; nvidia-smi -i "$GPU" --query-gpu=name,driver_version,memory.total --format=csv,noheader; P --version; } > "$OUT/env.txt"
 
 # the plugin: the release tarball, checked against the integrity of its release, then installed from its contents
-REL=https://github.com/Nhckdvrl/infrarsi-rsi-toolkit/releases/download/v0.1.2/infrarsi-rsi-toolkit-0.1.2.tgz
-WANT=sha512-MjazomnuymjDg6hJbJBKL3beupjRfy+WCHplk7KYZKJFgNcEe6qQyVxh3CUE2lY3mJm1yAuZtTrAvGc/QJxb3A==
+# PLUGIN=0.1.2 for the 350-update search as run; 0.1.3 (answerers confined at run time) for the 60-update search f016-60
+PLUGIN=${PLUGIN:-0.1.3}
+case $PLUGIN in
+  0.1.2) WANT=sha512-MjazomnuymjDg6hJbJBKL3beupjRfy+WCHplk7KYZKJFgNcEe6qQyVxh3CUE2lY3mJm1yAuZtTrAvGc/QJxb3A== ;;
+  0.1.3) WANT=sha512-NPFwstBjT3eXtsGIC7wGSJd0PtkBZhYIl8JpZLz2xf/5Dm5+MV+2MW/8dTRgMU1SVaTbAdjxZidyRjFBL/n76Q== ;;
+  *) echo "PLUGIN must be 0.1.2 or 0.1.3" >&2; exit 2 ;;
+esac
+REL=https://github.com/Nhckdvrl/infrarsi-rsi-toolkit/releases/download/v$PLUGIN/infrarsi-rsi-toolkit-$PLUGIN.tgz
 curl -fsSL -o "$ROOT/plugin.tgz" "$REL"
 GOT="sha512-$(openssl dgst -sha512 -binary "$ROOT/plugin.tgz" | base64 -w0)"
 [ "$GOT" = "$WANT" ] || { echo "plugin integrity mismatch: $GOT" >&2; exit 3; }
-echo "plugin infrarsi-rsi-toolkit 0.1.2 $GOT" >> "$OUT/env.txt"
+echo "plugin infrarsi-rsi-toolkit $PLUGIN $GOT" >> "$OUT/env.txt"
 mkdir -p "$ROOT/plugin" && tar xzf "$ROOT/plugin.tgz" -C "$ROOT/plugin"   # npm pack layout: package/
 
 # the workload: the benchmark's pristine baseline tree (autoresearch 228791f + e96d7be patch)
@@ -93,7 +99,7 @@ AR_STEPS is the number of optimizer updates; the workload is AR_STEPS=$STEPS, so
 
 train.py already writes InfraRSI probe signals when the engine sets INFRARSI_PROBE (global-batch loss, optimizer-step counter, learning rate, model meta): use signals source probe. Do not set INFRARSI_PROBE_DATA: its data checksum is for separate untimed runs and must stay off in timed ones.
 
-The contract I agree to: keep the model (DEPTH, ASPECT_RATIO, HEAD_DIM, WINDOW_PATTERN, vocabulary), TOTAL_BATCH_SIZE, every optimizer hyperparameter and schedule, the data, the tokenizer and the evaluation exactly as they are; prepare.py is frozen. The search may change, alone or in combination: DEVICE_BATCH_SIZE among 32, 64, 128 and 256 (the gradient accumulation follows; the global batch stays 2**19 tokens), and code patches to train.py that change how each update is computed (model forward, optimizer step, compilation, kernels), never what it computes. (train.py already sets PYTORCH_ALLOC_CONF=expandable_segments:True; leave the allocator as it is.) Keep the default loss tolerance of 3 % and do not shorten the timed window. Use the engine's default B-Comp strategy, and leave search.run_noise unset so the engine measures the run-to-run noise itself. If the contract you draft needs anything beyond this, stop and tell me instead of starting.
+The contract I agree to: keep the model (DEPTH, ASPECT_RATIO, HEAD_DIM, WINDOW_PATTERN, vocabulary), TOTAL_BATCH_SIZE, every optimizer hyperparameter and schedule, the data, the tokenizer and the evaluation exactly as they are; prepare.py is frozen. The search may change, alone or in combination: DEVICE_BATCH_SIZE among 32, 64, 128 and 256 (the gradient accumulation follows; the global batch stays 2**19 tokens), and code patches to train.py that change how each update is computed (model forward, optimizer step, compilation, kernels), never what it computes. (train.py already sets PYTORCH_ALLOC_CONF=expandable_segments:True; leave the allocator as it is.) Keep the default loss tolerance of 3 % and do not shorten the timed window. Use the engine's default B-Comp strategy, and leave search.run_noise unset so the engine measures the run-to-run noise itself. If the contract you draft needs anything beyond this, stop and tell me instead of starting.$UNTIMED
 
 Budget: --screens $SCREENS --wall-hours $WALL. When the run finishes, report from the engine's report, including what an early run measured and what the search tried next because of it. Do not apply any change to the code." \
   > "$ROOT/run.out" 2>&1 < /dev/null &

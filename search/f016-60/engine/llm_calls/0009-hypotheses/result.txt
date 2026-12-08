@@ -1,0 +1,80 @@
+{
+  "hypotheses": [
+    {
+      "mechanism": "decompose the RMSNorm so inductor can fuse its producer into the norm kernel: `norm(x)` returns `F.rms_norm(x, (C,))`, an opaque ATen call that inductor keeps as its own kernel, so the residual mix / the rope+cat output is written to HBM and read again by the norm",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "def norm(x):\n    return F.rms_norm(x, (x.size(-1),))",
+          "new": "_NORM_DECOMP_ACTIVE = [False]\nprint(\"[infrarsi-patch] gpt.block.rms_norm_fused: found F.rms_norm kept as one opaque aten kernel per call -> set x * rsqrt(mean(x*x, -1, keepdim) + finfo(x.dtype).eps)\")\n\n\ndef norm(x):\n    if not _NORM_DECOMP_ACTIVE[0]:\n        _NORM_DECOMP_ACTIVE[0] = True\n        print(\"[infrarsi-patch] gpt.block.rms_norm_fused: active\")\n    return x * torch.rsqrt(x.square().mean(-1, keepdim=True) + torch.finfo(x.dtype).eps)"
+        }
+      ],
+      "predicted_gain_pct": 1.2,
+      "uncertainty_pct": 1.5,
+      "p_feasible": 0.8,
+      "change_class": "numerics",
+      "site": "train.py's `norm()` helper, used at every residual-stream and q/k normalisation: GPT.forward's pre-attention, pre-MLP and final norm and CausalSelfAttention.forward's `q, k = norm(q), norm(k)`; evidence: compute is 893.1 of the 900.5 ms update (99.2%, no other phase is worth more than 4.4 ms) and each of those calls touches a 262144x512 bf16 tensor (256 MiB) that its producer (the `resid_lambdas*x + x0_lambdas*x0` mix, the `x + attn(...)` / `x + mlp(...)` residual add, the rope+cat) has just written, so an unfused norm costs one extra write plus one extra read of that tensor per call",
+      "rationale": "The update is kernel time (compute 893.1 ms of 900.5; optimizer 4.4, residual 2.9), and the ledger shows the kernels themselves are already the fastest available on this A100: every attention formulation was slower (SDPA -40.4%, dense-causal window for the L layers -14.4%, three maskless calls for the S layers -16.4%) and the fused q/k/v GEMM lost 1.3%, so the remaining lever is the pointwise/reduction scaffolding rather than the matmuls. `F.rms_norm` is the one call in the block that is not pointwise: if inductor lowers it to the ATen kernel (as it does when the op is not decomposed), the producer that feeds it cannot be fused into the same kernel and the 256 MiB tensor is materialised around it. Writing the same formula as `x * rsqrt(mean(x*x)+eps)` in the graph gives inductor a pointwise-producer -> 128-wide reduction -> pointwise-consumer chain that it lowers to a single persistent-reduction kernel, removing one write and one read of 256 MiB at each of the ~33 norm calls per forward (about 17 GiB of forward traffic, roughly the same again in the backward). The arithmetic is the same rms_norm, only the accumulation (bf16 squares instead of the ATen kernel's fp32 upcast) and the fused schedule differ, hence numerics; the loss moves well inside the 3% tolerance. If inductor already decomposes rms_norm this measures as noise rather than as a loss, so the risk is a wasted screen, not a slower run.",
+      "memory": {
+        "direction": "neutral",
+        "gib": 0.0
+      }
+    },
+    {
+      "mechanism": "stream the training cross-entropy over row chunks: the (B*T, vocab) logits of a micro-step are produced and consumed 4 chunks of 65536 rows at a time (softcap, log-softmax and the target gather inside each chunk, the chunk loss sums accumulated in fp32) instead of as one full tensor",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "# ---------------------------------------------------------------------------\n# GPT Model\n# ---------------------------------------------------------------------------",
+          "new": "# ---------------------------------------------------------------------------\n# GPT Model\n# ---------------------------------------------------------------------------\n\n_CE_CHUNK_ACTIVE = [False]\nprint(\"[infrarsi-patch] gpt.forward.chunked_ce: found one full-vocab logits tensor per micro-step -> set 4 row chunks of 65536 rows\")\n"
+        },
+        {
+          "file": "train.py",
+          "old": "        softcap = 15\n        logits = self.lm_head(x)",
+          "new": "        softcap = 15\n        if targets is not None:\n            if not _CE_CHUNK_ACTIVE[0]:\n                _CE_CHUNK_ACTIVE[0] = True\n                print(\"[infrarsi-patch] gpt.forward.chunked_ce: active\")\n            flat_x = x.reshape(-1, x.size(-1))\n            flat_t = targets.reshape(-1)\n            rows = flat_x.size(0)\n            step_rows = (rows + 3) // 4\n            total = torch.zeros((), dtype=torch.float32, device=flat_x.device)\n            count = torch.zeros((), dtype=torch.float32, device=flat_x.device)\n            parts = []\n            for start in range(0, rows, step_rows):\n                chunk_logits = self.lm_head(flat_x[start:start + step_rows])\n                chunk_logits = softcap * torch.tanh(chunk_logits / softcap)\n                chunk_targets = flat_t[start:start + step_rows]\n                if reduction == 'none':\n                    parts.append(F.cross_entropy(chunk_logits, chunk_targets,\n                                                 ignore_index=-1, reduction='none'))\n                else:\n                    total = total + F.cross_entropy(chunk_logits, chunk_targets,\n                                                    ignore_index=-1, reduction='sum')\n                    count = count + (chunk_targets != -1).sum()\n            if reduction == 'none':\n                return torch.cat(parts)\n            return total / count\n        logits = self.lm_head(x)"
+        }
+      ],
+      "predicted_gain_pct": 0.7,
+      "uncertainty_pct": 1.0,
+      "p_feasible": 0.75,
+      "change_class": "numerics",
+      "site": "GPT.forward's loss tail, the `logits = self.lm_head(x)` ... `F.cross_entropy(logits.view(-1, logits.size(-1)), ...)` block (site gpt.forward.chunked_ce); evidence: with DEVICE_BATCH_SIZE=128 and grad_accum_steps=2 each micro-step materialises a full-vocab logits tensor of 262144 x vocab rows that is written once, upcast/softcapped and then read again by the log-softmax forward and by the softmax backward, and the ledger's own tail patches sit at this site (p4 inert at install, p7 +0.65% for keeping it bf16, p5 -0.19% for the logsumexp rewrite), i.e. this is the only avoidable buffer of real size left in the compute phase",
+      "rationale": "The reference keeps the whole full-vocab logits tensor of a micro-step alive across the softcap, the log-softmax forward and the softmax backward; that buffer is the largest avoidable one in the update (about 4 GiB bf16 with this tokenizer, 3/4 of which chunking removes, and it is what made DEVICE_BATCH_SIZE=256 fail by 0.3 GiB in the ledger). Streaming it in four row chunks keeps the computation identical - same lm_head, same softcap tanh, same cross-entropy, same mean over the non-ignored targets, only the summation order of the per-chunk sums and the fp32 accumulation differ - while each chunk's epilogue works on a quarter-sized tensor, so the softmax pass runs on data that is still warm rather than on a 4 GiB tensor written and re-read from HBM. p7 showed the tail still pays (+0.65% just for dropping the fp32 upcast), and p5 lost only 0.19% while replacing the log-softmax with a logsumexp form, so the tail is worth of order 1-2% in total; a chunked pass should recover a good part of the remaining half. It also frees roughly 3 GiB of peak, which keeps the deferred DEVICE_BATCH_SIZE=256 move (78.5 GiB, short by 0.3 GiB on the reference) comfortably inside the 79.14 GiB card. The measured floor of this search (+-0.4%) makes the expected effect small, and the chunk loop unrolls four times in the compiled graph, so the prediction stays far below the tail's ceiling.",
+      "memory": {
+        "direction": "frees",
+        "gib": 3.0
+      }
+    },
+    {
+      "mechanism": "consume the MLP activation in place: `F.relu(x).square()` on the (B*T, 4*n_embd) c_fc output is replaced by `F.relu_` followed by `square_`, so the 1 GiB bf16 hidden tensor is never doubled by an out-of-place pointwise result",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "class MLP(nn.Module):\n    def __init__(self, config):",
+          "new": "_MLP_INPLACE_ACTIVE = [False]\nprint(\"[infrarsi-patch] gpt.mlp.relu_square_inplace: found out-of-place relu+square on the c_fc output -> set F.relu_ + square_ in place\")\n\n\nclass MLP(nn.Module):\n    def __init__(self, config):"
+        },
+        {
+          "file": "train.py",
+          "old": "    def forward(self, x):\n        x = self.c_fc(x)\n        x = F.relu(x).square()\n        x = self.c_proj(x)\n        return x",
+          "new": "    def forward(self, x):\n        x = self.c_fc(x)\n        if not _MLP_INPLACE_ACTIVE[0]:\n            _MLP_INPLACE_ACTIVE[0] = True\n            print(\"[infrarsi-patch] gpt.mlp.relu_square_inplace: active\")\n        x = F.relu_(x)\n        x = x.square_()\n        x = self.c_proj(x)\n        return x"
+        }
+      ],
+      "predicted_gain_pct": 0.2,
+      "uncertainty_pct": 0.4,
+      "p_feasible": 0.9,
+      "change_class": "execution",
+      "site": "MLP.forward in train.py, `x = self.c_fc(x)` followed by `x = F.relu(x).square()`: the c_fc output is (128*2048, 2048) bf16, 1 GiB per micro-step, and it is the largest single pointwise intermediate of the block (the residual stream tensors around it are 256 MiB each); evidence: compute is 893.1 of the 900.5 ms update, so the block's kernels are the only place a gain can come from",
+      "rationale": "This is the smallest of the three and it is offered because everything larger in the compute phase is already taken: the attention kernels are the fastest formulation measured on this card (five alternatives, -1.3% to -40.4%), the residual-stream cast was measured at -0.31% (p10), and the batch-size axis is searched by the knob method. The MLP activation is the one pointwise tensor of the block that is big enough to matter (1 GiB against 256 MiB for the residual stream): relu then square on a freshly produced c_fc output needs no second buffer, and doing both in place removes one allocation and lets the pointwise work run on the mm output buffer that inductor already owns, with bit-identical arithmetic - the same relu, the same square, the same c_proj input values - so the loss cannot move and the class is execution. The honest expectation is small, at the order of this search's measurement floor, and it is listed third because it changes two lines and cannot regress the run.",
+      "memory": {
+        "direction": "neutral",
+        "gib": 0.0
+      }
+    }
+  ]
+}

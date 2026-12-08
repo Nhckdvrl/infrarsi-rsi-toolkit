@@ -1,0 +1,61 @@
+{"hypotheses": [
+ {
+  "mechanism": "residual add fused into the c_proj GEMM epilogue: the two per-block residual adds (`x = x + self.attn(...)`, `x = x + self.mlp(...)`) become the beta=1 input of an explicit torch.addmm on the projections, so each add runs inside the cuBLAS epilogue instead of as a separate read-modify-write pass over a (128*2048, 512) bf16 tensor",
+  "change": {},
+  "patches": [],
+  "edits": [
+   {"file": "train.py", "old": "class CausalSelfAttention(nn.Module):\n    def __init__(self, config, layer_idx):", "new": "_ADDMM_STATE = [False]\nprint(\"[infrarsi-patch] gpt.block.residual_addmm: found `x = x + self.attn(...)` / `x = x + self.mlp(...)` as a separate pointwise pass after each c_proj -> set torch.addmm(residual, y, w.t()) so the add is the GEMM epilogue\", flush=True)\n\n\nclass CausalSelfAttention(nn.Module):\n    def __init__(self, config, layer_idx):"},
+   {"file": "train.py", "old": "    def forward(self, x, ve, cos_sin, window_size):\n        B, T, C = x.size()", "new": "    def forward(self, x, ve, cos_sin, window_size, residual=None):\n        if not _ADDMM_STATE[0]:\n            _ADDMM_STATE[0] = True\n            print(\"[infrarsi-patch] gpt.block.residual_addmm: active\", flush=True)\n        B, T, C = x.size()"},
+   {"file": "train.py", "old": "        y = y.contiguous().view(B, T, -1)\n        y = self.c_proj(y)\n        return y", "new": "        y = y.contiguous().view(B, T, -1)\n        if residual is None:\n            return self.c_proj(y)\n        w = self.c_proj.weight\n        return torch.addmm(residual.reshape(-1, w.shape[1]), y.reshape(-1, w.shape[1]), w.t()).view(B, T, -1)"},
+   {"file": "train.py", "old": "    def forward(self, x):\n        x = self.c_fc(x)\n        x = F.relu(x).square()\n        x = self.c_proj(x)\n        return x", "new": "    def forward(self, x, residual=None):\n        x = self.c_fc(x)\n        x = F.relu(x).square()\n        if residual is None:\n            return self.c_proj(x)\n        w = self.c_proj.weight\n        return torch.addmm(residual.reshape(-1, w.shape[1]), x.reshape(-1, w.shape[1]), w.t()).view(residual.shape[0], residual.shape[1], -1)"},
+   {"file": "train.py", "old": "    def forward(self, x, ve, cos_sin, window_size):\n        x = x + self.attn(norm(x), ve, cos_sin, window_size)\n        x = x + self.mlp(norm(x))\n        return x", "new": "    def forward(self, x, ve, cos_sin, window_size):\n        x = self.attn(norm(x), ve, cos_sin, window_size, x)\n        x = self.mlp(norm(x), x)\n        return x"}
+  ],
+  "site": "Block.forward in train.py, the two residual adds after CausalSelfAttention.forward's `y = self.c_proj(y)` and MLP.forward's `x = self.c_proj(x)` (site gpt.block.residual_addmm); evidence: the compute phase is 893.1 of the 900.5 ms update (99.2%) and every one of the 16 residual adds per update (8 layers x 2) is a pointwise read-modify-write of the whole (128*2048, 512) bf16 stream, 268 MB per add, unless the add is folded into the preceding cuBLAS GEMM",
+  "evidence_note": "no job-log note is attached to this site; the receipt's phase table is the evidence: update_ms 900.457, compute 893.1 ms (share 0.9919), optimizer 4.4 ms, comm 0, residual 2.934 ms, so only the compute path can pay",
+  "memory": {"direction": "neutral", "gib": 0.0},
+  "predicted_gain_pct": 0.35,
+  "uncertainty_pct": 0.5,
+  "p_feasible": 0.88,
+  "change_class": "execution",
+  "active_from_update": 1,
+  "warmup_updates": 2,
+  "rationale": "The arithmetic is unchanged: addmm(residual, y, w.t()) computes exactly residual + y @ w.t(), the same operands in the same order, so the loss must not move. What changes is that the epilogue add rides the GEMM instead of a separate kernel: 16 full passes over 268 MB (4.3 GB per update) at 2 TB/s is ~2 ms for the add alone plus the launch; at 900 ms per update this is at most ~0.9% and realistically half of that, because inductor may already fold a residual add into an extern GEMM in some shapes - I predict the case-dependent remainder. It is cheap (5 small edits, no new tensor) and risk-free, which is why I put it first per changed line."
+ },
+ {
+  "mechanism": "chunked fused linear cross-entropy for training: the softcap and the cross-entropy are computed chunk by chunk straight from the lm_head GEMM (65536 rows at a time), so the full-vocab logits tensor of a micro-step and the full-vocab log-softmax it saves for the backward are never materialised; the loss is the chunked sum divided by the count of non-ignored targets",
+  "change": {},
+  "patches": [],
+  "edits": [
+   {"file": "train.py", "old": "class GPT(nn.Module):\n    def __init__(self, config):\n        super().__init__()\n        self.config = config", "new": "_CHUNKED_CE_STATE = [False]\nprint(\"[infrarsi-patch] gpt.forward.chunked_linear_ce: found `logits = self.lm_head(x)` + softcap + F.cross_entropy over the whole (B*T, vocab) tensor -> set a chunked lm_head+softcap+summed cross-entropy that never materialises it\", flush=True)\n\n\ndef chunked_linear_ce(lm_head, x, targets, softcap=15, chunk_rows=65536):\n    if not _CHUNKED_CE_STATE[0]:\n        _CHUNKED_CE_STATE[0] = True\n        print(\"[infrarsi-patch] gpt.forward.chunked_linear_ce: active\", flush=True)\n    B, T, C = x.shape\n    rows = B * T\n    xf = x.reshape(rows, C)\n    tf = targets.reshape(rows)\n    total = torch.zeros((), device=x.device, dtype=torch.float32)\n    nvalid = torch.zeros((), device=x.device, dtype=torch.float32)\n    nchunks = max(1, rows // chunk_rows)\n    for c in range(nchunks):\n        lo = c * chunk_rows\n        hi = rows if c == nchunks - 1 else lo + chunk_rows\n        z = softcap * torch.tanh(lm_head(xf[lo:hi]) / softcap)\n        tc = tf[lo:hi]\n        total = total + F.cross_entropy(z, tc, ignore_index=-1, reduction='sum')\n        nvalid = nvalid + (tc != -1).sum().to(torch.float32)\n    return total / nvalid.clamp_min(1.0)\n\n\nclass GPT(nn.Module):\n    def __init__(self, config):\n        super().__init__()\n        self.config = config"},
+   {"file": "train.py", "old": "        x = norm(x)\n\n        softcap = 15\n        logits = self.lm_head(x)", "new": "        x = norm(x)\n\n        softcap = 15\n        if targets is not None and reduction == 'mean':\n            return chunked_linear_ce(self.lm_head, x, targets, softcap)\n        logits = self.lm_head(x)"}
+  ],
+  "site": "GPT.forward in train.py, the `logits = self.lm_head(x)` ... `F.cross_entropy(logits.view(-1, logits.size(-1)), ...)` tail (site gpt.forward.chunked_linear_ce); evidence: the compute phase is 893.1 of the 900.5 ms update (99.2%), every micro-step produces a (128*2048, vocab) logits tensor plus the log-softmax cross_entropy saves for its backward, and the measured memory deltas show that buffer's size: the bf16 tail (p7) cut the run's peak from 60.1 to 47.7 GiB, i.e. one such tensor is ~4-8 GiB per micro-step",
+  "evidence_note": "no job-log note; the receipt's compute phase (893.1 ms, share 0.9919) and the measured peaks c9/c12 60.1 GiB vs c7 47.7 GiB are the evidence",
+  "memory": {"direction": "frees", "gib": 5.0},
+  "predicted_gain_pct": 0.4,
+  "uncertainty_pct": 1.0,
+  "p_feasible": 0.7,
+  "change_class": "numerics",
+  "active_from_update": 1,
+  "warmup_updates": 2,
+  "rationale": "Same loss function, same targets, same softcap: the terms are summed per row block and divided by the count of valid targets, so only the summation order changes (numerics, not algorithm). It is the combination the ledger has not tested: p7 removed the fp32 upcast (+0.65%), p5 removed the saved full log-softmax (-0.19%) and p16 chunked only the cross-entropy of an already-materialised logits tensor (-0.92%), each on its own; here the logits and their gradient never exist as full tensors, so the chunk loop pays one launch overhead per chunk while the full-tensor write+read passes disappear. The measured chunk-loop overhead of p16 and the memory saving are close in size, which is why the prediction is small and its uncertainty is the widest of the three. The freed 5 GiB also matters beyond this run: DEVICE_BATCH_SIZE=256 failed by 0.35 GiB at 78.5 GiB (c1), so this patch should let the knob search's larger micro-batch fit."
+ },
+ {
+  "mechanism": "rotary embedding without torch.cat: the (B, T, H, D) rotation writes its two halves straight into one preallocated output buffer (`out[..., :d] = ...`, `out[..., d:] = ...`) instead of building y1 and y2 and concatenating them, removing one allocation and one extra pass over every q and k tensor per layer",
+  "change": {},
+  "patches": [],
+  "edits": [
+   {"file": "train.py", "old": "def apply_rotary_emb(x, cos, sin):\n    assert x.ndim == 4\n    d = x.shape[3] // 2\n    x1, x2 = x[..., :d], x[..., d:]\n    y1 = x1 * cos + x2 * sin\n    y2 = x1 * (-sin) + x2 * cos\n    return torch.cat([y1, y2], 3)", "new": "_ROTARY_STATE = [False]\nprint(\"[infrarsi-patch] gpt.attn.rotary_no_cat: found `return torch.cat([y1, y2], 3)` -> set one preallocated out buffer written in two slices\", flush=True)\n\n\ndef apply_rotary_emb(x, cos, sin):\n    assert x.ndim == 4\n    if not _ROTARY_STATE[0]:\n        _ROTARY_STATE[0] = True\n        print(\"[infrarsi-patch] gpt.attn.rotary_no_cat: active\", flush=True)\n    d = x.shape[3] // 2\n    x1, x2 = x[..., :d], x[..., d:]\n    out = torch.empty_like(x)\n    out[..., :d] = x1 * cos + x2 * sin\n    out[..., d:] = x1 * (-sin) + x2 * cos\n    return out"}
+  ],
+  "site": "apply_rotary_emb in train.py, `return torch.cat([y1, y2], 3)`, called on q and k of all 8 layers (site gpt.attn.rotary_no_cat); evidence: the compute phase is 893.1 of the 900.5 ms update (99.2%) and every call materialises two (128*2048, 4, 64) bf16 halves plus a cat output, 268 MB per tensor, 16 tensors per micro-step",
+  "evidence_note": "no job-log note; the receipt's compute phase (893.1 ms, share 0.9919) is the evidence",
+  "memory": {"direction": "neutral", "gib": 0.0},
+  "predicted_gain_pct": 0.15,
+  "uncertainty_pct": 0.3,
+  "p_feasible": 0.9,
+  "change_class": "execution",
+  "active_from_update": 1,
+  "warmup_updates": 2,
+  "rationale": "The values written are bit-identical to the concatenation of the same two expressions, so the loss cannot move. The gain is only what the removed allocation and the removed cat pass are worth: a few tenths of a percent at best, and zero if inductor already fuses the rotation into the q/k RMSNorm that consumes it - which is likely, so this is the smallest of the three and I predict it at the edge of the measurement noise rather than above it. It is listed because it is the last untouched full-tensor pass in the block path and costs one edit."
+ }
+]}

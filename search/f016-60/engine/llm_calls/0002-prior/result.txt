@@ -1,0 +1,81 @@
+{
+  "levels": [
+    {
+      "knob": "DEVICE_BATCH_SIZE",
+      "value": 32,
+      "gain_pct": -1.0,
+      "sd_pct": 2.0,
+      "memory": {
+        "direction": "frees",
+        "gib": 20.0
+      },
+      "warmup_updates": null,
+      "p_runs": 0.97,
+      "why": "One quarter of the reference micro-batch: the tokens per update are fixed by the contract, so the 99.2% compute phase cannot shrink; only 4x more accumulation steps and per-micro-batch launch overhead (~1%) are added, while per-micro-batch activations drop to a quarter."
+    },
+    {
+      "knob": "DEVICE_BATCH_SIZE",
+      "value": 64,
+      "gain_pct": -0.5,
+      "sd_pct": 1.5,
+      "memory": {
+        "direction": "frees",
+        "gib": 13.0
+      },
+      "warmup_updates": null,
+      "p_runs": 0.99,
+      "why": "Half the reference micro-batch: twice the accumulation steps over the same total tokens, so a few tenths of a percent lost to launch/grad-accum overhead and roughly half the activation footprint freed; always fits."
+    },
+    {
+      "knob": "DEVICE_BATCH_SIZE",
+      "value": 256,
+      "gain_pct": 0.5,
+      "sd_pct": 2.5,
+      "memory": {
+        "direction": "spends",
+        "gib": 26.0
+      },
+      "warmup_updates": null,
+      "p_runs": 0.45,
+      "why": "Double the reference micro-batch: accumulation halves but the tokens per update and the 99.2% compute phase are unchanged and already large-GEMM bound (GPU was ~99.7% busy in the reference), so the speed effect is ~0 to +1%; the real risk is memory, activations roughly double on an 80 GiB A100 with an unknown reference footprint, so it may OOM."
+    }
+  ],
+  "interactions": [],
+  "configs": [
+    {
+      "name": "aggressive-dbs256",
+      "change": {
+        "DEVICE_BATCH_SIZE": 256
+      },
+      "gain_pct": 0.5,
+      "sd_pct": 2.5,
+      "why": "The only value with any upside: fewest accumulation steps per update, largest GEMMs; upside is small because compute is fixed, and it is conditional on fitting memory, so a quick OOM check should gate the screen."
+    },
+    {
+      "name": "balanced-reference",
+      "change": {},
+      "gain_pct": 0.0,
+      "sd_pct": 0.5,
+      "why": "The reference unchanged, used as a control: with compute 99.2% of the update, optimizer 0.5% and comm 0, less than 1% of exposed time exists for any batch-size change to win."
+    },
+    {
+      "name": "safe-dbs64",
+      "change": {
+        "DEVICE_BATCH_SIZE": 64
+      },
+      "gain_pct": -0.5,
+      "sd_pct": 1.5,
+      "why": "Safe: certainly fits, frees about half the activation memory, and costs only ~0.5%; the sensible base if a later patch needs memory headroom."
+    },
+    {
+      "name": "uncertain-dbs32",
+      "change": {
+        "DEVICE_BATCH_SIZE": 32
+      },
+      "gain_pct": -1.0,
+      "sd_pct": 2.5,
+      "why": "Unsure and worth one screen: 4x the accumulation steps could lose to launch overhead or, less likely, gain from a smaller working set and better cache reuse; it is also the lowest-memory point."
+    }
+  ],
+  "notes": "The table holds a single knob and it cannot change the work per update (global_batch_tokens is fixed at 2**19), so every value should land within about 1-2% of the 0.906 s reference: compute is 99.19% of the 900.5 ms update, optimizer 0.49%, comm 0%, residual 3 ms, and the GPU was already busy almost the whole update. DEVICE_BATCH_SIZE therefore acts through memory and MFU only: 32/64 free activation memory (useful headroom for later patch work) at a small time cost, 128 is the reference, and 256 is the only upside but spends about twice the activation memory, which is the one genuinely unknown failure mode here. The nearest experience environments are diffusion runs with no DEVICE_BATCH_SIZE coverage, so nothing measured supports a larger effect; keep this knob to the reference control plus at most one confirmation of 256 and spend the remaining screens elsewhere."
+}

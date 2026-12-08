@@ -1,0 +1,20 @@
+[infrarsi-patch] gpt.forward.chunked_ce: found one full-vocab logits tensor per micro-step -> set 4 row chunks of 65536 rows
+[infrarsi-patch] gpt.forward.loss_logits_bf16: found logits = logits.float() -> set logits in bf16 (softcap and cross-entropy on the bf16 logits)
+Vocab size: 8,192
+Model config: {'sequence_len': 2048, 'vocab_size': 8192, 'n_layer': 8, 'n_head': 4, 'n_kv_head': 4, 'n_embd': 512, 'window_pattern': 'SSSL'}
+Parameter counts:
+  wte                     : 4,194,304
+  value_embeds            : 16,777,216
+  lm_head                 : 4,194,304
+  transformer_matrices    : 25,166,336
+  scalars                 : 16
+  total                   : 50,332,176
+Estimated FLOPs per token: 2.390784e+08
+Scaling AdamW LRs by 1/sqrt(512/768) = 1.224745
+Time budget: 300s
+Gradient accumulation steps: 2
+[infrarsi-patch] gpt.forward.chunked_ce: active
+[infrarsi-patch] gpt.forward.loss_logits_bf16: active
+step 00000 (0.0%) | loss: 9.011578 | lrm: 1.00 | dt: 50129ms | tok/sec: 10,458 | mfu: 0.3% | epoch: 1 | remaining: 300s
+step 00001 (1.7%) | loss: 9.187569 | lrm: 1.00 | dt: 892ms | tok/sec: 587,723 | mfu: 14.2% | epoch: 1 | remaining: 300s
+step 00002 (3.3%) | loss: 8.968418 | lrm: 1.00 | dt: 896ms | tok/sec: 585,374 | mfu: 14.1% | epoch: 1 | remaining: 300s

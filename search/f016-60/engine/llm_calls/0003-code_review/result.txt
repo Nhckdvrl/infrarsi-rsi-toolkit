@@ -1,0 +1,89 @@
+{
+  "verdict": "patch",
+  "summary": "The update is 900.5 ms and 893.1 ms of it (99.2%) is the 'compute' phase: optimizer is 4.4 ms (0.49%), comm 0 ms and the residual 2.9 ms (0.33%), so only the compute path can pay for a change. Inside it the one avoidable cost of real size is the loss tail. With DEVICE_BATCH_SIZE=128 and grad_accum_steps=2, every micro-step produces the full-vocab logits (128*2048 x 32768 = 8.59e9 elements, 16 GiB in bf16) and the reference then upcasts that whole tensor to fp32 (32 GiB) and streams it again through the fused tanh/scale, the log-softmax + cross-entropy forward, the softmax backward and the tanh backward - the largest buffer and the largest memory-traffic path in the step, and the reason the second micro-step cannot be merged (DEVICE_BATCH_SIZE=256 would need ~64 GiB just for logits). The fp32 copy is numerics, not the loss: running the softcap tanh, and the CE input, in bf16 keeps the same softcap cross-entropy arithmetic, removes the 32 GiB copy and halves every pass over the logits, for a loss shift of order 1e-4 relative (after softcap the logits are O(0.02) at init) - far inside the 3% tolerance - and adds no start-up or compilation work (the compiled graph gets smaller). Everything else is either inherent to the frozen model and metric - the unembedding matmul plus vocab-wide CE is ~101 of the ~315 MFLOP/token of the step (~40% of the update's matmul work), the 8 blocks are ~151 MFLOP/token, attention ~63 MFLOP/token and it already runs the fused causal/sliding-window flash kernel chosen for this sm_80 device (the SDPA branch is dead here, and SDPA with a 1024/2048 window mask would be slower) - or already negligible (MuonAdamW 4.4 ms, data prefetch hidden inside the 2.9 ms residual). One patch is therefore enough for a test run.",
+  "findings": [
+    {
+      "file": "train.py",
+      "issue": "GPT.forward upcasts the whole full-vocab logits tensor to fp32 before the softcap: `logits = logits.float()` turns the (128*2048)x32768 bf16 logits of each micro-step (8.59e9 elements, 16 GiB) into a 32 GiB fp32 tensor, and the fused tanh/scale, the log-softmax + cross-entropy forward, the softmax backward and the tanh backward then each read and write that 32 GiB fp32 tensor again - the largest allocation and the largest streaming path of the 893.1 ms compute phase, worth roughly 150-200 GB of HBM traffic per update at 2 micro-steps. Keeping the softcap tanh and the CE input in bf16 removes that copy and halves every one of those passes, and it also frees the memory that keeps DEVICE_BATCH_SIZE at 128. The arithmetic is the same softcap cross-entropy; the loss moves by ~1e-4 relative (logits are O(0.02) at init, bf16 gives 2^-9 relative error, and per-token means average the rounding), far inside the 3% loss tolerance.",
+      "knob": null,
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "        softcap = 15\n        logits = self.lm_head(x)\n        logits = logits.float()\n        logits = softcap * torch.tanh(logits / softcap)",
+          "new": "        softcap = 15\n        logits = self.lm_head(x)\n        logits = softcap * torch.tanh(logits / softcap)"
+        },
+        {
+          "file": "train.py",
+          "old": "t_start_training = time.time()\nsmooth_train_loss = 0\ntotal_training_time = 0\nstep = 0",
+          "new": "t_start_training = time.time()\n_INFRARSI_LOSS_BF16_ACTIVE = False\nsmooth_train_loss = 0\ntotal_training_time = 0\nstep = 0"
+        },
+        {
+          "file": "train.py",
+          "old": "    for micro_step in range(grad_accum_steps):\n        with autocast_ctx:\n            loss = model(x, y)\n        train_loss = loss.detach()",
+          "new": "    for micro_step in range(grad_accum_steps):\n        with autocast_ctx:\n            loss = model(x, y)\n        if not _INFRARSI_LOSS_BF16_ACTIVE:\n            _INFRARSI_LOSS_BF16_ACTIVE = True\n            print(\"[infrarsi-patch] gpt.forward.loss_logits_bf16: active\", flush=True)\n        train_loss = loss.detach()"
+        }
+      ],
+      "patch": null,
+      "predicted_gain_pct": 7.0,
+      "uncertainty_pct": 4.0,
+      "p_feasible": 0.85,
+      "change_class": "numerics",
+      "memory": {
+        "direction": "frees",
+        "gib": 16.0
+      },
+      "site": "gpt.forward.loss_logits_bf16",
+      "evidence_note": null,
+      "active_from_update": 1,
+      "warmup_updates": null
+    },
+    {
+      "file": "train.py",
+      "issue": "Micro-step overhead: train.py derives grad_accum_steps = TOTAL_BATCH_SIZE // (DEVICE_BATCH_SIZE * MAX_SEQ_LEN) = 524288 // 262144 = 2 for the reference batch, so each update runs two separate forward+backward passes and two Python loop iterations (each launching the whole compiled graph plus the `next(train_loader)` call) instead of one over 524288 tokens. The knob is the only one that touches the compute phase, but DEVICE_BATCH_SIZE=256 needs the 2x larger activation and logits footprint, which the 32 GiB fp32 logits copy rules out on the 80 GiB card; it only becomes a candidate at all once the finding above stops making that copy. No code change: the micro-step count is exactly what the knob is for, and hard-coding one pass would change grad-accum algebra the contract keeps fixed.",
+      "knob": "DEVICE_BATCH_SIZE",
+      "edits": null,
+      "patch": null,
+      "predicted_gain_pct": null,
+      "uncertainty_pct": null,
+      "p_feasible": null,
+      "change_class": null,
+      "memory": null,
+      "site": null,
+      "evidence_note": null,
+      "active_from_update": null,
+      "warmup_updates": null
+    },
+    {
+      "file": "prepare.py",
+      "issue": "Data work that can reach the critical path: make_dataloader assembles every batch on the calling thread - a per-row Python loop over B=128 rows that pops documents out of doc_buffer, allocates a fresh `torch.tensor(doc)` per document and copies it into row_buffer, then blocks on `copy_done[slot].synchronize()` before the pinned-to-GPU copy - and train.py calls `next(train_loader)` between the backward of one micro-step and the forward of the next, so that CPU work is submitted in the middle of the timed region. It is already hidden in this job (the profiled update leaves 2.9 ms, 0.33%, outside compute+optimizer) and prepare.py is read-only, so no change is worth a test run here.",
+      "knob": null,
+      "edits": null,
+      "patch": null,
+      "predicted_gain_pct": null,
+      "uncertainty_pct": null,
+      "p_feasible": null,
+      "change_class": null,
+      "memory": null,
+      "site": null,
+      "evidence_note": null,
+      "active_from_update": null,
+      "warmup_updates": null
+    },
+    {
+      "file": "train.py",
+      "issue": "Optimizer-side copies: MuonAdamW._step_muon stacks each shape group's grads and params into fresh tensors (`torch.stack`) and writes them back with `torch._foreach_copy_(params, list(stacked_params.unbind(0)))` on every update, and _step_adamw runs one compiled kernel per AdamW parameter (8 params, ~101M elements) with six CPU-scalar fills per group. The entire optimizer phase is 4.4 ms (0.49% of the update), so even halving it moves the metric by 0.2% at most - below the noise of a probe and not worth a code change.",
+      "knob": null,
+      "edits": null,
+      "patch": null,
+      "predicted_gain_pct": null,
+      "uncertainty_pct": null,
+      "p_feasible": null,
+      "change_class": null,
+      "memory": null,
+      "site": null,
+      "evidence_note": null,
+      "active_from_update": null,
+      "warmup_updates": null
+    }
+  ]
+}

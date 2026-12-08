@@ -1,0 +1,84 @@
+{"hypotheses": [
+  {
+    "mechanism": "logsumexp cross-entropy: compute the softcap CE as logsumexp(logits) - logits[target], so only the per-row normaliser is saved for the backward instead of the full (B*T, 32768) log-softmax",
+    "change": {},
+    "patch": {},
+    "edits": [
+      {
+        "file": "train.py",
+        "old": "polar_express_coeffs = [",
+        "new": "print(\"[infrarsi-patch] gpt.loss-logsumexp: found F.cross_entropy over the full (B*T, 32768) logits, which builds and saves the whole log-softmax for the backward -> set logsumexp + target gather, which keeps only the per-row normaliser\", flush=True)\n\npolar_express_coeffs = ["
+      },
+      {
+        "file": "train.py",
+        "old": "        if targets is not None:\n            loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1),\n                                   ignore_index=-1, reduction=reduction)\n            return loss\n        return logits",
+        "new": "        if targets is not None:\n            # Same softcap cross-entropy as F.cross_entropy, through logsumexp: only the\n            # per-row normaliser is kept for the backward, instead of a full (B*T, vocab)\n            # log-softmax that the forward writes and the backward reads again.\n            flat = logits.view(-1, logits.size(-1))\n            tgt = targets.view(-1)\n            lse = torch.logsumexp(flat, dim=-1)\n            picked = flat.gather(-1, tgt.clamp_min(0).unsqueeze(-1)).squeeze(-1)\n            valid = tgt >= 0\n            per = torch.where(valid, lse - picked, torch.zeros_like(lse))\n            if reduction == 'mean':\n                loss = per.sum() / valid.sum().clamp_min(1)\n            elif reduction == 'sum':\n                loss = per.sum()\n            else:\n                loss = per\n            return loss\n        return logits"
+      },
+      {
+        "file": "train.py",
+        "old": "    # Progress and schedules\n    progress = min(step / AR_STEPS, 1.0)",
+        "new": "    # Progress and schedules\n    if step == 0:\n        print(\"[infrarsi-patch] gpt.loss-logsumexp: active\", flush=True)\n    progress = min(step / AR_STEPS, 1.0)"
+      }
+    ],
+    "site": "GPT.forward in train.py, the `if targets is not None:` block calling F.cross_entropy on logits.view(-1, 32768); evidence: the compute phase is 893.1 of the 900.5 ms update (99.2%), and the reference materialises the whole full-vocab logits tail for both micro-steps (2 x 262144 x 32768 = 8.59e9 elements; 34.4 GB once cast to fp32, and the measured peak of 47.7 GiB is exactly that tail), with F.cross_entropy's log_softmax writing and saving the whole tensor before nll_loss reads it.",
+    "predicted_gain_pct": 4.5,
+    "uncertainty_pct": 2.5,
+    "p_feasible": 0.92,
+    "change_class": "numerics",
+    "memory": {"direction": "neutral", "gib": null},
+    "rationale": "F.cross_entropy is log_softmax + nll_loss: on the 8.59e9-element logits of one micro-step it writes a full (262144, 32768) log-softmax tensor, saves it for the backward and then reads it in nll_loss - one write and one read of 34.4 GB (fp32) per micro-step. The logsumexp form is the same quantity (lse - logit[target], with the -1 ignore handled by a mask and the mean taken over the valid rows) but autograd only stores the (N,) normaliser, so the forward writes 2 MB instead of 34.4 GB and the backward recomputes exp(z - lse) from the logits it already has: ~68 GB less traffic per update, ~40 ms at the ~1.7 TB/s a pointwise kernel reaches, plus the allocation of that buffer, i.e. 4-6% of the 900.5 ms update (up to 9% if the nll read is not fused today). change_class numerics: the formula is the same, only the summation order moves; it is exact on the target gather and fp32-accumulated, far inside the 3% tolerance, and it also drops the 32 GiB saved log-softmax, which lets DEVICE_BATCH_SIZE=256 fit if the fp32 upcast above it is still in place."
+  },
+  {
+    "mechanism": "attention backend on the A100: route sm_80 to torch's own SDPA kernels (causal flash for the L layers, an exact causal-window mask for the S layers) instead of kernels-community/flash-attn3, which is a Hopper-first port",
+    "change": {},
+    "patch": {},
+    "edits": [
+      {
+        "file": "train.py",
+        "old": "cap = torch.cuda.get_device_capability()\nif cap[0] <= 9:\n    from kernels import get_kernel\n    # varunneal's FA3 is Hopper only, use kernels-community on non-Hopper GPUs\n    repo = \"varunneal/flash-attention-3\" if cap == (9, 0) else \"kernels-community/flash-attn3\"\n    fa3 = get_kernel(repo).flash_attn_interface\n    flash_attn_func = fa3.flash_attn_func\nelse:",
+        "new": "cap = torch.cuda.get_device_capability()\nprint(\"[infrarsi-patch] attention.backend: found kernels-community/flash-attn3 loaded on every GPU up to sm_90, A100 (sm_80) included -> set the kernels only on sm_90 and torch SDPA for sm_80, whose flash/efficient kernels are built for Ampere\", flush=True)\nif cap[0] == 9:\n    from kernels import get_kernel\n    repo = \"varunneal/flash-attention-3\" if cap == (9, 0) else \"kernels-community/flash-attn3\"\n    fa3 = get_kernel(repo).flash_attn_interface\n    flash_attn_func = fa3.flash_attn_func\nelse:"
+      },
+      {
+        "file": "train.py",
+        "old": "    optimizer.step()\n    opt_steps += 1\n    model.zero_grad(set_to_none=True)\n\n    train_loss_f = train_loss.item()",
+        "new": "    optimizer.step()\n    opt_steps += 1\n    model.zero_grad(set_to_none=True)\n\n    if step == 0:\n        print(\"[infrarsi-patch] attention.backend: active\", flush=True)\n\n    train_loss_f = train_loss.item()"
+      }
+    ],
+    "site": "module-level flash_attn_func selection at the top of train.py (`cap = torch.cuda.get_device_capability()` / `if cap[0] <= 9`), which sends the A100 (sm_80) into kernels-community/flash-attn3; evidence: the compute phase is 99.2% of the update and attention is ~3.3e13 of the ~1.7e14 FLOPs per update (12*4*128 * [6 layers at 1024 + 2 at 2048] per token x 524288 tokens).",
+    "predicted_gain_pct": 1.0,
+    "uncertainty_pct": 4.0,
+    "p_feasible": 0.85,
+    "change_class": "numerics",
+    "memory": {"direction": "neutral", "gib": null},
+    "rationale": "The present branch sends every GPU up to sm_90, the A100 included, to kernels-community/flash-attn3 - a community build of a Hopper-first kernel - while torch compiles its cutlass flash kernel and its memory-efficient kernel for sm_80 and selects them in SDPA. The file already contains the SDPA fallback (same (B, T, H, D) layout, is_causal for the full-window L layers, an exact 0..left causal mask for the S layers, enable_gqa harmless since n_kv_head == n_head). At 3.3e13 attention FLOPs per update a kernel running 20-30% below the card's rate costs 50-90 ms of the 900.5 ms update, so a better-matched kernel is worth testing; the risk is that the masked S layers fall to the memory-efficient backend, which is why the uncertainty is wide and the gain modest. Semantics are unchanged (same softmax, same window), so this is a numerics-class kernel swap, and nothing in the model, data or optimizer moves."
+  },
+  {
+    "mechanism": "one rotary+scale pass for q and k: take the qk-RMSNorm scale from the pre-rotation tensor (each RoPE pair is a rotation, so the last-dim RMS is unchanged) and fold it into the rotation kernel",
+    "change": {},
+    "patch": {},
+    "edits": [
+      {
+        "file": "train.py",
+        "old": "def apply_rotary_emb(x, cos, sin):\n    assert x.ndim == 4\n    d = x.shape[3] // 2\n    x1, x2 = x[..., :d], x[..., d:]\n    y1 = x1 * cos + x2 * sin\n    y2 = x1 * (-sin) + x2 * cos\n    return torch.cat([y1, y2], 3)",
+        "new": "def apply_rotary_emb(x, cos, sin):\n    assert x.ndim == 4\n    d = x.shape[3] // 2\n    x1, x2 = x[..., :d], x[..., d:]\n    y1 = x1 * cos + x2 * sin\n    y2 = x1 * (-sin) + x2 * cos\n    return torch.cat([y1, y2], 3)\n\n\ndef rotary_norm_emb(x, cos, sin):\n    \"\"\"Rotary embedding and the no-affine RMSNorm that follows it, in one pass over x.\n\n    Each RoPE pair is a rotation, so the RMS over the last dim is the same before and\n    after it: the norm scale is taken from the pre-rotation tensor and folded into the\n    rotation, instead of writing q/k, reading them back for the reduction and rewriting\n    them scaled.\n    \"\"\"\n    assert x.ndim == 4\n    inv = torch.rsqrt(x.float().square().mean(-1, keepdim=True) + torch.finfo(x.dtype).eps).to(x.dtype)\n    d = x.shape[3] // 2\n    x1, x2 = x[..., :d], x[..., d:]\n    y1 = x1 * cos + x2 * sin\n    y2 = x1 * (-sin) + x2 * cos\n    return torch.cat([y1, y2], 3) * inv\n\n\nprint(\"[infrarsi-patch] attention.rotary-norm: found apply_rotary_emb() over q and k followed by a separate norm(q), norm(k) pass per tensor -> set one rotary+scale pass per tensor, taking the RMS from the pre-rotation q/k\", flush=True)"
+      },
+      {
+        "file": "train.py",
+        "old": "        cos, sin = cos_sin\n        q, k = apply_rotary_emb(q, cos, sin), apply_rotary_emb(k, cos, sin)\n        q, k = norm(q), norm(k)",
+        "new": "        cos, sin = cos_sin\n        q, k = rotary_norm_emb(q, cos, sin), rotary_norm_emb(k, cos, sin)"
+      },
+      {
+        "file": "train.py",
+        "old": "    if step > 10:\n        total_training_time += dt",
+        "new": "    if step == 0:\n        print(\"[infrarsi-patch] attention.rotary-norm: active\", flush=True)\n\n    if step > 10:\n        total_training_time += dt"
+      }
+    ],
+    "site": "CausalSelfAttention.forward q/k path in train.py: `q, k = apply_rotary_emb(q, cos, sin), apply_rotary_emb(k, cos, sin)` followed by `q, k = norm(q), norm(k)`; evidence: per block and micro-step each of q and k is written once by the rotary+cat kernel (128*2048*4*128 bf16 = 0.27 GB) and then read and written again by the rms_norm scale pass, 8 blocks x 2 micro-steps.",
+    "predicted_gain_pct": 0.7,
+    "uncertainty_pct": 0.5,
+    "p_feasible": 0.95,
+    "change_class": "numerics",
+    "memory": {"direction": "neutral", "gib": null},
+    "rationale": "The compute phase is 99.2% of the update, and in every block q and k each stream through two kernels: the fused rotary+cat (write 0.27 GB) and F.rms_norm (read 0.27 for the reduction, read+write 0.27 to scale) - about 1.07 GB per tensor, 2.1 GB per block, 34 GB per update over 8 blocks and 2 micro-steps, ~20 ms at 1.7 TB/s. Because a RoPE pair is a pure rotation (y1^2 + y2^2 = x1^2 + x2^2) the last-dim RMS is identical before and after it, so the scale can be computed from the pre-rotation q/k and multiplied into the rotation output: one read and one write per tensor instead of two, ~17 GB per update, ~10 ms, ~1% of the update before kernel overheads. The reduction stays in fp32 and eps is F.rms_norm's default (finfo(dtype).eps), so the values match the reference to within a bf16 rounding - small loss differences, numerics class. No parameter, optimizer or model-shape change; flash_attn_func still receives (B, T, H, D) causal q/k/v with the same window."
+  }
+]}

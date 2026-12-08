@@ -1,0 +1,88 @@
+{
+  "hypotheses": [
+    {
+      "mechanism": "bf16 residual stream: cast the two fp32 per-layer scalars at use (`self.resid_lambdas[i].to(x.dtype)`, `self.x0_lambdas[i].to(x.dtype)`) so `resid*x + x0_lambda*x0` no longer promotes the 262144x512 residual stream to fp32 under autocast",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "from prepare import MAX_SEQ_LEN, TIME_BUDGET, Tokenizer, make_dataloader, evaluate_bpb",
+          "new": "from prepare import MAX_SEQ_LEN, TIME_BUDGET, Tokenizer, make_dataloader, evaluate_bpb\n\n# [infrarsi-patch] gpt.block.resid_bf16: the per-layer residual mix is the one place the residual\n# stream leaves the activation dtype; both scalars are cast at use, so the stream, the block inputs\n# and the fp32 tensors autograd keeps for them stay in bf16.\nprint(\"[infrarsi-patch] gpt.block.resid_bf16: found resid_lambdas/x0_lambdas as fp32 Parameters promoting `resid_lambdas[i]*x + x0_lambdas[i]*x0` to fp32 -> set both scalar operands cast to x.dtype\")"
+        },
+        {
+          "file": "train.py",
+          "old": "x = self.resid_lambdas[i] * x + self.x0_lambdas[i] * x0",
+          "new": "x = x * self.resid_lambdas[i].to(x.dtype) + x0 * self.x0_lambdas[i].to(x.dtype)"
+        },
+        {
+          "file": "train.py",
+          "old": "        x0 = x\n        for i, block in enumerate(self.transformer.h):",
+          "new": "        x0 = x\n        print(\"[infrarsi-patch] gpt.block.resid_bf16: active\")\n        for i, block in enumerate(self.transformer.h):"
+        }
+      ],
+      "site": "GPT.forward in train.py, the per-layer residual mix `x = self.resid_lambdas[i] * x + self.x0_lambdas[i] * x0` (site gpt.block.resid_bf16); evidence: resid_lambdas/x0_lambdas are fp32 nn.Parameters (torch.ones/torch.zeros defaults), so under autocast both muls and their add are fp32 and the bf16 residual stream becomes a 536 MB fp32 tensor at every block input, which then feeds the rms_norm and the q/k/v/c_fc GEMM prologues as fp32; the compute phase is 893.1 of the 900.5 ms update (99.2%) and peak memory is 47.66 GiB",
+      "predicted_gain_pct": 1.2,
+      "uncertainty_pct": 1.2,
+      "p_feasible": 0.95,
+      "change_class": "numerics",
+      "memory": {
+        "direction": "frees",
+        "gib": 4.2
+      },
+      "active_from_update": 1,
+      "rationale": "p8 tried this mechanism but never ran (its edit did not apply on c0 with ['p7']), so the cost is still there. Geometry: x is (128*2048, 512) = 268 MB in bf16; the fp32 promotion writes 536 MB per block input, makes norm(x) read/write 536 MB instead of 268 MB, and makes every autocast cast before c_q/c_k/c_v/c_fc read 536 MB instead of 268 MB, plus 8 layers x 2 micro-steps of fp32 adds for `x + attn(...)` and `x + mlp(...)`; ~80 GB per update of avoidable traffic, so 1-2% on a 900 ms update. It is also the cheapest memory lever: the fp32 block inputs and their fp32 norm outputs are kept for the backward, ~4 GiB of the 47.66 GiB peak, which is far more than the 0.35 GiB that made DEVICE_BATCH_SIZE=256 fail, so the batch search can retry 256 once this lands. The multiply rounds to bf16 instead of fp32 (the same values, at activation precision), so this is a numerics change with a small loss difference, well inside the 3% tolerance. No graph break: the cast is a tensor op traced by inductor, and the probe print executes at trace time on update 1."
+    },
+    {
+      "mechanism": "full-window attention layers take flash-attn's dense causal path: pass `window_size=(-1, -1)` whenever the sliding window covers the whole sequence (the two L layers at sequence_len=2048) instead of the (2048, 0) local window the code passes today",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "class MLP(nn.Module):",
+          "new": "# [infrarsi-patch] gpt.attn.full_window_causal: _compute_window_sizes gives the L layers\n# (long_window, 0) = (2048, 0) on a 2048-token sequence, a window that covers every key, but it is\n# still handed to flash-attn as a local window; the dense causal path has the same mask.\nprint(\"[infrarsi-patch] gpt.attn.full_window_causal: found window_size=(2048, 0) passed for the two full-window layers -> set (-1, -1) whenever the window covers the whole sequence\")\n\n\nclass MLP(nn.Module):"
+        },
+        {
+          "file": "train.py",
+          "old": "        y = flash_attn_func(q, k, v, causal=True, window_size=window_size)",
+          "new": "        if window_size[0] < 0 or window_size[0] >= T:\n            window_size = (-1, -1)\n            print(\"[infrarsi-patch] gpt.attn.full_window_causal: active\")\n        y = flash_attn_func(q, k, v, causal=True, window_size=window_size)"
+        }
+      ],
+      "site": "CausalSelfAttention.forward's `y = flash_attn_func(q, k, v, causal=True, window_size=window_size)` in train.py (site gpt.attn.full_window_causal); evidence: _compute_window_sizes maps L -> (long_window, 0) with long_window = config.sequence_len = 2048 and window_sizes[-1] is forced to (long_window, 0), so the A100 path (kernels-community/flash-attn3, sm_80) runs its local/windowed kernel for a window that already covers the whole sequence; the same file's own SDPA fallback treats `left >= T` as dense (`if left < 0 or left >= T: ... is_causal=True`)",
+      "predicted_gain_pct": 0.8,
+      "uncertainty_pct": 1.2,
+      "p_feasible": 0.9,
+      "change_class": "execution",
+      "memory": {
+        "direction": "neutral",
+        "gib": 0.0
+      },
+      "active_from_update": 1,
+      "rationale": "p9 proposed this and never ran (its edit did not apply on c0 with ['p7']). The two L layers are 4096 of the 10240 windowed key-steps per token (2 layers at 2048 vs 6 at 1024), i.e. about 40% of the attention work, and attention is the second-largest consumer after the GEMMs (the p6 experiment, which forced SDPA for every layer, cost 40.4%, so the attention path is worth hundreds of ms of the 900 ms update). Locally windowed kernels carry per-block bound checks and a different mask mode that the dense causal kernel does not; if that overhead is 10-20% on those two layers the saving is 0.5-2%, and if flash-attn already narrows left>=T to dense the measurement is zero. The mask is unchanged (left = 2048 >= T = 2048 leaves exactly the causal triangle), so this is an execution change and the loss should not move; the branch is static under torch.compile (dynamic=False), so no recompile."
+    },
+    {
+      "mechanism": "prefetch the dataloader a batch ahead on one background thread: make_dataloader assembles each batch on the calling thread and waits on its own `copy_done[slot].synchronize()`, which is ordered behind the previous micro-step's kernels, so the update cannot enqueue the next micro-step until the GPU has drained; a worker thread keeps the next batch's private copy ready",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "train_loader = make_dataloader(tokenizer, DEVICE_BATCH_SIZE, MAX_SEQ_LEN, \"train\")",
+          "new": "train_loader = make_dataloader(tokenizer, DEVICE_BATCH_SIZE, MAX_SEQ_LEN, \"train\")\n\n# [infrarsi-patch] train.loader.prefetch: make_dataloader() packs every batch (per-row document\n# search over doc_buffer, a fresh torch.tensor per document) on the calling thread and then blocks\n# on the copy event of the slot it is about to reuse; that event sits behind the previous\n# micro-step's kernels on the default stream, so the CPU and the GPU take turns. One worker thread\n# keeps the next batch ready. The tensors are copied out of the loader's two reused buffers before\n# that buffer is refilled, so the batches, their order and the loss are unchanged.\nimport queue as _prefetch_queue\nimport threading as _prefetch_threading\n\ndef _prefetched_batches(loader, depth=2):\n    q = _prefetch_queue.Queue(maxsize=depth)\n    def _worker():\n        try:\n            for xb, yb, eb in loader:\n                q.put((xb.clone(), yb.clone(), eb))\n        except BaseException as exc:\n            q.put(exc)\n        finally:\n            q.put(None)\n    _prefetch_threading.Thread(target=_worker, daemon=True).start()\n    print(\"[infrarsi-patch] train.loader.prefetch: active\")\n    while True:\n        item = q.get()\n        if item is None:\n            return\n        if isinstance(item, BaseException):\n            raise item\n        yield item\n\nprint(\"[infrarsi-patch] train.loader.prefetch: found next(train_loader) taken on the calling thread with a copy_done sync per batch -> set one worker thread holding the next batch's private copy\")\ntrain_loader = _prefetched_batches(train_loader)"
+        }
+      ],
+      "site": "train.py's training loop, `x, y, epoch = next(train_loader)` inside the micro-step loop (the batch hand-off); the cost it removes is prepare.py's `make_dataloader`, which packs each batch in a per-row Python loop and then `copy_done[slot].synchronize()`s the slot it is about to reuse, and that copy is ordered behind the previous micro-step's kernels on the default stream",
+      "predicted_gain_pct": 0.5,
+      "uncertainty_pct": 1.5,
+      "p_feasible": 0.85,
+      "change_class": "execution",
+      "memory": {
+        "direction": "spends",
+        "gib": 0.01
+      },
+      "active_from_update": 1,
+      "rationale": "The review's third finding names this data work as the one host-side cost that can reach the critical path, and the loader cannot be patched (prepare.py is read-only), so the overlap has to come from train.py. With the generator's two-slot pinned staging the pack of batch N+1 can already run while micro-step N is on the GPU, but the hand-off still waits for the copy event that is queued behind that micro-step, so every batch starts with a CPU-visible drain; a two-deep queue with a 4 MB private copy per batch (x and y are 128x2048 int64) removes that wait and lets the CPU stay ahead of the GPU. If the pack is already hidden the measurement is zero, which is why the prediction is small; the patched path is inert after its probe, and the copy is stream-ordered on the default stream, so the batch contents and the data order do not change (execution, loss unchanged)."
+    }
+  ]
+}

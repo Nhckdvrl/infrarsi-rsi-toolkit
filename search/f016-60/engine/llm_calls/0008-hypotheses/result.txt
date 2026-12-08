@@ -1,0 +1,62 @@
+{
+  "hypotheses": [
+    {
+      "mechanism": "full-context attention: the two L layers (window covers the whole sequence, window_size=(2048, 0)) take the flash-attn package's windowed kernel for what is a dense causal attention; run those layers through torch's own SDPA causal-flash kernel instead",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "def norm(x):\n    return F.rms_norm(x, (x.size(-1),))",
+          "new": "def norm(x):\n    return F.rms_norm(x, (x.size(-1),))\n\n\n# InfraRSI patch (site gpt.attn.full_causal_sdpa): the two full-context layers pass a window that\n# covers the whole sequence, i.e. dense causal attention; torch's SDPA causal-flash kernel runs\n# the same arithmetic on sm_80 without the package's windowed path.\n_PATCH_LOG = {'gpt.attn.full_causal_sdpa': False}\nprint('[infrarsi-patch] gpt.attn.full_causal_sdpa: found flash_attn_func(q, k, v, causal=True, window_size=(2048, 0)) on the full-context layers -> set F.scaled_dot_product_attention(q, k, v, is_causal=True) flash kernel', flush=True)"
+        },
+        {
+          "file": "train.py",
+          "old": "        y = flash_attn_func(q, k, v, causal=True, window_size=window_size)\n        y = y.contiguous().view(B, T, -1)",
+          "new": "        left = window_size[0]\n        if left < 0 or left >= T:\n            y = F.scaled_dot_product_attention(q.transpose(1, 2), k.transpose(1, 2),\n                                               v.transpose(1, 2), is_causal=True).transpose(1, 2)\n            if not _PATCH_LOG['gpt.attn.full_causal_sdpa']:\n                _PATCH_LOG['gpt.attn.full_causal_sdpa'] = True\n                print('[infrarsi-patch] gpt.attn.full_causal_sdpa: active', flush=True)\n        else:\n            y = flash_attn_func(q, k, v, causal=True, window_size=window_size)\n        y = y.contiguous().view(B, T, -1)"
+        }
+      ],
+      "predicted_gain_pct": 4.0,
+      "uncertainty_pct": 7.0,
+      "p_feasible": 0.85,
+      "change_class": "numerics",
+      "site": "CausalSelfAttention.forward in train.py, the `y = flash_attn_func(q, k, v, causal=True, window_size=window_size)` call for the two layers whose window is (sequence_len, 0) (site gpt.attn.full_causal_sdpa); evidence: the compute phase is 893.1 of the 900.5 ms update (99.2%) and the 8 attention calls are ~3.3e13 of the update's ~1.65e14 FLOPs, so they are the one part of the compute path whose kernel choice is still open",
+      "memory": {
+        "direction": "neutral",
+        "gib": 0.0
+      },
+      "evidence_note": "no job-log note; the proof is the install line and the first-run `active` line. The removed cost is the kernel choice, not a log line: the ledger's `full-window attention layers take flash-attn's dense causal path` run measured x0.856 when those same two layers changed kernel at identical FLOPs, and the `attention backend on the A100` run (x0.596) bundled both the L layers and a boolean causal-window mask on the S layers, so the maskless causal path on the two L layers alone has never been measured",
+      "active_from_update": 1,
+      "rationale": "The two L layers carry 2*12*4*128*2048 = 6.6e12 FLOPs each per update at a window that equals the sequence, so their kernel is doing dense causal work through a windowed code path; the p11 measurement (identical work, +14.4% slower when switched to the package's own dense-causal mode) puts those two layers near 130-145 ms of the 900 ms update, i.e. ~15%, and the swap is 8 lines. Torch's causal flash kernel is a separately tuned FA2 kernel for exactly this maskless case; if it reaches ~50% MFU where the current path sits near 30%, the two layers lose 60 ms (~6.5%); I claim 4% because SDPA's dispatch may pick another backend and because the layer's 4 heads / head_dim 128 under-fill the SM. The S layers keep the package's windowed call (their window is 1024, not full), so this is one knob change at one site, and the arithmetic, the mask, the model, the data and the optimizer stay identical."
+    },
+    {
+      "mechanism": "sliding-window attention: the six S layers use window_size=(1024, 0) (band of T/2) through the package's windowed kernel; express the same band as three maskless causal flash calls per layer and combine the two parts of each second-half query by their log-sum-exp",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "def norm(x):\n    return F.rms_norm(x, (x.size(-1),))",
+          "new": "def norm(x):\n    return F.rms_norm(x, (x.size(-1),))\n\n\n# InfraRSI patch (site gpt.attn.half_window_flash): a window of T/2 on a T-long sequence is, per\n# query, one contiguous key range - query T/2+k attends keys [k, T/2+k] - which is the causal block\n# T/2..p plus, flipped, the causal block ..T/2-1 (j >= k becomes j' <= r causal once both sides are\n# flipped). Two maskless causal flash calls therefore cover exactly the window's key set, and\n# combining them by their log-sum-exp is the same softmax over the same keys, no mask kernel.\n_PATCH_LOG = {'gpt.attn.half_window_flash': False}\nprint('[infrarsi-patch] gpt.attn.half_window_flash: found flash_attn_func(q, k, v, causal=True, window_size=(1024, 0)) on the sliding-window layers -> set three maskless causal flash calls combined by logsumexp', flush=True)\ntry:\n    _FLASH_LSE = torch.ops.aten._scaled_dot_product_flash_attention\nexcept Exception:\n    _FLASH_LSE = None\n\n# The flash kernels report their normaliser in their own base; measure it once on a toy shape so\n# the two parts are combined in the units the kernel actually returns (natural log expected).\n_FLASH_LSE_SCALE = 1.0\nif _FLASH_LSE is not None:\n    try:\n        _g = torch.Generator(device='cpu').manual_seed(0)\n        _tq = torch.randn(1, 1, 8, 64, generator=_g).cuda().to(torch.bfloat16)\n        _tk = torch.randn(1, 1, 8, 64, generator=_g).cuda().to(torch.bfloat16)\n        _tv = torch.randn(1, 1, 8, 64, generator=_g).cuda().to(torch.bfloat16)\n        _to, _tlse, *_ = _FLASH_LSE(_tq, _tk, _tv, 0.0, True, False)\n        _tsc = (_tq.float() @ _tk.float().transpose(-1, -2))[0, 0]\n        _tsc = _tsc.masked_fill(torch.ones(8, 8, dtype=torch.bool, device=_tsc.device).triu(1), float('-inf'))\n        _FLASH_LSE_SCALE = float((_tlse.reshape(-1)[:8].float() / torch.logsumexp(_tsc, -1)).mean())\n    except Exception:\n        _FLASH_LSE = None\n\n\ndef _flash_causal_lse(q, k, v):\n    out, lse, *_ = _FLASH_LSE(q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2), 0.0, True, False)\n    return out.transpose(1, 2), lse.reshape(lse.size(0), lse.size(1), lse.size(2)).float().transpose(1, 2)\n\n\ndef _half_window_flash(q, k, v):\n    T = q.size(1)\n    h = T // 2\n    ya, _ = _flash_causal_lse(q[:, :h], k[:, :h], v[:, :h])\n    yb1, l1 = _flash_causal_lse(q[:, h:], k[:, h:], v[:, h:])\n    yb2, l2 = _flash_causal_lse(q[:, h:].flip(1), k[:, :h].flip(1), v[:, :h].flip(1))\n    yb2, l2 = yb2.flip(1), l2.flip(1)\n    l1, l2 = l1 / _FLASH_LSE_SCALE, l2 / _FLASH_LSE_SCALE\n    lse = torch.logaddexp(l1, l2)\n    w1 = torch.exp(l1 - lse).to(yb1.dtype).unsqueeze(-1)\n    w2 = torch.exp(l2 - lse).to(yb2.dtype).unsqueeze(-1)\n    return torch.cat([ya, yb1 * w1 + yb2 * w2], 1)"
+        },
+        {
+          "file": "train.py",
+          "old": "        y = flash_attn_func(q, k, v, causal=True, window_size=window_size)\n        y = y.contiguous().view(B, T, -1)",
+          "new": "        left = window_size[0]\n        if 2 * left == T and T % 2 == 0 and _FLASH_LSE is not None and q.dtype == torch.bfloat16:\n            y = _half_window_flash(q, k, v)\n            if not _PATCH_LOG['gpt.attn.half_window_flash']:\n                _PATCH_LOG['gpt.attn.half_window_flash'] = True\n                print('[infrarsi-patch] gpt.attn.half_window_flash: active', flush=True)\n        elif 2 * left == T:\n            if not _PATCH_LOG['gpt.attn.half_window_flash']:\n                _PATCH_LOG['gpt.attn.half_window_flash'] = True\n                print('[infrarsi-patch] gpt.attn.half_window_flash: deferred (lse op %s, dtype %s)' % (_FLASH_LSE is not None, q.dtype), flush=True)\n            y = flash_attn_func(q, k, v, causal=True, window_size=window_size)\n        else:\n            y = flash_attn_func(q, k, v, causal=True, window_size=window_size)\n        y = y.contiguous().view(B, T, -1)"
+        }
+      ],
+      "predicted_gain_pct": 5.0,
+      "uncertainty_pct": 8.0,
+      "p_feasible": 0.6,
+      "change_class": "numerics",
+      "site": "CausalSelfAttention.forward in train.py, the `y = flash_attn_func(q, k, v, causal=True, window_size=window_size)` call for the six layers whose window is (sequence_len // 2, 0) (site gpt.attn.half_window_flash); evidence: the compute phase is 893.1 of the 900.5 ms update (99.2%), 6 of the 8 attention calls are sliding-window ones worth ~1.65e13 FLOPs per update, and the p11 run showed the package's sm_80 kernels differ by ~2x in throughput at identical FLOPs depending on which path they take",
+      "memory": {
+        "direction": "spends",
+        "gib": 0.6
+      },
+      "evidence_note": "no job-log note; the proof is the install line and the first-run `active` line. The cost removed is the kernel choice for the six banded layers: the `attention backend on the A100` run (x0.596) replaced them with SDPA plus an exact boolean causal-window mask - the slow masked path of train.py's own fallback - so the maskless kernels have never carried the band here",
+      "active_from_update": 1,
+      "rationale": "A band of 1024 on 2048 is 1.5 units of a full 2048 causal triangle (2 units); the decomposition computes exactly those 1.5 units as three dense causal blocks (two diagonal halves plus the flipped cross block) that are all maskless, so flash's fast path runs end to end instead of a windowed code path. The six S layers are ~195 ms of the 900 ms update at the ~30% MFU the p11 evidence implies; a kernel at ~50% MFU would take them to ~120 ms plus ~25 ms of extra flip/cat/weighted-sum traffic and 4 extra launches per layer, i.e. ~55 ms saved (6%); I claim 5% because the smaller T=1024 blocks under-fill the SMs and the combine adds a bf16 multiply-add pass. The key set per query, the softmax normaliser (combined via logaddexp) and the value mix are identical, so the model, data and optimizer arithmetic do not change; the new code prints `deferred (...)` and hands every call back to the package if the log-sum-exp op is unavailable, so a probe cannot hang."
+    }
+  ]
+}
