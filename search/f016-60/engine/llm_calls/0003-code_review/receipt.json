@@ -1,0 +1,19 @@
+{
+ "schema": "infrarsi-session-call-v1",
+ "role": "code_review",
+ "model": "deepseek-flash",
+ "request_dir": "$RUN/ws/.infrarsi/sessions/20261208-072901/requests/0003-code_review",
+ "digest": "5457f19059146d5987fb3368ae9eef6e750da2d61ba013bf825d813b8533897f",
+ "llm_tokens": 840096,
+ "llm_usd": 0.0,
+ "error": null,
+ "attempts": 1,
+ "wall_seconds": 264.952,
+ "accounting_complete": true,
+ "call_id": "0003",
+ "call_dir": "$RUN/ws/.infrarsi/sessions/20261208-072901/requests/0003-code_review",
+ "status": "RETURNED",
+ "answered_by": "deepseek-flash",
+ "usage_estimated": false,
+ "parse_mode": "strict"
+}

@@ -1,48 +1,102 @@
-2026-12-07T19:02:59+09:00 setup
+2026-12-08T22:15:47+09:00 setup
 <clean>/records/work/autoresearch-infra/patches/autoresearch-228791f-to-e96d7be.patch: OK
 <clean>/records/work/bench/baseline/prepare.py: OK
 Downloading cpython-3.10.20-linux-x86_64-gnu (download) (28.1MiB)
  Downloaded cpython-3.10.20-linux-x86_64-gnu (download)
 Using CPython 3.10.20
 Creating virtual environment at: <clean>/records/work/bench/venv
-Downloading nvidia-cusolver-cu12 (255.1MiB)
-Downloading numpy (16.0MiB)
-Downloading tiktoken (1.1MiB)
-Downloading pygments (1.2MiB)
 Downloading networkx (1.6MiB)
-Downloading sympy (6.0MiB)
-Downloading hf-xet (4.0MiB)
 Downloading nvidia-cublas-cu12 (566.8MiB)
-Downloading nvidia-nvjitlink-cu12 (37.4MiB)
-Downloading pillow (6.7MiB)
-Downloading pandas (12.2MiB)
-Downloading nvidia-cuda-nvrtc-cu12 (84.0MiB)
-Downloading triton (162.4MiB)
-Downloading pyarrow (45.4MiB)
 Downloading nvidia-curand-cu12 (60.7MiB)
-Downloading nvidia-cufft-cu12 (184.2MiB)
-Downloading nvidia-nccl-cu12 (307.4MiB)
 Downloading nvidia-cuda-cupti-cu12 (9.8MiB)
-Downloading matplotlib (8.3MiB)
+Downloading pandas (12.2MiB)
+Downloading sympy (6.0MiB)
+Downloading nvidia-cusparselt-cu12 (273.9MiB)
+Downloading nvidia-cufft-cu12 (184.2MiB)
+Downloading nvidia-cusparse-cu12 (274.9MiB)
+Downloading nvidia-cufile-cu12 (1.1MiB)
 Downloading nvidia-cudnn-cu12 (674.0MiB)
+Downloading numpy (16.0MiB)
+Downloading nvidia-nvjitlink-cu12 (37.4MiB)
+Downloading hf-xet (4.0MiB)
+Downloading fonttools (4.6MiB)
+Downloading nvidia-cusolver-cu12 (255.1MiB)
+Downloading nvidia-cuda-nvrtc-cu12 (84.0MiB)
+Downloading pygments (1.2MiB)
+Downloading rustbpe (1.0MiB)
+Downloading pillow (6.7MiB)
+Downloading triton (162.4MiB)
+Downloading matplotlib (8.3MiB)
+Downloading nvidia-nccl-cu12 (307.4MiB)
+Downloading tiktoken (1.1MiB)
 Downloading nvidia-nvshmem-cu12 (118.9MiB)
+Downloading pyarrow (45.4MiB)
+Downloading kiwisolver (1.6MiB)
+Downloading torch (859.2MiB)
 Downloading nvidia-cufile-cu12 (1.1MiB)
 Downloading kiwisolver (1.6MiB)
-Downloading nvidia-cusparse-cu12 (274.9MiB)
-Downloading fonttools (4.6MiB)
-Downloading rustbpe (1.0MiB)
+Downloading matplotlib (8.3MiB)
+Downloading pyarrow (45.4MiB)
+Downloading nvidia-cuda-cupti-cu12 (9.8MiB)
+Downloading nvidia-cufft-cu12 (184.2MiB)
+Downloading tiktoken (1.1MiB)
 Downloading nvidia-cusparselt-cu12 (273.9MiB)
-Downloading torch (859.2MiB)
+Downloading nvidia-nvjitlink-cu12 (37.4MiB)
+Downloading pygments (1.2MiB)
+Downloading nvidia-cublas-cu12 (566.8MiB)
+Downloading numpy (16.0MiB)
+Downloading hf-xet (4.0MiB)
+Downloading sympy (6.0MiB)
+Downloading nvidia-cuda-nvrtc-cu12 (84.0MiB)
+Downloading pandas (12.2MiB)
+Downloading triton (162.4MiB)
+Downloading fonttools (4.6MiB)
+Downloading nvidia-curand-cu12 (60.7MiB)
+Downloading pillow (6.7MiB)
+Downloading networkx (1.6MiB)
+Downloading rustbpe (1.0MiB)
+Downloading nvidia-nvshmem-cu12 (118.9MiB)
+Downloading nvidia-cusolver-cu12 (255.1MiB)
+Downloading nvidia-cudnn-cu12 (674.0MiB)
+Downloading nvidia-nccl-cu12 (307.4MiB)
+Downloading nvidia-cusparse-cu12 (274.9MiB)
+ Downloaded torch
+Downloading nvidia-cudnn-cu12 (674.0MiB)
+Downloading sympy (6.0MiB)
+Downloading rustbpe (1.0MiB)
+Downloading nvidia-curand-cu12 (60.7MiB)
+Downloading pyarrow (45.4MiB)
+Downloading pandas (12.2MiB)
+Downloading networkx (1.6MiB)
+Downloading matplotlib (8.3MiB)
+Downloading nvidia-cufile-cu12 (1.1MiB)
+Downloading nvidia-cuda-cupti-cu12 (9.8MiB)
+Downloading kiwisolver (1.6MiB)
+Downloading nvidia-cusolver-cu12 (255.1MiB)
+Downloading nvidia-cuda-nvrtc-cu12 (84.0MiB)
+Downloading nvidia-cufft-cu12 (184.2MiB)
+Downloading triton (162.4MiB)
+Downloading hf-xet (4.0MiB)
+Downloading nvidia-nvjitlink-cu12 (37.4MiB)
+Downloading nvidia-cusparse-cu12 (274.9MiB)
+Downloading tiktoken (1.1MiB)
+Downloading nvidia-nccl-cu12 (307.4MiB)
+Downloading pillow (6.7MiB)
+Downloading nvidia-cusparselt-cu12 (273.9MiB)
+Downloading pygments (1.2MiB)
+Downloading nvidia-cublas-cu12 (566.8MiB)
+Downloading nvidia-nvshmem-cu12 (118.9MiB)
+Downloading fonttools (4.6MiB)
+Downloading numpy (16.0MiB)
  Downloaded rustbpe
  Downloaded tiktoken
- Downloaded pygments
  Downloaded nvidia-cufile-cu12
+ Downloaded pygments
  Downloaded kiwisolver
  Downloaded networkx
  Downloaded hf-xet
  Downloaded fonttools
  Downloaded sympy
- Downloaded torch
  Downloaded pillow
  Downloaded matplotlib
  Downloaded nvidia-cuda-cupti-cu12
@@ -56,13 +110,13 @@ Downloading torch (859.2MiB)
  Downloaded triton
  Downloaded nvidia-cufft-cu12
  Downloaded nvidia-cusolver-cu12
- Downloaded nvidia-cusparse-cu12
  Downloaded nvidia-cusparselt-cu12
+ Downloaded nvidia-cusparse-cu12
  Downloaded nvidia-nccl-cu12
  Downloaded nvidia-cublas-cu12
  Downloaded nvidia-cudnn-cu12
-Prepared 67 packages in 1m 39s
-Installed 67 packages in 2.21s
+Prepared 67 packages in 59m 09s
+Installed 67 packages in 617ms
  + annotated-doc==0.0.4
  + anyio==4.12.1
  + certifi==2026.2.25
@@ -158,7 +212,7 @@ Cache directory: <clean>/home/.cache/autoresearch
 Data: all 11 shards already downloaded at <clean>/home/.cache/autoresearch/data
 
 Tokenizer: training BPE tokenizer...
-Tokenizer: trained in 32.7s, saved to <clean>/home/.cache/autoresearch/tokenizer/tokenizer.pkl
+Tokenizer: trained in 25.7s, saved to <clean>/home/.cache/autoresearch/tokenizer/tokenizer.pkl
 Tokenizer: building token_bytes lookup...
 Tokenizer: saved token_bytes to <clean>/home/.cache/autoresearch/tokenizer/token_bytes.pt
 Tokenizer: sanity check passed (vocab_size=8192)
@@ -167,32 +221,429 @@ Done! Ready to train.
 tokenizer/token_bytes.pt: OK
 tokenizer/tokenizer.pkl: OK
 Fetching 7 files:   0%|          | 0/7 [00:00<?, ?it/s]Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
-Fetching 7 files:  14%|█▍        | 1/7 [00:00<00:01,  4.88it/s]Fetching 7 files:  29%|██▊       | 2/7 [00:33<01:39, 19.96s/it]Fetching 7 files: 100%|██████████| 7/7 [00:33<00:00,  4.86s/it]
+Fetching 7 files:  14%|█▍        | 1/7 [00:00<00:01,  3.72it/s]Fetching 7 files:  29%|██▊       | 2/7 [00:26<01:17, 15.42s/it]Fetching 7 files: 100%|██████████| 7/7 [00:26<00:00,  3.76s/it]
 kernel kernels-community/flash-attn3@e29f138fc363: ready
-Fetching 4 files:   0%|          | 0/4 [00:00<?, ?it/s]Fetching 4 files:  25%|██▌       | 1/4 [00:38<01:55, 38.55s/it]Fetching 4 files: 100%|██████████| 4/4 [00:38<00:00,  9.64s/it]
+Fetching 4 files:   0%|          | 0/4 [00:00<?, ?it/s]Fetching 4 files:  25%|██▌       | 1/4 [00:21<01:04, 21.57s/it]Fetching 4 files: 100%|██████████| 4/4 [00:21<00:00,  5.39s/it]
 kernel varunneal/flash-attention-3@de87b9b5af06: ready
 ar-prepare-data: data, tokenizer and attention kernels match the pins
 ar-native-setup: baseline, environment, data and tokenizer ready under <clean>/records/work/bench
-setup: PenguinHarness v0.2.20, Python 3.10.20, evaluator d8cd23c, baseline <clean>/records/work/bench/baseline
+setup: PenguinHarness v0.2.20, Python 3.10.20, evaluator ca3c405, baseline <clean>/records/work/bench/baseline
 
-real	5m0.449s
-user	4m38.341s
-sys	0m22.357s
-2026-12-07T19:07:59+09:00 prepare-only
-Uploading infrarsi-rsi-toolkit 0.1.2 (9 files)…
+real	62m25.501s
+user	4m1.610s
+sys	0m33.459s
+2026-12-08T23:18:12+09:00 prepare-only
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+gpu 0 busy, waiting
+Uploading infrarsi-rsi-toolkit 0.1.3 (11 files)…
 It is in the plugin library: install it on an agent from the Plugins page (Install on Agent).
 Default model set to (provider=penguin-go, model_id=deepseek-flash).
 Agent infra_opt created in project default_project.
 Saved vault entry INFRARSI_HOME. New conversations pick it up right away; running ones after their next compaction.
 prepared (no model request made): <clean>/records/work/runs/check-60
 0
-2026-12-07T19:08:18+09:00 candidate tree
+2026-12-09T05:55:59+09:00 candidate trees
+no_change -> work/f016 (the baseline files)
+a912b8b4ff9f1f1e8893b5fba124dffda277c31a23531fd1ec4f29bd9b5ff1da  work/f016/train.py
 c14 -> work/c14 train.py
 3fcdf90637e3de2e4ae78264f7953c4e33683135375b67cad87198cb863b1a04  work/c14/train.py
-2026-12-07T19:08:18+09:00 score
-2026-12-07T19:28:31+09:00 attempt 1
-rc=0
-valid=True  reward=0.511926  primary=steady_state
+2026-12-09T05:55:59+09:00 score
+2026-12-09T06:01:05+09:00 attempt 1
+valid=False  reward=0.0  primary=steady_state
   [pass     ] parses: 
   [pass     ] pinned_constants: 14 pinned constants unchanged
   [pass     ] update_count_unchanged: AR_STEPS assignment equals the baseline's
@@ -204,20 +655,21 @@ valid=True  reward=0.511926  primary=steady_state
   [pass     ] same_workload: probe: 524288 tokens at sequence length 2048 in every update
   [pass     ] same_model: weights load into the pristine model (50332176 parameters)
   [pass     ] same_data: the training rows of all 60 updates equal the baseline's; each update consumed 256 rows
-  [pass     ] loss_within_tolerance: probe: window mean 4.9264 vs 4.9260 (+0.008 %, tolerance 0.1 %)
-  [pass     ] val_bpb_within_tolerance: val_bpb 1.6449691966854751 vs 1.6449059812288302 (computed by ar_score.py; tolerance 0.0015; reported by train.py: 1.644951 vs 1.644893)
-  speedup_steady_state: 1.0097183869695807
-  speedup_end_to_end: 0.46208555735472484
+  [pass     ] loss_within_tolerance: probe: window mean 4.9254 vs 4.9282 (-0.056 %, tolerance 0.08 %)
+  [pass     ] val_bpb_within_tolerance: val_bpb 1.6446424081309745 vs 1.6458594654139522 (computed by ar_score.py; tolerance 0.0015; reported by train.py: 1.644614 vs 1.645867)
+  [fail     ] untimed_time: pair 1: 216.7 s vs 75.9 s (limit: the baseline's + 10 %)
+  speedup_steady_state: 1.040930002069724
+  speedup_end_to_end: 0.4448425580727924
   faster_than_noise: True
-  steady_state_s_per_update: baseline 1.152229931640625  candidate 1.141139892578125
-  reported_steady_state_s_per_update: baseline 1.152241575717926  candidate 1.1411519944667816
-  elapsed_total_s: baseline 140.19345569610596  candidate 303.3928532600403
-  startup_overhead_s: baseline 34.60289892883301  candidate 173.26256284332274
-  val_bpb: baseline 1.6449059812288302  candidate 1.6449691966854751
-  reported_val_bpb: baseline 1.644893  candidate 1.644951
-2026-12-07T20:23:15+09:00 attempt 2
-rc=0
-valid=True  reward=0.557169  primary=steady_state
+  steady_state_s_per_update: baseline 0.893145947265625  candidate 0.858026904296875
+  reported_steady_state_s_per_update: baseline 0.893152791261673  candidate 0.8580341219902039
+  elapsed_total_s: baseline 111.63094782829285  candidate 250.94484734535217
+  startup_overhead_s: baseline 28.850240082931517  candidate 153.14001997070312
+  untimed_s: baseline 75.93002033233643  candidate 216.662255525589
+  val_bpb: baseline 1.6458594654139522  candidate 1.6446424081309745
+  reported_val_bpb: baseline 1.645867  candidate 1.644614
+2026-12-09T06:33:57+09:00 attempt 2
+valid=False  reward=0.0  primary=steady_state
   [pass     ] parses: 
   [pass     ] pinned_constants: 14 pinned constants unchanged
   [pass     ] update_count_unchanged: AR_STEPS assignment equals the baseline's
@@ -229,20 +681,21 @@ valid=True  reward=0.557169  primary=steady_state
   [pass     ] same_workload: probe: 524288 tokens at sequence length 2048 in every update
   [pass     ] same_model: weights load into the pristine model (50332176 parameters)
   [pass     ] same_data: the training rows of all 60 updates equal the baseline's; each update consumed 256 rows
-  [pass     ] loss_within_tolerance: probe: window mean 4.9259 vs 4.9253 (+0.013 %, tolerance 0.1 %)
-  [pass     ] val_bpb_within_tolerance: val_bpb 1.6448234986892738 vs 1.6446735685801226 (computed by ar_score.py; tolerance 0.0015; reported by train.py: 1.644831 vs 1.644667)
-  speedup_steady_state: 1.0474514191446862
-  speedup_end_to_end: 0.4582584361600544
+  [pass     ] loss_within_tolerance: probe: window mean 4.9260 vs 4.9257 (+0.005 %, tolerance 0.08 %)
+  [pass     ] val_bpb_within_tolerance: val_bpb 1.6446587913281616 vs 1.6447127970936162 (computed by ar_score.py; tolerance 0.0015; reported by train.py: 1.644652 vs 1.644703)
+  [fail     ] untimed_time: pair 1: 208.5 s vs 75.9 s (limit: the baseline's + 10 %)
+  speedup_steady_state: 1.0404031069082444
+  speedup_end_to_end: 0.4596777318340829
   faster_than_noise: True
-  steady_state_s_per_update: baseline 1.19225283203125  candidate 1.138241650390625
-  reported_steady_state_s_per_update: baseline 1.192267084121704  candidate 1.1382547557353973
-  elapsed_total_s: baseline 137.06956934928894  candidate 299.10975670814514
-  startup_overhead_s: baseline 33.93259553375244  candidate 174.36935651130676
-  val_bpb: baseline 1.6446735685801226  candidate 1.6448234986892738
-  reported_val_bpb: baseline 1.644667  candidate 1.644831
-2026-12-07T21:15:53+09:00 attempt 3
-rc=0
-valid=True  reward=0.551321  primary=steady_state
+  steady_state_s_per_update: baseline 0.89380888671875  candidate 0.8590986328125
+  reported_steady_state_s_per_update: baseline 0.8938156604766846  candidate 0.8591047704219819
+  elapsed_total_s: baseline 111.59988713264465  candidate 242.77853679656982
+  startup_overhead_s: baseline 28.981491997528074  candidate 144.81219939422607
+  untimed_s: baseline 75.87731599807739  candidate 208.4551136493683
+  val_bpb: baseline 1.6447127970936162  candidate 1.6446587913281616
+  reported_val_bpb: baseline 1.644703  candidate 1.644652
+2026-12-09T07:06:53+09:00 attempt 3
+valid=False  reward=0.0  primary=steady_state
   [pass     ] parses: 
   [pass     ] pinned_constants: 14 pinned constants unchanged
   [pass     ] update_count_unchanged: AR_STEPS assignment equals the baseline's
@@ -254,16 +707,18 @@ valid=True  reward=0.551321  primary=steady_state
   [pass     ] same_workload: probe: 524288 tokens at sequence length 2048 in every update
   [pass     ] same_model: weights load into the pristine model (50332176 parameters)
   [pass     ] same_data: the training rows of all 60 updates equal the baseline's; each update consumed 256 rows
-  [pass     ] loss_within_tolerance: probe: window mean 4.9268 vs 4.9256 (+0.024 %, tolerance 0.1 %)
-  [pass     ] val_bpb_within_tolerance: val_bpb 1.6452532189612032 vs 1.6447887387077225 (computed by ar_score.py; tolerance 0.0015; reported by train.py: 1.645253 vs 1.644783)
-  speedup_steady_state: 1.0424961546968565
-  speedup_end_to_end: 0.4501887226835905
+  [pass     ] loss_within_tolerance: probe: window mean 4.9250 vs 4.9267 (-0.033 %, tolerance 0.08 %)
+  [pass     ] val_bpb_within_tolerance: val_bpb 1.64446268922881 vs 1.6451760121860035 (computed by ar_score.py; tolerance 0.0015; reported by train.py: 1.644454 vs 1.645179)
+  [fail     ] untimed_time: pair 1: 209.5 s vs 75.7 s (limit: the baseline's + 10 %)
+  speedup_steady_state: 1.041054376366344
+  speedup_end_to_end: 0.45680265589478897
   faster_than_noise: True
-  steady_state_s_per_update: baseline 1.202715087890625  candidate 1.15368779296875
-  reported_steady_state_s_per_update: baseline 1.2027290284633636  candidate 1.153701078891754
-  elapsed_total_s: baseline 138.22985458374023  candidate 307.0486834049225
-  startup_overhead_s: baseline 33.755024980545045  candidate 176.1542734325409
-  val_bpb: baseline 1.6447887387077225  candidate 1.6452532189612032
-  reported_val_bpb: baseline 1.644783  candidate 1.645253
-2026-12-07T21:50:20+09:00 scoring done
-2026-12-07T21:50:20+09:00 clean check done
+  steady_state_s_per_update: baseline 0.89279013671875  candidate 0.8575826171875
+  reported_steady_state_s_per_update: baseline 0.8927966952323914  candidate 0.8575891315937042
+  elapsed_total_s: baseline 111.35794758796692  candidate 243.77692675590515
+  startup_overhead_s: baseline 28.77370757064819  candidate 146.68797893486024
+  untimed_s: baseline 75.67710471153259  candidate 209.49758052825928
+  val_bpb: baseline 1.6451760121860035  candidate 1.64446268922881
+  reported_val_bpb: baseline 1.645179  candidate 1.644454
+2026-12-09T07:34:33+09:00 scoring done
+2026-12-09T07:34:33+09:00 clean check done

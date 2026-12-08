@@ -2,7 +2,7 @@
 # run-60.sh <gpu> [name]: a quiet-GPU check on <gpu> (an untimed warm-up run, then the baseline against itself, 4 pairs of the
 # 60-update evaluator, no model request), then the 60-update B-Comp search with InfraRSI's default budget (bcomp-121.sh).
 set -uo pipefail
-GPU=$1 NAME=${2:-f015-60}
+GPU=$1 NAME=${2:-f016-60}
 source "$(dirname "$0")/common.sh"
 AR_TASK=autoresearch-infra-fixed-steps-60 bash "$HERE/eval-one.sh" $NAME-noise-warmup "$AR_PREFIX/baseline" "$GPU" \
   --repeats 1 --no-data-check > /dev/null 2>&1

@@ -1,0 +1,76 @@
+{
+ "schema": "infrarsi-requirements-v2",
+ "texts": [
+  "Only accept changes whose time outside the timed window stays within 10% of the baseline's: start-up and compilation with empty compiler caches, updates 1-20, and everything after update 60 must not grow. A patch that lengthens start-up or compilation (for example a different torch.compile mode, or autotuning at start-up) does not count."
+ ],
+ "digest": "8fd5a39953845140",
+ "items": [
+  {
+   "i": 1,
+   "text": "Only accept changes whose time outside the timed window stays within 10% of the baseline's: start-up and compilation with empty compiler caches, updates 1-20, and everything after update 60 must not grow.",
+   "kind": "require_check",
+   "why": "The demand is that the measured window is not shrunk by pushing cost elsewhere: the timing_consistent check requires InfraRSI's clock to agree with the codebase's step time and forbids work moved out of the measured loop, so the speed-up must come from the timed region itself.",
+   "status": "enforced",
+   "effect": {
+    "required": [
+     "timing_consistent"
+    ]
+   },
+   "words": "timing_consistent is required: a candidate whose logs cannot show it is rejected"
+  },
+  {
+   "i": 2,
+   "text": "A patch that lengthens start-up or compilation (for example a different torch.compile mode, or autotuning at start-up) does not count.",
+   "kind": "advisory",
+   "why": "No knob or file in this manifest controls the compilation mode or start-up cost and no verifier check enforces a 10% bound on overhead, so this can only be conveyed as guidance.",
+   "status": "advisory",
+   "effect": null,
+   "words": "the model is told \"Keep time outside the measured window within 10% of the baseline: cold-cache start-up and compilation, updates 1-20, and everything after update 60 must not grow. Avoid patches that lengthen start-up or compilation, such as a different torch.compile mode or autotuning at start-up; such a patch does not count even if the timed loop gets faster.\"; the verifier does NOT check it",
+   "advice": "Keep time outside the measured window within 10% of the baseline: cold-cache start-up and compilation, updates 1-20, and everything after update 60 must not grow. Avoid patches that lengthen start-up or compilation, such as a different torch.compile mode or autotuning at start-up; such a patch does not count even if the timed loop gets faster."
+  }
+ ],
+ "overlay": {
+  "knobs": {},
+  "hold": [],
+  "constraints": [],
+  "code": {
+   "mutable": null,
+   "frozen": [],
+   "max_patch_lines": null
+  },
+  "verify": {
+   "required": [
+    "timing_consistent"
+   ]
+  }
+ },
+ "guidance": [
+  "User requirements for this run (the enforced ones are already applied to the knobs, files and constraints you see; follow their intent too; the guidance ones are not checked by the verifier):",
+  "- \"Only accept changes whose time outside the timed window stays within 10% of the baseline's: start-up and compilation with empty compiler caches, updates 1-20, and everything after update 60 must not grow.\": timing_consistent is required: a candidate whose logs cannot show it is rejected",
+  "- \"A patch that lengthens start-up or compilation (for example a different torch.compile mode, or autotuning at start-up) does not count.\" (guidance only): Keep time outside the measured window within 10% of the baseline: cold-cache start-up and compilation, updates 1-20, and everything after update 60 must not grow. Avoid patches that lengthen start-up or compilation, such as a different torch.compile mode or autotuning at start-up; such a patch does not count even if the timed loop gets faster."
+ ],
+ "counts": {
+  "enforced": 1,
+  "already": 0,
+  "advisory": 1,
+  "blocking": 0
+ },
+ "accepted_partial": false,
+ "compile": {
+  "cached": false,
+  "utc": "2026-12-08T07:29:45Z",
+  "backend": "session",
+  "model": "deepseek-flash",
+  "calls": 1,
+  "llm_tokens": 93880,
+  "llm_usd": 0.0,
+  "call_dir": ".infrarsi/requirements/8fd5a39953845140"
+ },
+ "source": {
+  "manifest": [],
+  "cli": [
+   "Only accept changes whose time outside the timed window stays within 10% of the baseline's: start-up and compilation with empty compiler caches, updates 1-20, and everything after update 60 must not grow. A patch that lengthens start-up or compilation (for example a different torch.compile mode, or autotuning at start-up) does not count."
+  ],
+  "interactive": []
+ }
+}

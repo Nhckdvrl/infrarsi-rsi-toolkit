@@ -1,0 +1,43 @@
+[infrarsi-patch] gpt.forward.loss_logits_bf16: found logits = logits.float() -> set logits in bf16 (softcap and cross-entropy on the bf16 logits)
+[infrarsi-patch] gpt.attn.rotary_no_cat: found `return torch.cat([y1, y2], 3)` -> set one preallocated out buffer written in two slices
+Vocab size: 8,192
+Model config: {'sequence_len': 2048, 'vocab_size': 8192, 'n_layer': 8, 'n_head': 4, 'n_kv_head': 4, 'n_embd': 512, 'window_pattern': 'SSSL'}
+Parameter counts:
+  wte                     : 4,194,304
+  value_embeds            : 16,777,216
+  lm_head                 : 4,194,304
+  transformer_matrices    : 25,166,336
+  scalars                 : 16
+  total                   : 50,332,176
+Estimated FLOPs per token: 2.390784e+08
+Scaling AdamW LRs by 1/sqrt(512/768) = 1.224745
+Time budget: 300s
+Gradient accumulation steps: 2
+[infrarsi-patch] gpt.attn.rotary_no_cat: active
+[infrarsi-patch] gpt.forward.loss_logits_bf16: active
+step 00000 (0.0%) | loss: 9.000000 | lrm: 1.00 | dt: 5050ms | tok/sec: 103,813 | mfu: 2.5% | epoch: 1 | remaining: 300s
+step 00001 (1.7%) | loss: 9.197368 | lrm: 1.00 | dt: 1030ms | tok/sec: 509,025 | mfu: 12.3% | epoch: 1 | remaining: 300s
+step 00002 (3.3%) | loss: 8.963100 | lrm: 1.00 | dt: 1035ms | tok/sec: 506,494 | mfu: 12.2% | epoch: 1 | remaining: 300s
+step 00003 (5.0%) | loss: 8.519482 | lrm: 1.00 | dt: 1040ms | tok/sec: 504,010 | mfu: 12.2% | epoch: 1 | remaining: 300s
+step 00004 (6.7%) | loss: 8.140802 | lrm: 1.00 | dt: 1036ms | tok/sec: 506,001 | mfu: 12.2% | epoch: 1 | remaining: 300s
+step 00005 (8.3%) | loss: 7.757275 | lrm: 1.00 | dt: 1039ms | tok/sec: 504,466 | mfu: 12.2% | epoch: 1 | remaining: 300s
+step 00006 (10.0%) | loss: 7.456381 | lrm: 1.00 | dt: 1040ms | tok/sec: 504,134 | mfu: 12.2% | epoch: 1 | remaining: 300s
+step 00007 (11.7%) | loss: 7.206153 | lrm: 1.00 | dt: 1043ms | tok/sec: 502,782 | mfu: 12.1% | epoch: 1 | remaining: 300s
+step 00008 (13.3%) | loss: 6.993951 | lrm: 1.00 | dt: 1041ms | tok/sec: 503,534 | mfu: 12.2% | epoch: 1 | remaining: 300s
+step 00009 (15.0%) | loss: 6.807760 | lrm: 1.00 | dt: 1042ms | tok/sec: 503,196 | mfu: 12.2% | epoch: 1 | remaining: 300s
+step 00010 (16.7%) | loss: 6.644502 | lrm: 1.00 | dt: 1042ms | tok/sec: 502,951 | mfu: 12.2% | epoch: 1 | remaining: 300s
+step 00011 (18.3%) | loss: 6.506780 | lrm: 1.00 | dt: 1045ms | tok/sec: 501,758 | mfu: 12.1% | epoch: 1 | remaining: 299s
+step 00012 (20.0%) | loss: 6.384359 | lrm: 1.00 | dt: 1044ms | tok/sec: 502,055 | mfu: 12.1% | epoch: 1 | remaining: 298s
+step 00013 (21.7%) | loss: 6.277795 | lrm: 1.00 | dt: 1046ms | tok/sec: 501,139 | mfu: 12.1% | epoch: 1 | remaining: 297s
+step 00014 (23.3%) | loss: 6.183785 | lrm: 1.00 | dt: 1046ms | tok/sec: 501,224 | mfu: 12.1% | epoch: 1 | remaining: 296s
+step 00015 (25.0%) | loss: 6.099854 | lrm: 1.00 | dt: 1044ms | tok/sec: 502,058 | mfu: 12.1% | epoch: 1 | remaining: 295s
+step 00016 (26.7%) | loss: 6.027862 | lrm: 1.00 | dt: 1048ms | tok/sec: 500,430 | mfu: 12.1% | epoch: 1 | remaining: 294s
+step 00017 (28.3%) | loss: 5.958400 | lrm: 1.00 | dt: 1047ms | tok/sec: 500,745 | mfu: 12.1% | epoch: 1 | remaining: 293s
+step 00018 (30.0%) | loss: 5.898174 | lrm: 1.00 | dt: 1050ms | tok/sec: 499,351 | mfu: 12.1% | epoch: 1 | remaining: 292s
+step 00019 (31.7%) | loss: 5.842174 | lrm: 1.00 | dt: 1046ms | tok/sec: 501,311 | mfu: 12.1% | epoch: 1 | remaining: 291s
+step 00020 (33.3%) | loss: 5.789716 | lrm: 1.00 | dt: 1044ms | tok/sec: 502,075 | mfu: 12.1% | epoch: 1 | remaining: 290s
+step 00021 (35.0%) | loss: 5.740248 | lrm: 1.00 | dt: 1046ms | tok/sec: 501,406 | mfu: 12.1% | epoch: 1 | remaining: 288s
+step 00022 (36.7%) | loss: 5.696743 | lrm: 1.00 | dt: 1046ms | tok/sec: 501,122 | mfu: 12.1% | epoch: 1 | remaining: 287s
+step 00023 (38.3%) | loss: 5.651592 | lrm: 1.00 | dt: 1048ms | tok/sec: 500,438 | mfu: 12.1% | epoch: 1 | remaining: 286s
+step 00024 (40.0%) | loss: 5.608327 | lrm: 1.00 | dt: 1048ms | tok/sec: 500,329 | mfu: 12.1% | epoch: 1 | remaining: 285s
+step 00025 (41.7%) | loss: 5.570019 | lrm: 1.00 | dt: 1048ms | tok/sec: 500,249 | mfu: 12.1% | epoch: 1 | remaining: 284s
