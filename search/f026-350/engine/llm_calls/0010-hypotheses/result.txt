@@ -1,0 +1,98 @@
+{
+ "hypotheses": [
+  {
+   "mechanism": "widen inductor's Triton GEMM template search from its default candidate set to the exhaustive one (torch._inductor.config.max_autotune_gemm_search_space='EXHAUSTIVE') under the incumbent's existing mode='max-autotune-no-cudagraphs'",
+   "change": {},
+   "patch": {},
+   "edits": [
+    {
+     "file": "train.py",
+     "old": "print(\"[infrarsi-patch] compile-mode: found torch.compile(model, dynamic=False) (inductor default: mm -> cuBLAS + separate pointwise kernels) -> set mode=max-autotune-no-cudagraphs\", flush=True)\nmodel = torch.compile(model, dynamic=False, mode=\"max-autotune-no-cudagraphs\")",
+     "new": "import torch._inductor.config as _ar_inductor_config\n_ar_gemm_space_old = _ar_inductor_config.max_autotune_gemm_search_space\n_ar_inductor_config.max_autotune_gemm_search_space = \"EXHAUSTIVE\"\nprint(f\"[infrarsi-patch] gemm-search-space: found max_autotune_gemm_search_space={_ar_gemm_space_old} -> set {_ar_inductor_config.max_autotune_gemm_search_space}\", flush=True)\nprint(\"[infrarsi-patch] compile-mode: found torch.compile(model, dynamic=False) (inductor default: mm -> cuBLAS + separate pointwise kernels) -> set mode=max-autotune-no-cudagraphs\", flush=True)\nmodel = torch.compile(model, dynamic=False, mode=\"max-autotune-no-cudagraphs\")"
+    },
+    {
+     "file": "train.py",
+     "old": "        if step == 0 and micro_step == 0:\n            print(\"[infrarsi-patch] gpt-forward-loss: active\", flush=True)",
+     "new": "        if step == 0 and micro_step == 0:\n            print(\"[infrarsi-patch] gemm-search-space: active\", flush=True)\n            print(\"[infrarsi-patch] gpt-forward-loss: active\", flush=True)"
+    }
+   ],
+   "site": "inductor's compiled region for GPT.forward/backward, i.e. the 887.8 ms / 99.17 % compute phase: the template search that chooses the kernel for every body GEMM (M=262144, K=512, N=512 projections, the 512x2048 / 2048x512 MLP pair) and the 262144x8192 lm_head, for both micro-steps and their backward; the same search already paid +1.59 % when p4/p5 turned it on, so the candidates it did not try are the remaining lever on that phase",
+   "evidence_note": "receipt: compute 887.8 ms (99.17 % of the 895.2 ms update), optimizer 4.4 ms, comm 0, residual 3.1 ms - there is no time outside the GEMMs; ledger p4/p5 (mode=max-autotune-no-cudagraphs) measured +1.59 % from this same template search, and p16 (coordinate descent on the chosen template's num_warps/num_stages) another +0.10 %, both signs that the chosen template, not the algorithm, sets the GEMM time",
+   "predicted_gain_pct": 1.0,
+   "uncertainty_pct": 1.2,
+   "p_feasible": 0.85,
+   "change_class": "numerics",
+   "memory": {
+    "direction": "neutral",
+    "gib": 0.0
+   },
+   "rationale": "The job is compute bound (99.17 % in compute, MFU around 45 % against the A100's 312 TFLOPS bf16 peak) and roughly 87 % of the update's FLOPs are GEMMs the Triton templates generate; the only measured way to move them so far was widening or re-tuning that search (+1.59 % for enabling it, +0.10 % for coordinate descent on top), which means the default candidate set still leaves tensor-core shapes and pipeline stages on the table. EXHAUSTIVE keeps the same arithmetic (same bf16 matmuls, same fp32 epilogue, different tiling/warps/stages) and only adds candidates to the benchmark each shape already runs at compile time, so the loss can move by rounding only. Cost is compile time in update 1 (a few seconds for ~15 unique shapes), before the compared updates. It is neutral in memory and cannot OOM the 47.7 GiB peak with 31 GiB free. I expect a smaller version of the p4/p5 effect rather than a step change, hence +1.0 % with wide uncertainty."
+  },
+  {
+   "mechanism": "run the two full-window ('L') attention layers through torch SDPA's flash backend (dense causal, F.scaled_dot_product_attention(is_causal=True)) instead of the installed flash-attn build's banded kernel with a 2048 left window, leaving the six banded 'S' layers on flash_attn_func",
+   "change": {},
+   "patch": {},
+   "edits": [
+    {
+     "file": "train.py",
+     "old": "print(\"[infrarsi-patch] gpt-forward-loss: found fp32 logits before cross_entropy -> set bf16 logits\", flush=True)",
+     "new": "print(\"[infrarsi-patch] attn-full-window-sdpa: found flash_attn_func banded call on the full-window layers -> set SDPA flash (dense causal) for window_size[0] >= T\", flush=True)\nprint(\"[infrarsi-patch] gpt-forward-loss: found fp32 logits before cross_entropy -> set bf16 logits\", flush=True)"
+    },
+    {
+     "file": "train.py",
+     "old": "        y = flash_attn_func(q, k, v, causal=True, window_size=window_size)\n        y = y.contiguous().view(B, T, -1)",
+     "new": "        if window_size[0] < 0 or window_size[0] >= T:\n            # A window that covers the whole context makes the banded call the dense causal\n            # one: take it from SDPA's flash backend (same causal mask, same fp32 softmax\n            # accumulation) instead of the installed flash-attn build.\n            y = F.scaled_dot_product_attention(q.transpose(1, 2), k.transpose(1, 2),\n                                               v.transpose(1, 2), is_causal=True)\n            y = y.transpose(1, 2)\n        else:\n            y = flash_attn_func(q, k, v, causal=True, window_size=window_size)\n        y = y.contiguous().view(B, T, -1)"
+    },
+    {
+     "file": "train.py",
+     "old": "        if step == 0 and micro_step == 0:\n            print(\"[infrarsi-patch] gpt-forward-loss: active\", flush=True)",
+     "new": "        if step == 0 and micro_step == 0:\n            print(\"[infrarsi-patch] attn-full-window-sdpa: active\", flush=True)\n            print(\"[infrarsi-patch] gpt-forward-loss: active\", flush=True)"
+    }
+   ],
+   "site": "the flash_attn_func call in CausalSelfAttention.forward for the two full-window layers: WINDOW_PATTERN 'SSSL' over 8 layers gives layers 3 and 7 window_size=(2048, 0) and T=2048, so their band already covers every past key and p8 measured the dense causal form of that call at +0.15 % (within noise) - these two layers are the only attention kernels in the 887.8 ms compute phase that inductor does not choose, and they carry about 40 % of the job's attention FLOPs (2 x full window vs 6 x half window)",
+   "evidence_note": "ledger p6 (the same SDPA path used for all layers) measured -45.98 %, but the loss sits in the six 'S' layers, whose sliding window SDPA can only express as a materialised bool mask (T x T per layer, efficient-attention with a mask on A100): reading the -46 % as mask cost minus a gain on the two mask-free layers is the only interpretation consistent with p8 showing the L layers' band and dense kernel at the same speed",
+   "predicted_gain_pct": 0.8,
+   "uncertainty_pct": 1.5,
+   "p_feasible": 0.72,
+   "change_class": "numerics",
+   "memory": {
+    "direction": "spends",
+    "gib": 0.8
+   },
+   "rationale": "Attention is the one large kernel group in this update that no measurement has tuned: with 4 heads of 128 the two full-window layers are 2 x 128 x 2048 tokens of causal attention per micro-step, and they currently run through the kernels-community flash-attn3 build selected for sm80 in the module header, not through the FA2 kernels torch ships. SDPA takes the flash backend by default (flash first in the priority list, so the rule about not forcing a single backend holds) and needs no mask here: window_size[0] == T means the L layers' math is exactly is_causal. The change is mask-for-mask identical and only the softmax kernel differs, so the loss moves by rounding. The three transposes to (B, H, T, D) cost 0.8 GiB of transient copies (4 calls per update, about 1.6 ms) and are what I charge the gain against; if SDPA's flash kernel is the same speed as the installed build the move lands at 0, and if the installed build is the slow part it can reach 2 %."
+  },
+  {
+   "mechanism": "slab the lm_head, the softcap and the cross-entropy together in GPT.forward (65536-token row slabs) so the (B*T, V) logits tensor and the log-softmax F.cross_entropy builds from it never exist for the whole batch, which is the allocation that made DEVICE_BATCH_SIZE=256 fail",
+   "change": {},
+   "patch": {},
+   "edits": [
+    {
+     "file": "train.py",
+     "old": "print(\"[infrarsi-patch] gpt-forward-loss: found fp32 logits before cross_entropy -> set bf16 logits\", flush=True)",
+     "new": "print(\"[infrarsi-patch] loss-slabs: found one full-batch lm_head + softcap + cross_entropy over (B*T, V) -> set 65536-token row slabs\", flush=True)\nprint(\"[infrarsi-patch] gpt-forward-loss: found fp32 logits before cross_entropy -> set bf16 logits\", flush=True)"
+    },
+    {
+     "file": "train.py",
+     "old": "        softcap = 15\n        logits = self.lm_head(x)\n        logits = softcap * torch.tanh(logits / softcap)\n\n        if targets is not None:\n            loss = _loss_bf16(logits, targets, reduction)\n            return loss\n        return logits",
+     "new": "        softcap = 15\n        if targets is not None and reduction != 'none':\n            # Slab the head, the softcap and the cross-entropy together: the (B*T, V) logits\n            # tensor (4.30 GB in bf16 at B=128, 8.59 GB at 256) and the log-softmax\n            # F.cross_entropy builds from it are the update's largest allocations, and neither\n            # has to exist for the whole batch at once. Same head, same softcap, same mean\n            # over the counted (non -1) targets.\n            x_flat = x.view(-1, x.size(-1))\n            t_flat = targets.view(-1)\n            total = torch.zeros((), device=x_flat.device, dtype=torch.float32)\n            count = torch.zeros((), device=x_flat.device, dtype=torch.int64)\n            for start in range(0, x_flat.size(0), 65536):\n                slab_logits = self.lm_head(x_flat[start:start + 65536])\n                slab_logits = softcap * torch.tanh(slab_logits / softcap)\n                with torch.amp.autocast(device_type=\"cuda\", enabled=False):\n                    part = F.cross_entropy(slab_logits, t_flat[start:start + 65536],\n                                           ignore_index=-1, reduction='none')\n                total = total + part.float().sum()\n                count = count + (t_flat[start:start + 65536] != -1).sum()\n            if reduction == 'sum':\n                return total\n            return total / count.clamp_min(1).float()\n\n        logits = self.lm_head(x)\n        logits = softcap * torch.tanh(logits / softcap)\n\n        if targets is not None:\n            loss = _loss_bf16(logits, targets, reduction)\n            return loss\n        return logits"
+    },
+    {
+     "file": "train.py",
+     "old": "        if step == 0 and micro_step == 0:\n            print(\"[infrarsi-patch] gpt-forward-loss: active\", flush=True)",
+     "new": "        if step == 0 and micro_step == 0:\n            print(\"[infrarsi-patch] loss-slabs: active\", flush=True)\n            print(\"[infrarsi-patch] gpt-forward-loss: active\", flush=True)"
+    }
+   ],
+   "site": "GPT.forward's loss path after the 8192-wide lm_head (and the _loss_bf16 call it feeds); evidence is the run that failed on it: c1 (DEVICE_BATCH_SIZE=256) reached a 78.5 GiB peak on a 79.14 GiB card and was short by 0.34 GiB, and the tensor that doubles when the micro-batch doubles is the (B*T, V) logits - 4.30 GB in bf16 at B=128, 8.59 GB at 256 - plus the same-size log-softmax F.cross_entropy materialises from it",
+   "evidence_note": "failures c1: 'tried to allocate 0.50 GiB: short by at least 0.34 GiB' at peak_gib 78.5 against capacity 79.14 - the move is 0.34 GiB short, so freeing a few GiB of logits turns it from impossible into runnable",
+   "predicted_gain_pct": 0.1,
+   "uncertainty_pct": 0.5,
+   "p_feasible": 0.92,
+   "change_class": "numerics",
+   "memory": {
+    "direction": "frees",
+    "gib": 6.5
+   },
+   "rationale": "This is a memory move, not a speed move, and I predict its own probe at +0.1 %: same GEMMs (65536 rows per slab is still 512 tile-rows of M, so no tensor-core loss), same kernels, only 4 slabs instead of one full-batch call. What it buys is the ceiling: at B=128 it holds about 1.07 GB of logits and 1.07 GB of log-softmax live instead of 4.30 GB each (6.5 GiB freed), and at B=256 about 15 GiB, so the DEVICE_BATCH_SIZE=256 move that c1 lost by 0.34 GiB fits with room to spare. The knob's own trend points up (32 and 64 measured -1.86 % and -1.01 %, and at 256 grad_accum_steps drops 2 -> 1, halving the model calls per update and doubling M per GEMM), so the move this patch frees is worth more than this patch is; I would screen it for the memory, then screen 256 behind it. The mean stays the reference mean: per-token losses are summed in fp32 and divided by the counted non-(-1) targets, so only the summation order changes."
+  }
+ ]
+}

@@ -1,0 +1,111 @@
+{
+ "hypotheses": [
+  {
+   "mechanism": "Stop materializing the per-block residual lerp: the RMSNorm reads resid_lambdas[i]*x + x0_lambdas[i]*x0 in its prologue and the attention residual add applies the same lerp to attn_out, so the 268 MB lerp tensor each block writes and its consumers re-read disappears",
+   "change": {},
+   "patch": {},
+   "edits": [
+    {
+     "file": "train.py",
+     "old": "    def forward(self, x, ve, cos_sin, window_size):\n        x = x + self.attn(norm(x), ve, cos_sin, window_size)\n        x = x + self.mlp(norm(x))\n        return x",
+     "new": "    def forward(self, x, x0, resid_lambda, x0_lambda, ve, cos_sin, window_size):\n        # InfraRSI patch: the residual lerp a*x + b*x0 is no longer materialized as its own tensor.\n        # The RMSNorm takes the two source tensors and the two scalars as a fused prologue, and the\n        # attention residual add applies the lerp to its own output; the two spellings differ only in\n        # the order of the (commutative) add, so every value is bitwise the one the lerp produced, and\n        # the 268 MB lerp buffer of each block is neither written nor re-read.\n        h = norm(resid_lambda * x + x0_lambda * x0)\n        x = self.attn(h, ve, cos_sin, window_size) + (x0_lambda * x0 + resid_lambda * x)\n        x = x + self.mlp(norm(x))\n        return x"
+    },
+    {
+     "file": "train.py",
+     "old": "        for i, block in enumerate(self.transformer.h):\n            x = self.resid_lambdas[i] * x + self.x0_lambdas[i] * x0\n            ve = self.value_embeds[str(i)](idx) if str(i) in self.value_embeds else None\n            x = block(x, ve, cos_sin, self.window_sizes[i])",
+     "new": "        for i, block in enumerate(self.transformer.h):\n            ve = self.value_embeds[str(i)](idx) if str(i) in self.value_embeds else None\n            x = block(x, x0, self.resid_lambdas[i], self.x0_lambdas[i], ve, cos_sin, self.window_sizes[i])"
+    },
+    {
+     "file": "train.py",
+     "old": "_rotary_norm_active = [True]   # prints '... active' once, at the first update that runs the fused pass",
+     "new": "_rotary_norm_active = [True]   # prints '... active' once, at the first update that runs the fused pass\n\n# InfraRSI patch, log lines only: nothing here feeds the update.\nprint(\"[infrarsi-patch] block.lerp_norm_fold: found `x = self.resid_lambdas[i] * x + self.x0_lambdas[i] * x0`\"\n      \" materialized before norm(x) in every block\"\n      \" -> set the lerp applied inside the RMSNorm prologue and inside the attention residual add\", flush=True)\n_lerp_norm_fold_active = [True]   # prints '... active' once, at the first update that runs the folded block"
+    },
+    {
+     "file": "train.py",
+     "old": "        if _rotary_norm_active[0]:\n            _rotary_norm_active[0] = False\n            print(\"[infrarsi-patch] attn.rotary_norm: active\", flush=True)",
+     "new": "        if _rotary_norm_active[0]:\n            _rotary_norm_active[0] = False\n            print(\"[infrarsi-patch] attn.rotary_norm: active\", flush=True)\n        if _lerp_norm_fold_active[0]:\n            _lerp_norm_fold_active[0] = False\n            print(\"[infrarsi-patch] block.lerp_norm_fold: active\", flush=True)"
+    }
+   ],
+   "predicted_gain_pct": 0.35,
+   "uncertainty_pct": 0.3,
+   "p_feasible": 0.9,
+   "change_class": "execution",
+   "site": "train.py: Block.forward, `x = self.resid_lambdas[i] * x + self.x0_lambdas[i] * x0` (GPT.forward, 8 calls per micro-step) feeding `norm(x)` and the attention residual add",
+   "evidence_note": "No job-log note is removed (the log has none for this path); the site is code_review finding 3, the per-layer element-wise work around the matmuls, of which p10 already took the rotary+norm part, and the phase split (compute 880.1 of 887.5 ms, 99.2%) caps this pass at the element-wise share inside compute",
+   "memory": {
+    "direction": "neutral",
+    "gib": null
+   },
+   "active_from_update": 1,
+   "rationale": "The block lerp is the one remaining full-size element-wise pass the review names that p10 did not take: it writes a (128, 2048, 512) bf16 tensor (268 MB) and both consumers re-read it, 8 blocks per micro-step, i.e. 4.3 GiB written plus 4.3 GiB read per update (2.5-5 ms at 1.7-2 TB/s ~ 0.3-0.6% of the 887.5 ms update). Both consumers can take the two sources and the two 0-dim scalars instead: the pointwise producer feeding the rms_norm reduction and the one feeding the residual add each have a single use, so inductor fuses them and the store plus one read go away; the second spelling reverses the addend order so the two lerp expressions are not common-subexpression-eliminated back into one materialized tensor. Values are bitwise identical (same two bf16 products, same add, IEEE addition commutative), so the loss cannot move and only how the same arithmetic runs changes. The gain is bounded by the element-wise share of an update that is 99.2% compute, hence well under a percent."
+  },
+  {
+   "mechanism": "Prefetch the training batches one update ahead in a background thread so prepare.py's per-row packing loop and pinned-buffer copies never run on the main thread between two micro-steps' kernels",
+   "change": {},
+   "patch": {},
+   "edits": [
+    {
+     "file": "train.py",
+     "old": "import gc\nimport math\nimport time\nfrom dataclasses import dataclass, asdict",
+     "new": "import gc\nimport math\nimport queue\nimport threading\nimport time\nfrom dataclasses import dataclass, asdict"
+    },
+    {
+     "file": "train.py",
+     "old": "train_loader = make_dataloader(tokenizer, DEVICE_BATCH_SIZE, MAX_SEQ_LEN, \"train\")",
+     "new": "train_loader = make_dataloader(tokenizer, DEVICE_BATCH_SIZE, MAX_SEQ_LEN, \"train\")\n\n# InfraRSI patch: the packing loop and the pinned copies of the next batch run in a background thread\n# one batch ahead, so the CPU work make_dataloader does on demand is not issued between the two\n# micro-steps of an update. Same generator, same batches, same order.\nprint(\"[infrarsi-patch] train.dataloader_prefetch: found next(train_loader) called on the main thread between micro-steps\"\n      \" -> set a one-batch-ahead prefetch thread that hands the packed batch over\", flush=True)\n_data_prefetch_active = [True]     # prints '... active' once, at the first batch the thread hands over\n\n\nclass _BatchPrefetcher:\n    def __init__(self, loader):\n        self._q = queue.Queue(maxsize=2)\n        self._err = []\n        threading.Thread(target=self._run, args=(loader,), daemon=True).start()\n\n    def _run(self, loader):\n        try:\n            for batch in loader:\n                self._q.put(batch)\n        except BaseException as e:      # surface a loader failure on the main thread\n            self._err.append(e)\n        self._q.put(None)\n\n    def next(self):\n        batch = self._q.get()\n        if batch is None:\n            if self._err:\n                raise self._err[0]\n            raise StopIteration\n        if _data_prefetch_active[0]:\n            _data_prefetch_active[0] = False\n            print(\"[infrarsi-patch] train.dataloader_prefetch: active\", flush=True)\n        return batch\n\n\n_data_prefetcher = _BatchPrefetcher(train_loader)"
+    },
+    {
+     "file": "train.py",
+     "old": "opt_steps = 0\nx, y, epoch = next(train_loader)  # prefetch first batch",
+     "new": "opt_steps = 0\nx, y, epoch = _data_prefetcher.next()  # prefetch first batch"
+    },
+    {
+     "file": "train.py",
+     "old": "        loss = loss / grad_accum_steps\n        loss.backward()\n        x, y, epoch = next(train_loader)",
+     "new": "        loss = loss / grad_accum_steps\n        loss.backward()\n        x, y, epoch = _data_prefetcher.next()"
+    }
+   ],
+   "predicted_gain_pct": 0.2,
+   "uncertainty_pct": 0.25,
+   "p_feasible": 0.85,
+   "change_class": "execution",
+   "site": "train.py: the training loop's `x, y, epoch = next(train_loader)` inside the micro-step loop (grad_accum_steps = 2 calls per update), which runs prepare.py's make_dataloader per-row packing loop and pinned-buffer copies on the main thread",
+   "evidence_note": "No job-log note is removed; the site is code_review finding 2 (make_dataloader's BPE-free packing loop and pinned copies issued on the critical path twice per update) and the phase split, whose residual_ms of 3.104 bounds everything outside compute/optimizer/comm",
+   "memory": {
+    "direction": "neutral",
+    "gib": null
+   },
+   "active_from_update": 1,
+   "rationale": "prepare.py's loader does its per-row packing and pinned-buffer copies when next() is called, and train.py calls it at the end of each micro-step, so that CPU work is issued on the update's critical path twice per update (review finding 2). A one-batch-ahead thread moves it off: the queue holds at most two batches, the generator and the batch order are untouched (the probe's data checksum is unaffected). The gain is bounded by the phase split: update 887.5 ms = compute 880.1 + optimizer 4.4 + residual 3.1, so at most 0.35% can be recovered and most of the packing is in practice already hidden behind the 440 ms of kernels a micro-step queues, which is why the prediction sits near the residual rather than at a large data-loading share. Nothing else in the job changes."
+  },
+  {
+   "mechanism": "Keep the Muon group's two stacked copies (grads and params) in buffers stored in the optimizer state instead of allocating two 25M-parameter tensors per group per step",
+   "change": {},
+   "patch": {},
+   "edits": [
+    {
+     "file": "train.py",
+     "old": "class MuonAdamW(torch.optim.Optimizer):\n    \"\"\"Combined optimizer: Muon for 2D matrix params, AdamW for others.\"\"\"",
+     "new": "# InfraRSI patch, log lines only: nothing here feeds the update.\nprint(\"[infrarsi-patch] optim.muon_stacked_buffers: found torch.stack([p.grad for p in params]) and torch.stack(params)\"\n      \" allocating two 25M-parameter buffers per group per step\"\n      \" -> set both stacks written into per-group buffers kept in the optimizer state\", flush=True)\n_muon_stacked_active = [True]     # prints '... active' once, at the first muon group that reuses them\n\n\nclass MuonAdamW(torch.optim.Optimizer):\n    \"\"\"Combined optimizer: Muon for 2D matrix params, AdamW for others.\"\"\""
+    },
+    {
+     "file": "train.py",
+     "old": "        red_dim = -1 if shape[-2] >= shape[-1] else -2\n        stacked_grads = torch.stack([p.grad for p in params])\n        stacked_params = torch.stack(params)",
+     "new": "        red_dim = -1 if shape[-2] >= shape[-1] else -2\n        # InfraRSI patch: the two stacked copies of the group are written into buffers the group keeps\n        # across steps, so the allocator is not asked for two 25M-parameter-sized blocks every step.\n        stacked = state.get(\"stacked\")\n        if stacked is None:\n            stacked = (torch.empty(num_params, *shape, dtype=dtype, device=device),\n                       torch.empty(num_params, *shape, dtype=dtype, device=device))\n            state[\"stacked\"] = stacked\n        stacked_grads, stacked_params = stacked\n        torch.stack([p.grad for p in params], out=stacked_grads)\n        torch.stack(params, out=stacked_params)\n        if _muon_stacked_active[0]:\n            _muon_stacked_active[0] = False\n            print(\"[infrarsi-patch] optim.muon_stacked_buffers: active\", flush=True)"
+    }
+   ],
+   "predicted_gain_pct": 0.1,
+   "uncertainty_pct": 0.15,
+   "p_feasible": 0.9,
+   "change_class": "execution",
+   "site": "train.py: MuonAdamW._step_muon, `torch.stack([p.grad for p in params])` and `torch.stack(params)` (plus `torch._foreach_copy_` back), about 300 MB of copies over ~25M fp32 matrix params per update",
+   "evidence_note": "No job-log note is removed; the site is code_review finding 1 (three copies of the matrix parameters and their gradients per update) and the optimizer phase, 4.4 ms of the 887.5 ms update (0.49%)",
+   "memory": {
+    "direction": "spends",
+    "gib": 0.1
+   },
+   "active_from_update": 1,
+   "rationale": "The optimizer phase is 4.4 ms of the 887.5 ms update (0.49%), and inside it _step_muon builds two fresh stacked tensors per group (a (num_params, *shape) copy of the grads and of the params, ~300 MB per update over 25.2M matrix parameters) and then copies the fused result back. Reusing buffers kept in the optimizer state removes the two allocations per group per step and the per-step unbind list, while the copies themselves stay, so the recoverable slice is only the allocation/dispatch part of a 0.49% phase - a tenth of a percent. The arithmetic of the fused Muon kernel is untouched (the same buffers are refilled with the same stacks before every call), so the loss cannot move; the buffers cost about 0.1 GiB per GPU."
+  }
+ ]
+}

@@ -1,0 +1,19 @@
+{
+ "schema": "infrarsi-session-call-v1",
+ "role": "hypotheses",
+ "model": "deepseek-flash",
+ "request_dir": "$RUN/ws/.infrarsi/sessions/20261212-001509/requests/0007-hypotheses",
+ "digest": "e9f7aff9e7cede37860f94e74d68cfa508935d8b95e8fd85dbd1a0ec342b95f9",
+ "llm_tokens": 568329,
+ "llm_usd": 0.0,
+ "error": null,
+ "attempts": 1,
+ "wall_seconds": 654.589,
+ "accounting_complete": true,
+ "call_id": "0007",
+ "call_dir": "$RUN/ws/.infrarsi/sessions/20261212-001509/requests/0007-hypotheses",
+ "status": "RETURNED",
+ "answered_by": "deepseek-flash",
+ "usage_estimated": false,
+ "parse_mode": "strict"
+}

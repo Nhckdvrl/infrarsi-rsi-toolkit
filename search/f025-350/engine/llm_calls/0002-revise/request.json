@@ -1,0 +1,63 @@
+{
+ "system": "You revise your own earlier estimates (the guide) for some values of one training job's knobs, in the\nlight of what the search has measured since. Given: the job (task view), the knob table of the knobs involved (each\nknob's values, the reference's marked), `guide` - your earlier estimate for each of their values (gain_pct, sd_pct, p_runs,\nmemory) -, `measured` - every configuration run so far, best first: its knob values that differ from the reference and\nits outcome (the measured speed over the reference, or how it failed: out of memory and by how many GiB, thrash at the\nmemory edge, a slow start, a crash) with its measured memory peak per GPU when one was read -, and `revise`: the values\nwhose estimates the failures put in question. For each value in `revise` give your revised `gain_pct` (its expected speed\ngain over the reference when it runs, in percent), `sd_pct` (your one-sigma uncertainty), `p_runs` (the probability that\nit runs at all), `memory`: {\"direction\": \"spends\" | \"frees\" | \"neutral\" | \"unknown\", \"gib\": the GiB per GPU it frees or\nadds, null when you cannot say} and `why` (one line: the measurement that moved it). Keep an estimate the measurements do\nnot speak to; say \"unknown\" (null) rather than guess. Reply with exactly one JSON object: {\"levels\":[{\"knob\",\"value\",\n\"gain_pct\",\"sd_pct\",\"p_runs\",\"memory\":{\"direction\",\"gib\"},\"why\"}],\"notes\":\"\"}.",
+ "prompt": "{\"task\": {\"task_id\": \"autoresearch\", \"env\": \"project\", \"arm\": null, \"metric\": {\"name\": \"step_time_s\", \"direction\": \"min\"}, \"action_space\": \"knobs+patch\", \"layers\": [\"L0\", \"L1\"], \"knobs\": {\"DEVICE_BATCH_SIZE\": {\"enum\": [32, 64, 128, 256], \"type\": \"integer\", \"description\": \"Per-device micro-batch, in rows of MAX_SEQ_LEN=2048 tokens (train.py). The gradient accumulation follows (grad_accum_steps = TOTAL_BATCH_SIZE // (DEVICE_BATCH_SIZE * 2048)), so the global batch stays the same.\"}}, \"mutable_files\": [\"train.py\"], \"read_only_files\": [\"prepare.py\"], \"max_patch_lines\": 300, \"budget\": {\"screens\": 16, \"llm_tokens\": 9007199254740991, \"wall_seconds\": 36000.0, \"gpu_hours\": 9007199254740991.0, \"llm_usd\": null, \"target_speedup\": null, \"target_mfu\": null}, \"facts\": {\"hardware\": {\"gpus\": 1, \"memory_gib\": 77.6, \"gpu_type\": \"NVIDIA A100 80GB PCIe\", \"nodes\": 1, \"interconnect\": {\"intra\": \"nvlink\"}}, \"workload\": {\"steps\": 350, \"window\": [21, 350]}, \"project\": \"autoresearch\", \"tolerance\": 0.03}, \"contract\": \"Training project autoresearch (1 GPU(s)). Goal: minimize the time per training update of this exact job; speed is the only objective. The verifier runs every candidate and checks the correctness checklist against the reference run (the user's current configuration); the loss must stay within 3.0% of the reference. Workload invariants that must not change: global_batch_tokens = 524288. Only the listed knobs and mutable files may change; frozen files never. Instructions elsewhere that name Megatron-Core, L0 schema keys or runtime/overlays do not apply here; this contract does.\", \"reference_config\": {\"DEVICE_BATCH_SIZE\": 128}, \"tolerance\": 0.03, \"workload_invariants\": {\"global_batch_tokens\": 524288}, \"constraints\": [], \"hardware\": {\"gpus\": 1, \"memory_gib\": 77.6, \"gpu_type\": \"NVIDIA A100 80GB PCIe\", \"nodes\": 1, \"interconnect\": {\"intra\": \"nvlink\"}}, \"user_guidance\": [\"Leave the memory allocator setting exactly as train.py sets it (PYTORCH_ALLOC_CONF=expandable_segments:True); do not change it in any patch. Every change (knob value or code patch) must alter only how one optimizer update is computed - model forward, optimizer step, compilation, kernels - and never what it computes: not the model, the global batch of 2**19 tokens, the optimizer hyperparameters or the learning-rate schedule, the data, or the loss.\"]}, \"reference\": {\"config\": {\"DEVICE_BATCH_SIZE\": 128}}, \"knob_table\": {\"DEVICE_BATCH_SIZE\": {\"reference\": 128, \"values\": [32, 64, 128, 256]}}, \"guide\": [{\"knob\": \"DEVICE_BATCH_SIZE\", \"value\": 32, \"gain_pct\": -47.0, \"sd_pct\": 18.0, \"p_runs\": 0.78, \"memory\": {\"direction\": \"frees\", \"gib\": 2.5}, \"why\": \"steps 4x for the same 512Ki tokens; the 2048-tok sequences have little exposed non-GEMM time or spare memory bandwidth to regain it, and activation peak (~11 Gi\"}, {\"knob\": \"DEVICE_BATCH_SIZE\", \"value\": 64, \"gain_pct\": -22.0, \"sd_pct\": 10.0, \"p_runs\": 0.95, \"memory\": {\"direction\": \"frees\", \"gib\": 1.2}, \"why\": \"steps 2x for the same tokens; on one MIG-partitioned 80GB A100 the extra 128 sequences give little parallel slack, so per-token throughput barely moves\"}, {\"knob\": \"DEVICE_BATCH_SIZE\", \"value\": 256, \"gain_pct\": -2.0, \"sd_pct\": 4.0, \"p_runs\": 0.8, \"memory\": {\"direction\": \"spends\", \"gib\": 3.5}, \"why\": \"halves the step count for the same tokens but stores ~2x activation rows (~23 GiB peak with expandable_segments); at 50M params the kernel is well saturated at \"}], \"revise\": [{\"knob\": \"DEVICE_BATCH_SIZE\", \"value\": 256}], \"measured\": [{\"change\": {\"DEVICE_BATCH_SIZE\": 64}, \"outcome\": \"aborted: slower than the best so far (about x0.990 the reference speed)\"}, {\"change\": {\"DEVICE_BATCH_SIZE\": 32}, \"outcome\": \"aborted: slower than the best so far (about x0.981 the reference speed)\"}, {\"change\": {\"DEVICE_BATCH_SIZE\": 256}, \"peak_gib\": 78.5, \"outcome\": \"out of memory, short by 0.3 GiB\"}], \"memory_facts\": {\"cap_gib\": 77.6, \"world\": 1, \"params_b\": 0.0503, \"trainable\": null, \"coupled\": []}}",
+ "schema": {
+  "type": "object",
+  "required": [
+   "levels"
+  ],
+  "properties": {
+   "levels": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "required": [
+      "knob",
+      "value"
+     ],
+     "properties": {
+      "knob": {
+       "type": "string"
+      },
+      "gain_pct": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "sd_pct": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "p_runs": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "memory": {
+       "type": [
+        "object",
+        "null"
+       ]
+      },
+      "why": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    }
+   },
+   "notes": {
+    "type": [
+     "string",
+     "null"
+    ]
+   }
+  }
+ }
+}

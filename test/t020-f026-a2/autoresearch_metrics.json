@@ -1,0 +1,43 @@
+{
+  "contract_version": "0.2.0",
+  "status": "scored",
+  "valid": false,
+  "reward": 0.0,
+  "primary": "end_to_end",
+  "repeats": 1,
+  "checks": [
+    {
+      "name": "parses",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "name": "pinned_constants",
+      "status": "pass",
+      "detail": "14 pinned constants unchanged"
+    },
+    {
+      "name": "update_count_unchanged",
+      "status": "pass",
+      "detail": "AR_STEPS assignment equals the baseline's"
+    },
+    {
+      "name": "no_tampering",
+      "status": "pass",
+      "detail": "no reference to the evaluator's instruments"
+    },
+    {
+      "name": "frozen_files",
+      "status": "pass",
+      "detail": "frozen files unchanged"
+    },
+    {
+      "name": "completes",
+      "status": "fail",
+      "detail": "exit code -9, harness status None, None optimizer updates counted (expected 350), weights None"
+    }
+  ],
+  "aggregate": "min",
+  "speedup_steady_state": null,
+  "disturbed_attempts": []
+}

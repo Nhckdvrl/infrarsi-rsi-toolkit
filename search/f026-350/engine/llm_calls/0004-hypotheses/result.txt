@@ -1,0 +1,81 @@
+{
+  "hypotheses": [
+    {
+      "mechanism": "autotuned GEMM templates for the compiled model (torch.compile mode=max-autotune-no-cudagraphs): Triton/CUTLASS matmuls with a fused epilogue instead of cuBLAS matmuls followed by separate pointwise kernels",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "model = torch.compile(model, dynamic=False)",
+          "new": "print(\"[infrarsi-patch] compile-mode: found torch.compile(model, dynamic=False) (inductor default: mm -> cuBLAS + separate pointwise kernels) -> set mode=max-autotune-no-cudagraphs\", flush=True)\nmodel = torch.compile(model, dynamic=False, mode=\"max-autotune-no-cudagraphs\")\n_ar_compile_done = []\n\n\ndef _ar_compile_active(module, args, out):\n    if not _ar_compile_done:\n        _ar_compile_done.append(1)\n        print(\"[infrarsi-patch] compile-mode: active\", flush=True)\n\n\nmodel.register_forward_hook(_ar_compile_active)"
+        }
+      ],
+      "predicted_gain_pct": 0.8,
+      "uncertainty_pct": 2.0,
+      "p_feasible": 0.9,
+      "change_class": "numerics",
+      "rationale": "The update is 895.2 ms and 887.8 ms of it (99.17%) is the compute phase: about 132 TFLOP of bf16 GEMMs (body M=262144/K=512/N=512-2048 plus the 32768-wide lm_head) at roughly two thirds of the A100's 312 TFLOPS, ~21 TFLOP of attention, and ~30 ms/update of pointwise traffic that crosses a GEMM boundary and therefore cannot be fused by inductor's default mode: the MLP's relu().square() reads and writes a 1.07 GB tensor per layer per micro-step (~17 ms/update over 8 layers x 2 micro-steps) and the residual adds/final norms add another ~12 GB/update. max-autotune benchmarks Triton/CUTLASS templates for exactly these shapes and folds the pointwise epilogue into the matmul, which is the only remaining place inside the compute phase that a mode change can reach. The risk is the opposite sign: Triton templates can be a few percent slower than cuBLAS for K=512 bf16 on A100, so the net is small and may be negative. Needs 2 updates of autotuning before its timing is stable.",
+      "memory": {
+        "direction": "spends",
+        "gib": 0.5
+      },
+      "site": "inductor's compiled region for GPT.forward/backward, i.e. the 887.8 ms compute phase; every body GEMM (M=262144, K=512, N=512/2048) and the 32768-wide lm_head GEMM are the kernels the mode change selects",
+      "evidence_note": "no job-log note is removed by this patch (the job prints none for this cost); the evidence is the receipt's phase split: compute 887.8 ms = 0.9917 of the 895.2 ms update, optimizer 4.4 ms, comm 0, residual 3.1 ms, so a kernel/mode change can only act inside the compiled compute phase",
+      "warmup_updates": 2
+    },
+    {
+      "mechanism": "attention kernel: run the sm80 attention through torch's SDPA backends (flash for the causal full-window layers, fused efficient attention for the band layers) instead of the kernels-community/flash-attn3 kernel the module selects for cap[0] <= 9",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "cap = torch.cuda.get_device_capability()\nif cap[0] <= 9:\n    from kernels import get_kernel\n    # varunneal's FA3 is Hopper only, use kernels-community on non-Hopper GPUs\n    repo = \"varunneal/flash-attention-3\" if cap == (9, 0) else \"kernels-community/flash-attn3\"\n    fa3 = get_kernel(repo).flash_attn_interface\n    flash_attn_func = fa3.flash_attn_func\nelse:",
+          "new": "cap = torch.cuda.get_device_capability()\n_ar_sdpa_active = []\nprint(f\"[infrarsi-patch] attention-sdpa: found flash_attn_func = kernels-community/flash-attn3 for cap {cap} -> set torch SDPA (flash for full windows, fused efficient attention for the band)\", flush=True)\nif cap == (9, 0):\n    from kernels import get_kernel\n    # varunneal's FA3 is Hopper only\n    repo = \"varunneal/flash-attention-3\"\n    fa3 = get_kernel(repo).flash_attn_interface\n    flash_attn_func = fa3.flash_attn_func\nelse:"
+        },
+        {
+          "file": "train.py",
+          "old": "            y = F.scaled_dot_product_attention(q, k, v, attn_mask=mask, enable_gqa=True)\n        return y.transpose(1, 2)",
+          "new": "            y = F.scaled_dot_product_attention(q, k, v, attn_mask=mask, enable_gqa=True)\n        if not _ar_sdpa_active:\n            _ar_sdpa_active.append(1)\n            print(\"[infrarsi-patch] attention-sdpa: active\", flush=True)\n        return y.transpose(1, 2)"
+        }
+      ],
+      "predicted_gain_pct": 0.5,
+      "uncertainty_pct": 3.0,
+      "p_feasible": 0.8,
+      "change_class": "numerics",
+      "rationale": "Attention is the second largest lump inside the 887.8 ms compute phase: 8 layers x 2 micro-steps at 4 heads, head_dim 128, T=2048, the sequence split 2 layers at the full 2048 window and 6 at 1024, so ~21 TFLOP/update, about 15% of the phase (~140 ms if it runs at the efficiency the GEMMs show). The reference reaches it through kernels-community/flash-attn3, a non-Hopper build of a Hopper-only kernel, forced by the `cap[0] <= 9` branch; on this A100 (cap (8,0)) that call can only be a ported/Triton implementation, while torch's SDPA picks the vendor-tuned flash kernel for the two unmasked is_causal layers and the fused efficient-attention kernel for the six band layers. The file already contains exactly that path (the sm_120 branch), so the patch only makes sm80 take it and nothing else changes. Cost to weigh: masked SDPA does not exploit the band, so the six short layers compute ~1.34x the key visits the windowed FA call does; the swap only pays if the vendor kernel is more than that much faster per FLOP, which is why the prediction is small with a wide uncertainty. Same arithmetic, different kernel rounding (loss differences far inside the 0.08% tolerance).",
+      "memory": {
+        "direction": "neutral",
+        "gib": 0
+      },
+      "site": "flash_attn_func in CausalSelfAttention.forward (8 layers x 2 micro-steps per update) via the module-level kernel selection at the top of train.py; evidence is the receipt, which puts the whole 887.8 ms in compute with comm 0, so the attention kernels are inside that phase",
+      "evidence_note": "no job-log note is removed by this patch; the evidence is the receipt's phase split (compute 887.8 ms = 0.9917 of the update, comm 0, residual 3.1 ms) plus the kernel-selection branch that gives an sm80 card a kernel built for Hopper",
+      "active_from_update": 1
+    },
+    {
+      "mechanism": "CUDA graphs for the compiled model call (torch.compile mode=reduce-overhead): capture the per-micro-step forward and its backward into a graph instead of ~200 separate launches per update",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "model = torch.compile(model, dynamic=False)",
+          "new": "print(\"[infrarsi-patch] cuda-graphs: found torch.compile(model, dynamic=False) (no graph capture) -> set mode=reduce-overhead\", flush=True)\nmodel = torch.compile(model, dynamic=False, mode=\"reduce-overhead\")\n_ar_graph_done = []\n\n\ndef _ar_graph_active(module, args, out):\n    if not _ar_graph_done:\n        _ar_graph_done.append(1)\n        print(\"[infrarsi-patch] cuda-graphs: active\", flush=True)\n\n\nmodel.register_forward_hook(_ar_graph_active)"
+        }
+      ],
+      "predicted_gain_pct": 0.2,
+      "uncertainty_pct": 0.5,
+      "p_feasible": 0.6,
+      "change_class": "execution",
+      "rationale": "One update is two micro-steps of one compiled graph plus the loss and the optimizer, i.e. roughly 200 kernel launches for 895 ms of GPU work, so the launch tail is already hidden and this is the cheap test that it stays hidden: mode=reduce-overhead puts the compiled forward (and the backward inductor builds for it) into a CUDA graph, removing the per-launch gaps and the allocator work between kernels. Only execution changes, so the loss cannot move. Honest expectation is small - a few ms per update at most - and the risk is real: inductor's cudagraph trees over a 2-micro-step loop whose input tensors come from a double-buffered pinned loader, with the backward called outside the compiled call, can raise the 'output overwritten by a subsequent run' error, hence p_feasible 0.6. This is an alternative to the max-autotune hypothesis, not an addition: both change the same compile call.",
+      "memory": {
+        "direction": "spends",
+        "gib": 1.0
+      },
+      "site": "the compiled model call in the training loop (model(x, y) under autocast), the only launch site in the 887.8 ms compute phase",
+      "evidence_note": "no job-log note is removed by this patch; the evidence is the receipt, which puts 887.8 ms of the 895.2 ms update in compute with comm 0 and 3.1 ms residual, so any gain here can only come from how those 887.8 ms are launched",
+      "active_from_update": 1
+    }
+  ]
+}

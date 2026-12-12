@@ -1,0 +1,71 @@
+{
+ "hypotheses": [
+  {
+   "mechanism": "Keep the block RMSNorm input in the activation dtype: cast the fp32 residual stream to bf16 immediately before each of the two per-layer F.rms_norm calls and before the final pre-lm_head norm, so each norm kernel reads bf16, and the autocast cast that feeds c_q/c_k/c_v/c_fc is replaced by a cast that fuses into the residual add instead of a separate 512 MiB fp32 write that is cast again.",
+   "change": {},
+   "patch": {},
+   "edits": [
+    {
+     "file": "train.py",
+     "old": "    def forward(self, x, ve, cos_sin, window_size):\n        x = x + self.attn(norm(x), ve, cos_sin, window_size)\n        x = x + self.mlp(norm(x))\n        return x",
+     "new": "    def forward(self, x, ve, cos_sin, window_size):\n        x = x + self.attn(norm(x.to(torch.bfloat16)), ve, cos_sin, window_size)\n        x = x + self.mlp(norm(x.to(torch.bfloat16)))\n        return x"
+    },
+    {
+     "file": "train.py",
+     "old": "            x = block(x, ve, cos_sin, self.window_sizes[i])\n        x = norm(x)",
+     "new": "            x = block(x, ve, cos_sin, self.window_sizes[i])\n        x = norm(x.to(torch.bfloat16))"
+    },
+    {
+     "file": "train.py",
+     "old": "model = torch.compile(model, dynamic=False)",
+     "new": "model = torch.compile(model, dynamic=False)\nprint(\"[infrarsi-patch] Block norms on a bf16 input: found 17 F.rms_norm sites reading the fp32 residual stream -> set a bf16 cast at the norm entry\", flush=True)"
+    },
+    {
+     "file": "train.py",
+     "old": "        with autocast_ctx:\n            loss = model(x, y)\n        train_loss = loss.detach()",
+     "new": "        with autocast_ctx:\n            loss = model(x, y)\n        if step == 0 and micro_step == 0:\n            print(\"[infrarsi-patch] Block norms on a bf16 input: active\", flush=True)\n        train_loss = loss.detach()"
+    }
+   ],
+   "predicted_gain_pct": 1.2,
+   "uncertainty_pct": 1.0,
+   "p_feasible": 0.7,
+   "change_class": "numerics",
+   "memory": {"direction": "frees", "gib": 0.3},
+   "site": "Block.forward, the two F.rms_norm calls on the hidden state plus the final norm before lm_head: 17 norm sites per micro-step, 34 per update. x is fp32 from layer 0 on because GPT.forward promotes it with the fp32 0-dim resid/x0 lambdas, so each rms_norm reads and writes [128*2048, 512] fp32 (512 MiB) and the autocast cast for the next GEMM writes the same tensor again in bf16.",
+   "evidence_note": "no job-log note: the evidence is the phase split (compute 878.8 ms of 886.2 ms = 99.16%) and the type promotion at x = self.resid_lambdas[i] * x + self.x0_lambdas[i] * x0, which keeps the residual stream fp32 while every GEMM runs bf16.",
+   "active_from_update": 1,
+   "rationale": "The residual stream is fp32 only as a side effect of the fp32 0-dim lambdas; the model's arithmetic (and every GEMM) is bf16. Rounding x to bf16 at the norm entry changes only the rounding of the norm input, the same rounding the c_q/c_k/c_v/c_fc autocast casts already apply to that tensor, so the loss should stay inside the 0.1% tolerance. Traffic: each of the 16 block norms currently reads 512 MiB fp32 and writes 512 MiB fp32, then a separate cast reads 512 and writes 256; with the cast folded into the residual add the site becomes add+cast (read 512+256, write 256) plus norm (read 256, write 256), roughly 1.5 GiB less per site, i.e. ~1-2% of the 886 ms update. Unlike the failed c8, the mix and the adds stay fp32 and no new full-size tensor is materialized, so it should not reproduce that OOM."
+  },
+  {
+   "mechanism": "Row-chunk the fp32 softcap + cross-entropy tail: keep the lm_head GEMM whole in bf16, then apply the 15*tanh(z/15) softcap and F.cross_entropy in 65536-row chunks, so the 8.0 GiB fp32 logits and the 8.0 GiB fp32 log_softmax that F.cross_entropy keeps for backward are never alive as single tensors; the mean is the sum of the chunk sums over the count of non-ignored targets.",
+   "change": {},
+   "patch": {},
+   "edits": [
+    {
+     "file": "train.py",
+     "old": "        if targets is not None:\n            loss = F.cross_entropy(",
+     "new": "        if targets is not None:\n            if reduction == 'mean':\n                flat = logits.view(-1, logits.size(-1))\n                target_flat = targets.view(-1)\n                chunk_rows = 65536\n                total = flat.new_zeros(())\n                for start in range(0, flat.size(0), chunk_rows):\n                    total = total + F.cross_entropy(flat[start:start + chunk_rows],\n                                                    target_flat[start:start + chunk_rows],\n                                                    ignore_index=-1, reduction='sum')\n                return total / (target_flat != -1).sum()\n            loss = F.cross_entropy("
+    },
+    {
+     "file": "train.py",
+     "old": "model = torch.compile(model, dynamic=False)",
+     "new": "model = torch.compile(model, dynamic=False)\nprint(\"[infrarsi-patch] GPT.forward CE row chunks: found one full 8.0 GiB fp32 softcap tensor and one full 8.0 GiB fp32 log_softmax kept for backward -> set 65536-row chunked softcap+cross-entropy\", flush=True)"
+    },
+    {
+     "file": "train.py",
+     "old": "        with autocast_ctx:\n            loss = model(x, y)\n        train_loss = loss.detach()",
+     "new": "        with autocast_ctx:\n            loss = model(x, y)\n        if step == 0 and micro_step == 0:\n            print(\"[infrarsi-patch] GPT.forward CE row chunks: active\", flush=True)\n        train_loss = loss.detach()"
+    }
+   ],
+   "predicted_gain_pct": 0.2,
+   "uncertainty_pct": 0.6,
+   "p_feasible": 0.9,
+   "change_class": "numerics",
+   "memory": {"direction": "frees", "gib": 8.0},
+   "site": "GPT.forward loss tail, right after logits = softcap * torch.tanh(logits / softcap): at DEVICE_BATCH_SIZE=128 a micro-step is 262144 rows, so logits.float() and the log_softmax kept for backward are 262144*8192*4 = 8.0 GiB each; both OOM runs peaked at 76.141 GiB and failed on a single 8.00 GiB allocation with 2.47 GiB free, exactly this tensor.",
+   "evidence_note": "no job-log note: the evidence is the memory view - c8 and c11 both died on 'Tried to allocate 8.00 GiB ... 2.47 GiB is free', and the DEVICE_BATCH_SIZE=256 move was short by only 0.34 GiB.",
+   "active_from_update": 1,
+   "rationale": "The tail's arithmetic is unchanged apart from summation order (sum of chunk sums divided by the count of non-ignored targets is the same mean), so the loss should not move beyond float rounding. At 128 it should be speed-neutral (same total traffic, a few more kernel launches); its point is memory: the peak drops by ~8 GiB, which covers the 0.34 GiB the DEVICE_BATCH_SIZE=256 move was short of, and 256 is the only remaining structural lever left on this job (one micro-step instead of two, M=524288 GEMMs)."
+  }
+ ]
+}

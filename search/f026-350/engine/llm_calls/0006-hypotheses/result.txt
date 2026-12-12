@@ -1,0 +1,78 @@
+{
+  "hypotheses": [
+    {
+      "mechanism": "single-pass cross-entropy: per token logsumexp over the 8192-wide vocabulary minus the target logit, instead of F.cross_entropy's materialised (B*T, V) log-softmax tensor",
+      "change": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "def _loss_bf16(logits, targets, reduction):\n    \"\"\"The same cross-entropy as F.cross_entropy(...) here, taken from the bf16 logits.\n\n    Autocast is disabled around the call so the logits are not upcast back to a fp32 (B*T, V)\n    tensor, and the reduction runs in fp32 over the per-token losses so the returned value keeps\n    the precision of the reference path.\n    \"\"\"\n    with torch.amp.autocast(device_type=\"cuda\", enabled=False):\n        per_token = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1),\n                                    ignore_index=-1, reduction='none')\n    if reduction == 'mean':\n        return per_token.float().mean()\n    if reduction == 'sum':\n        return per_token.float().sum()\n    return per_token",
+          "new": "print(\"[infrarsi-patch] fused-ce: found F.cross_entropy(logits.view(-1, V), targets.view(-1), ignore_index=-1, reduction='none') -> set logsumexp(logits) - logit[target] over the vocabulary, without the (B*T, V) log-softmax tensor\", flush=True)\n\n_ar_fused_ce_done = []\n\n\ndef _loss_bf16(logits, targets, reduction):\n    \"\"\"The same cross-entropy as F.cross_entropy(...), in one pass over the logits.\n\n    Per token it takes logsumexp over the vocabulary minus the logit of the target, so the\n    (B*T, V) log-softmax tensor that F.cross_entropy materialises (4.3 GB in bf16 at B=128,\n    T=2048, V=8192) is never built; the backward rebuilds softmax from the saved logits.\n    Autocast stays off so the logits are not upcast to fp32, and the reduction runs in fp32\n    over the per-token losses.\n    \"\"\"\n    with torch.amp.autocast(device_type=\"cuda\", enabled=False):\n        flat = logits.reshape(-1, logits.size(-1))\n        tgt = targets.reshape(-1)\n        valid = tgt != -1\n        safe_tgt = torch.where(valid, tgt, torch.zeros_like(tgt))\n        lse = torch.logsumexp(flat, dim=-1)\n        target_logit = flat.gather(-1, safe_tgt.unsqueeze(-1)).squeeze(-1)\n        per_token = (lse.float() - target_logit.float()) * valid\n    if not _ar_fused_ce_done:\n        _ar_fused_ce_done.append(1)\n        print(\"[infrarsi-patch] fused-ce: active\", flush=True)\n    if reduction == 'mean':\n        return per_token.sum() / valid.float().sum()\n    if reduction == 'sum':\n        return per_token.sum()\n    return per_token"
+        }
+      ],
+      "predicted_gain_pct": 0.9,
+      "uncertainty_pct": 0.8,
+      "p_feasible": 0.85,
+      "change_class": "numerics",
+      "memory": {
+        "direction": "frees",
+        "gib": 4.0
+      },
+      "site": "_loss_bf16 in train.py, the loss path after the 8192-wide lm_head: B*T*V = 128*2048*8192 = 2.15e9 logits per micro-step (4.3 GB in bf16), which F.cross_entropy turns into a same-size log-softmax tensor, reads again in nll_loss and saves for the backward.",
+      "active_from_update": 1,
+      "rationale": "The tokenizer's vocabulary is 8192, so the logits are 2.15e9 elements, 4.3 GB in bf16, per micro-step. With autocast off (p4) F.cross_entropy still builds the V-wide log-softmax tensor, nll_loss reads it back and the backward reads it again: about 13 GB of loss-path traffic per micro-step outside the GEMM. logsumexp(flat) minus flat.gather(target) is the same per-token cross-entropy in one pass: the log-softmax buffer is never allocated or re-read, and autograd rebuilds softmax from the saved logits. The reduction stays fp32, so the loss moves only by reduction rounding, the same order as p4's accepted change."
+    },
+    {
+      "mechanism": "CUDA graphs for the compiled model with a per-call cudagraph step mark: torch.compile(mode='max-autotune') plus torch.compiler.cudagraph_mark_step_begin() before every model(x, y)",
+      "change": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "print(\"[infrarsi-patch] compile-mode: found torch.compile(model, dynamic=False) (inductor default: mm -> cuBLAS + separate pointwise kernels) -> set mode=max-autotune-no-cudagraphs\", flush=True)\nmodel = torch.compile(model, dynamic=False, mode=\"max-autotune-no-cudagraphs\")\n_ar_compile_done = []",
+          "new": "print(\"[infrarsi-patch] compile-mode: found torch.compile(model, dynamic=False) (inductor default: mm -> cuBLAS + separate pointwise kernels) -> set mode=max-autotune-no-cudagraphs\", flush=True)\nprint(\"[infrarsi-patch] cudagraphs: found torch.compile(model, dynamic=False, mode=\\\"max-autotune-no-cudagraphs\\\") -> set mode=max-autotune with cudagraph_mark_step_begin() before every model call\", flush=True)\n\n\ndef _ar_find_mark_step_begin():\n    mark = getattr(getattr(torch, \"compiler\", None), \"cudagraph_mark_step_begin\", None)\n    if mark is not None:\n        return mark\n    for name in (\"torch._dynamo\", \"torch._inductor\"):\n        try:\n            module = __import__(name, fromlist=[\"_\"])\n        except Exception:\n            continue\n        mark = getattr(module, \"cudagraph_mark_step_begin\", None)\n        if mark is not None:\n            return mark\n    return None\n\n\n_ar_mark_step = _ar_find_mark_step_begin()\n_ar_cudagraphs = _ar_mark_step is not None\nif not _ar_cudagraphs:\n    print(\"[infrarsi-patch] cudagraphs: deferred (cudagraph_mark_step_begin is not available)\", flush=True)\nmodel = torch.compile(model, dynamic=False, mode=\"max-autotune\" if _ar_cudagraphs else \"max-autotune-no-cudagraphs\")\n_ar_cg_done = []\n_ar_compile_done = []"
+        },
+        {
+          "file": "train.py",
+          "old": "    for micro_step in range(grad_accum_steps):\n        with autocast_ctx:\n            loss = model(x, y)\n        if step == 0 and micro_step == 0:\n            print(\"[infrarsi-patch] gpt-forward-loss: active\", flush=True)",
+          "new": "    for micro_step in range(grad_accum_steps):\n        if _ar_cudagraphs:\n            _ar_mark_step()\n        with autocast_ctx:\n            loss = model(x, y)\n        if _ar_cudagraphs and not _ar_cg_done:\n            _ar_cg_done.append(1)\n            print(\"[infrarsi-patch] cudagraphs: active\", flush=True)\n        if step == 0 and micro_step == 0:\n            print(\"[infrarsi-patch] gpt-forward-loss: active\", flush=True)"
+        }
+      ],
+      "predicted_gain_pct": 0.6,
+      "uncertainty_pct": 0.8,
+      "p_feasible": 0.6,
+      "change_class": "execution",
+      "memory": {
+        "direction": "spends",
+        "gib": 1.0
+      },
+      "site": "the module-level torch.compile(model, dynamic=False, mode='max-autotune-no-cudagraphs') call and the loss = model(x, y) call in the micro-step loop: two compiled calls per update, each re-entering the graph with its own launch sequence inside the 887.8 ms compute phase.",
+      "evidence_note": "RuntimeError: Error: accessing tensor output of CUDAGraphs that has been overwritten by a subsequent run",
+      "active_from_update": 1,
+      "warmup_updates": 2,
+      "rationale": "p9 is the evidence that cudagraphs are otherwise usable here: it failed on the graph-tree check 'accessing tensor output of CUDAGraphs that has been overwritten by a subsequent run' because the compiled model is called twice per update (grad_accum_steps = 524288/(128*2048) = 2) and without a step boundary the second replay rewinds the pool that still holds the first micro-step's saved tensors. cudagraph_mark_step_begin() before each call is the documented boundary; the backward of micro-step 0 is fully enqueued before micro-step 1's mark, so stream order keeps its tensors valid while the pool is reused. The update then replays two captured graphs instead of launching ~1000 kernels through the Python wrapper, and the compute phase is 887.8 ms (99.17%) of the update, so the replay removes the launch gaps in the only phase that has time left."
+    },
+    {
+      "mechanism": "add CUTLASS bf16 GEMM templates to inductor's max-autotune search (max_autotune_gemm_backends='ATEN,TRITON,CUTLASS') for the 512-wide body projections and the 8192-wide lm_head",
+      "change": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "model.register_forward_hook(_ar_compile_active)",
+          "new": "model.register_forward_hook(_ar_compile_active)\n\n_ar_cutlass_ok = False\ntry:\n    import torch._inductor.config as _ar_inductor_config\n    _ar_cutlass_prev = _ar_inductor_config.max_autotune_gemm_backends\n    _ar_inductor_config.max_autotune_gemm_backends = \"ATEN,TRITON,CUTLASS\"\n    _ar_cutlass_ok = True\n    print(f\"[infrarsi-patch] cutlass-gemm: found max_autotune_gemm_backends={_ar_cutlass_prev} -> set ATEN,TRITON,CUTLASS\", flush=True)\nexcept Exception as _ar_cutlass_err:\n    print(f\"[infrarsi-patch] cutlass-gemm: deferred (torch._inductor.config unavailable: {_ar_cutlass_err})\", flush=True)\n\n_ar_cutlass_done = []\n\n\ndef _ar_cutlass_active(module, args, out):\n    if _ar_cutlass_ok and not _ar_cutlass_done:\n        _ar_cutlass_done.append(1)\n        print(\"[infrarsi-patch] cutlass-gemm: active\", flush=True)\n\n\nmodel.register_forward_hook(_ar_cutlass_active)"
+        }
+      ],
+      "predicted_gain_pct": 0.6,
+      "uncertainty_pct": 1.0,
+      "p_feasible": 0.6,
+      "change_class": "numerics",
+      "memory": {
+        "direction": "neutral",
+        "gib": 0.0
+      },
+      "site": "inductor's GEMM template selection for the compiled GPT.forward/backward: the 4x 512x512 attention projections and the 512x2048 MLP GEMMs of 8 layers plus the 8192-wide lm_head, M = 262144 per micro-step, all inside the 887.8 ms compute phase.",
+      "active_from_update": 1,
+      "warmup_updates": 2,
+      "rationale": "The update computes 239 MFLOPs/token x 524288 tokens = 125 TFLOP of model FLOPs in 887.8 ms = 141 TFLOPS, 45% of the A100's 312 TFLOPS bf16 peak, and 99.17% of the update is that compute phase. max-autotune-no-cudagraphs benchmarks only inductor's default 'ATEN,TRITON' GEMM backends; CUTLASS bf16 templates, whose epilogue can fuse the residual add and the softcap tanh and whose K=512 loop is the shape Triton is weakest on, are never tried. The config must be set before the first forward (inductor reads it at compile time, not at torch.compile()); if the build has no CUTLASS the backend is skipped and the patch is inert, which the active line is protected against."
+    }
+  ]
+}

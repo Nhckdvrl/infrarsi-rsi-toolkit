@@ -1,0 +1,75 @@
+{
+  "hypotheses": [
+    {
+      "mechanism": "Serve the two full-window ('L') attention layers from torch SDPA's FA2/cuDNN kernel instead of the kernels-hub flash-attn3 build the file loads for this sm_80 A100.",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "        y = flash_attn_func(q, k, v, causal=True, window_size=window_size)",
+          "new": "        if window_size[0] < 0 or window_size[0] >= T:\n            # Full-window ('L') layer: causal attention with no window is exactly what torch\n            # SDPA serves through the FA2/cuDNN kernel built for this GPU, so this layer stops\n            # going through the kernels-hub FA3 build (Hopper-first) for its attention.\n            y = F.scaled_dot_product_attention(\n                q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2), is_causal=True,\n                enable_gqa=self.n_kv_head != self.n_head).transpose(1, 2)\n        else:\n            y = flash_attn_func(q, k, v, causal=True, window_size=window_size)"
+        },
+        {
+          "file": "train.py",
+          "old": "model = torch.compile(model, dynamic=False)",
+          "new": "model = torch.compile(model, dynamic=False)\nprint(f\"[infrarsi-patch] attn-full-window: found window_pattern {WINDOW_PATTERN} over {config.n_layer} layers (window >= T means a full window) -> set SDPA(is_causal=True) for those layers\", flush=True)"
+        },
+        {
+          "file": "train.py",
+          "old": "    if step == 0:\n        gc.collect()\n        gc.freeze()",
+          "new": "    if step == 0:\n        gc.collect()\n        print(\"[infrarsi-patch] attn-full-window: active\", flush=True)\n        gc.freeze()"
+        }
+      ],
+      "predicted_gain_pct": 3.0,
+      "uncertainty_pct": 4.5,
+      "p_feasible": 0.9,
+      "change_class": "numerics",
+      "memory": {
+        "direction": "neutral",
+        "gib": 0.0
+      },
+      "site": "CausalSelfAttention.forward, the single flash_attn_func call (8 layers x 2 micro-steps = 16 attention calls per update). window_pattern SSSL over depth 8 gives 6 half-window layers and 2 full-window layers with window_size=(2048, 0); those 2 layers carry 2*12.58M of the 62.9M attention FLOP per token, i.e. 10.5% of the update's 239M FLOP per token. The phase receipt puts 878.8 of 886.2 ms (99.16%) in compute and phase_targets gives compute no knob, so attention kernel efficiency is the only lever left at this site.",
+      "rationale": "The GPU is an A100 PCIe 80GB (sm_80) and the file takes the cap[0] <= 9 branch, so every attention call goes through kernels.get_kernel('kernels-community/flash-attn3') even though FA3 is a Hopper-first kernel family; on sm_80 the attention instead wants the FA2/cuDNN kernels that torch SDPA dispatches to by default. The two 'L' layers need no mask at all (window 2048 >= T = 2048), so is_causal=True is the same operation: same 1/sqrt(128) scale, bf16 in/out with fp32 accumulation, no window to emulate, and n_kv_head == n_head here so no GQA path is involved. Measured evidence about this job: p5 (one fused QKV GEMM) lost 0.78% and p4 (fp32 logits tail) gained 0.3%, so the GEMM and the loss tail are already tight and the 99.16% compute phase has to be won in attention: at the measured 141 TFLOP/s blended, the GEMM part (92 TFLOP) at a plausible 65% of peak leaves attention (33 TFLOP) at roughly 75-80 TFLOP/s, i.e. a quarter of peak, and moving just the 13.2 TFLOP of full-window attention to a 140 TFLOP/s kernel is worth about 8% of the update. If the hub build is already the FA2 kernel the gain is ~0 and the cost is one extra transpose/contiguous of y per layer (~0.1%).",
+      "warmup_updates": 2
+    },
+    {
+      "mechanism": "Row-block the lm_head -> softcap -> cross-entropy tail with activation checkpointing on the blocks, so no full [B*T, 8192] fp32 logits / log_softmax tensor is ever alive, and the peak memory of the tail (~21.5 GiB) drops to a few GiB.",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "def norm(x):\n    return F.rms_norm(x, (x.size(-1),))",
+          "new": "def norm(x):\n    return F.rms_norm(x, (x.size(-1),))\n\n\nimport torch.utils.checkpoint  # chunked loss tail: no [B*T, vocab] fp32 copy is kept\n\n_CE_CHUNK_ROWS = 65536\n\n\ndef ce_chunk_sum(logits_chunk, tgt_chunk, softcap):\n    \"\"\"Softcap + cross-entropy of one row block as a sum; the caller divides by the row count.\"\"\"\n    z = logits_chunk.float()\n    z = softcap * torch.tanh(z / softcap)\n    return F.cross_entropy(z, tgt_chunk, ignore_index=-1, reduction='sum')"
+        },
+        {
+          "file": "train.py",
+          "old": "        softcap = 15\n        logits = self.lm_head(x)\n        logits = logits.float()\n        logits = softcap * torch.tanh(logits / softcap)\n\n        if targets is not None:\n            loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1),\n                                   ignore_index=-1, reduction=reduction)\n            return loss\n        return logits",
+          "new": "        softcap = 15\n        logits = self.lm_head(x)\n\n        if targets is not None:\n            tgt = targets.view(-1)\n            flat = logits.view(-1, logits.size(-1))\n            n_rows = flat.size(0)\n            if reduction != 'mean' or n_rows % _CE_CHUNK_ROWS != 0:\n                loss = F.cross_entropy(softcap * torch.tanh(flat.float() / softcap), tgt,\n                                       ignore_index=-1, reduction=reduction)\n                return loss\n            total = None\n            for start in range(0, n_rows, _CE_CHUNK_ROWS):\n                part = torch.utils.checkpoint.checkpoint(\n                    ce_chunk_sum, flat[start:start + _CE_CHUNK_ROWS],\n                    tgt[start:start + _CE_CHUNK_ROWS], softcap, use_reentrant=False)\n                total = part if total is None else total + part\n            return total / n_rows\n        return softcap * torch.tanh(logits.float() / softcap)"
+        },
+        {
+          "file": "train.py",
+          "old": "train_loader = make_dataloader(tokenizer, DEVICE_BATCH_SIZE, MAX_SEQ_LEN, \"train\")",
+          "new": "train_loader = make_dataloader(tokenizer, DEVICE_BATCH_SIZE, MAX_SEQ_LEN, \"train\")\nprint(f\"[infrarsi-patch] ce-chunked-rows: found one {DEVICE_BATCH_SIZE * MAX_SEQ_LEN}-row logits tail -> set {_CE_CHUNK_ROWS}-row blocks with activation checkpointing\", flush=True)"
+        },
+        {
+          "file": "train.py",
+          "old": "        gc.freeze()\n        gc.disable()",
+          "new": "        gc.freeze()\n        gc.disable()\n        print(\"[infrarsi-patch] ce-chunked-rows: active\", flush=True)"
+        }
+      ],
+      "predicted_gain_pct": 0.3,
+      "uncertainty_pct": 0.6,
+      "p_feasible": 0.7,
+      "change_class": "numerics",
+      "memory": {
+        "direction": "frees",
+        "gib": 15.0
+      },
+      "site": "GPT.forward loss tail, immediately after self.lm_head(x): at DEVICE_BATCH_SIZE=128 one micro-step is 128*2048 = 262144 rows, so logits.float() and the softcap-tanh'd copy are 262144*8192*4 = 8.6 GiB each and the fp32 log_softmax that F.cross_entropy saves for its backward is another 8.6 GiB - about 21.5 GiB live in the tail against a 47.66 GiB peak for the whole run, and 43 GiB at 256, which is what memory_view run c1 was short of by 0.34 GiB.",
+      "rationale": "The tail is the only place in this update that materialises a full-size fp32 tensor: 8.6 GiB at the reference batch, 17.2 GiB at 256. Blocking it into 65536-row pieces (4 blocks at 128, 8 at 256) and checkpointing the block function keeps only the bf16 block view as a saved tensor, so the fp32 cast, the tanh and the log_softmax live and die inside one block of 2.1 GiB and the tail's footprint drops by ~15 GiB - enough to clear the 0.34 GiB that stopped DEVICE_BATCH_SIZE=256, the one knob that touches this phase, from fitting (c1: peak 78.46 GiB, 0.16 GiB free, tried 0.5 GiB). The loss value is unchanged: same softcap, same ignore_index, per-block sums divided by the row count, and this dataloader never emits -1 targets (prepare.py targets are the shifted row), so the mean over blocks equals the mean the reference takes; a reduction split over blocks differs from one fused reduction only in fp summation order (numerics class). Predicted gain is small on purpose: p4 already removed the fp32 upcast and measured only +0.3%, which says the tail's arithmetic order is already fused and only its write/read traffic is left - the block loop also pays a CE recompute in the backward - so the real value here is the ~15 GiB freed, which the search can spend on the 256 micro-batch.",
+      "warmup_updates": 2
+    }
+  ]
+}

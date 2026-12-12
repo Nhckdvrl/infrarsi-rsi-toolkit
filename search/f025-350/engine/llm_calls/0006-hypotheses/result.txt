@@ -1,0 +1,95 @@
+{
+  "hypotheses": [
+    {
+      "mechanism": "Attention on PyTorch's own SDPA kernels (FlashAttention-2 / memory-efficient, both tuned for sm_80) instead of the kernels-hub FA3 call, with the 1024-token sliding window split into its three dense causal blocks so that no mask is materialized",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "# ---------------------------------------------------------------------------\n# GPT Model\n# ---------------------------------------------------------------------------",
+          "new": "# InfraRSI patch: attention runs on PyTorch's own SDPA kernels instead of the kernels-hub FA3 call.\nprint('[infrarsi-patch] attn.sdpa: found the kernels-hub flash_attn_func call in CausalSelfAttention.forward'\n      ' -> set the same attention on F.scaled_dot_product_attention, a T/2 sliding window split into its three dense causal blocks', flush=True)\n_sdpa_active = [True]     # prints '... active' once, after the first patched attention call\n_sdpa_defer = [True]      # prints the deferral once, for a window this path does not handle\n\n\n@torch._dynamo.disable\ndef _sdpa_causal(q, k, v):\n    return F.scaled_dot_product_attention(q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2),\n                                          is_causal=True, enable_gqa=True).transpose(1, 2)\n\n\n@torch._dynamo.disable\ndef _sdpa_attn(q, k, v, window_size):\n    # Same causal / sliding-window attention as flash_attn_func, on the SDPA kernels tuned for this\n    # arch: causal=True needs no mask, and the band 0 <= i - j <= T/2 is exactly three dense causal\n    # blocks (rows and cols split at T/2), so neither branch materializes a mask.\n    T = q.size(1)\n    left, right = window_size\n    if right == 0 and (left < 0 or left >= T):\n        y = _sdpa_causal(q, k, v)\n    elif right == 0 and left == T // 2:\n        h = T // 2\n        k0, v0 = k[:, :h], v[:, :h]\n        y = torch.cat([_sdpa_causal(q[:, :h], k0, v0),\n                       _sdpa_causal(q[:, h:], k0, v0) + _sdpa_causal(q[:, h:], k[:, h:], v[:, h:])], dim=1)\n    else:\n        if _sdpa_defer[0]:\n            _sdpa_defer[0] = False\n            print('[infrarsi-patch] attn.sdpa: deferred (window_size %r is not full causal or T//2)' % (window_size,), flush=True)\n        return flash_attn_func(q, k, v, causal=True, window_size=window_size)\n    if _sdpa_active[0]:\n        _sdpa_active[0] = False\n        print('[infrarsi-patch] attn.sdpa: active', flush=True)\n    return y\n\n\n# ---------------------------------------------------------------------------\n# GPT Model\n# ---------------------------------------------------------------------------"
+        },
+        {
+          "file": "train.py",
+          "old": "        y = flash_attn_func(q, k, v, causal=True, window_size=window_size)",
+          "new": "        y = _sdpa_attn(q, k, v, window_size)"
+        }
+      ],
+      "predicted_gain_pct": 4.0,
+      "uncertainty_pct": 6.0,
+      "p_feasible": 0.8,
+      "change_class": "numerics",
+      "memory": {
+        "direction": "spends",
+        "gib": 0.3
+      },
+      "site": "train.py: CausalSelfAttention.forward -> `y = flash_attn_func(q, k, v, causal=True, window_size=window_size)`; the attention of the 8 blocks is 63 of the 239 MFLOP/token this update runs (window 1024 on the 6 'S' layers, 2048 on layers 3 and 7), the largest non-GEMM bucket of the 880.1 ms compute phase, and at the top of the file `cap[0] <= 9` sends this A100 (sm_80) to the kernels-community/flash-attn3 build, a Hopper kernel",
+      "rationale": "Attention is ~26% of the FLOPs of this update, and the kernel that runs it here is an FA3/Hopper build loaded on an sm_80 card; PyTorch's own SDPA picks a kernel built for this arch, and both branches need no mask (causal=True, and the band 0 <= i-j <= 1024 is exactly the three dense causal blocks of the (0,0), shifted-(1,0) and (1,1) tiles), so the FLOPs and the value are the same and only rounding differs. The phase is not already optimal on this GPU: p8 moved just 2 of the 8 layers off the windowed kernel and measured +0.41%, so the kernel path in this phase still responds. If the hub build already runs at FA2 speed the gain is 0, hence the wide uncertainty, but the downside is bounded by the extra `y.contiguous()` copy (0.3 GiB, ~0.3%)."
+    },
+    {
+      "mechanism": "Per-token cross-entropy as one logsumexp over the head output plus a gather of the target logit, instead of log_softmax + nll_loss which writes a full (B*T, V) log_probs buffer and reads it back twice",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "from prepare import MAX_SEQ_LEN, TIME_BUDGET, Tokenizer, make_dataloader, evaluate_bpb",
+          "new": "from prepare import MAX_SEQ_LEN, TIME_BUDGET, Tokenizer, make_dataloader, evaluate_bpb\n\n# InfraRSI patch: the training cross-entropy never materializes the (B*T, V) log_probs buffer.\nprint('[infrarsi-patch] gpt.forward_ce_lse: found F.cross_entropy over the (B, T, V) head output in GPT.forward'\n      ' -> set logsumexp over the vocab plus a gather of the target logit, so no (B*T, V) log_probs is written or re-read', flush=True)\n_ce_lse_active = [True]    # prints '... active' once, at the first update that runs the patched loss"
+        },
+        {
+          "file": "train.py",
+          "old": "        if _softcap_ce_active[0]:\n            _softcap_ce_active[0] = False\n            print(\"[infrarsi-patch] gpt.forward_softcap_ce: active\", flush=True)",
+          "new": "        if _softcap_ce_active[0]:\n            _softcap_ce_active[0] = False\n            print(\"[infrarsi-patch] gpt.forward_softcap_ce: active\", flush=True)\n        if _ce_lse_active[0]:\n            _ce_lse_active[0] = False\n            print(\"[infrarsi-patch] gpt.forward_ce_lse: active\", flush=True)"
+        },
+        {
+          "file": "train.py",
+          "old": "            tgt = targets.view(-1)\n            per_token = F.cross_entropy(logits.view(-1, logits.size(-1)), tgt,\n                                        ignore_index=-1, reduction='none').float()\n            loss = per_token.sum() / (tgt != -1).sum()\n            return loss",
+          "new": "            tgt = targets.view(-1)\n            flat = logits.view(-1, logits.size(-1))\n            keep = tgt != -1\n            # Same loss as F.cross_entropy(ignore_index=-1, reduction='mean'): logsumexp - target logit.\n            # Only the (B*T,) lse and the (B*T,) target logit are kept, so the backward rebuilds the\n            # softmax from the logits that the head's weight gradient already needs.\n            lse = torch.logsumexp(flat, dim=-1).float()\n            tgt_logit = flat.gather(1, tgt.clamp_min(0).unsqueeze(1)).squeeze(1).float()\n            loss = ((lse - tgt_logit) * keep).sum() / keep.sum()\n            return loss"
+        }
+      ],
+      "predicted_gain_pct": 1.2,
+      "uncertainty_pct": 1.2,
+      "p_feasible": 0.85,
+      "change_class": "numerics",
+      "memory": {
+        "direction": "frees",
+        "gib": 4.0
+      },
+      "site": "train.py: GPT.forward training path, `per_token = F.cross_entropy(logits.view(-1, logits.size(-1)), tgt, ignore_index=-1, reduction='none')` on the (128, 2048, 8192) = 2.15e9-element head output - the only non-GEMM pass over that tensor, and the pass the code_review finding names, whose dtype half p4 already took",
+      "rationale": "p4 keeps the logits in bf16 (+1.43%) so what is left of the loss path is traffic, not dtype: log_softmax writes the full 2.15e9-element log_probs (4.0 GiB), the nll gather reads it, and the log_softmax backward reads it again next to the grad buffer it writes. logsumexp's backward needs only the logits (alive anyway for the head's weight-gradient GEMM) and the (B*T,) lse, so the 4.0 GiB buffer and its two re-reads go away; the value is the same lse - logit_tgt averaged over targets != -1, only the summation order differs. The backward's gather contributes a scattered -1 that inductor fuses into the same pointwise pass, so the traffic saved is ~4-9 GB per update, ~1-2%."
+    },
+    {
+      "mechanism": "Rotary embedding and the RMSNorm that follows it on q and k as one fused pass: the torch.cat of the two halves and the second read of q/k by F.rms_norm both disappear",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "def has_ve(layer_idx, n_layer):\n    \"\"\"Returns True if layer should have Value Embedding (alternating, last always included).\"\"\"",
+          "new": "# InfraRSI patch: rotary embedding and the following RMSNorm of q and k in one pass.\nprint('[infrarsi-patch] attn.rotary_norm: found apply_rotary_emb(...) followed by norm(...) on q and k in'\n      ' CausalSelfAttention.forward -> set one fused rotary + RMS pass that never materializes the cat halves', flush=True)\n_rotary_norm_active = [True]   # prints '... active' once, at the first update that runs the fused pass\n\n\ndef rotary_norm(x, cos, sin):\n    # apply_rotary_emb(x, cos, sin) then norm(...) of the concatenated halves, without the cat and\n    # without a second read of x: the RMS of [y1, y2] is sqrt((sum(y1^2) + sum(y2^2)) / D), and the\n    # default eps of F.rms_norm for this dtype is kept, so the arithmetic is the same.\n    d = x.shape[3] // 2\n    x1, x2 = x[..., :d], x[..., d:]\n    y1 = x1 * cos + x2 * sin\n    y2 = x1 * (-sin) + x2 * cos\n    ms = (y1.float().square().sum(-1, keepdim=True) + y2.float().square().sum(-1, keepdim=True)) / x.shape[3]\n    scale = torch.rsqrt(ms + torch.finfo(x.dtype).eps).to(x.dtype)\n    out = torch.empty_like(x)\n    out[..., :d] = y1 * scale\n    out[..., d:] = y2 * scale\n    return out\n\n\ndef has_ve(layer_idx, n_layer):\n    \"\"\"Returns True if layer should have Value Embedding (alternating, last always included).\"\"\""
+        },
+        {
+          "file": "train.py",
+          "old": "        q, k = apply_rotary_emb(q, cos, sin), apply_rotary_emb(k, cos, sin)\n        q, k = norm(q), norm(k)",
+          "new": "        q, k = rotary_norm(q, cos, sin), rotary_norm(k, cos, sin)"
+        },
+        {
+          "file": "train.py",
+          "old": "        train_loss = loss.detach()",
+          "new": "        if _rotary_norm_active[0]:\n            _rotary_norm_active[0] = False\n            print(\"[infrarsi-patch] attn.rotary_norm: active\", flush=True)\n        train_loss = loss.detach()"
+        }
+      ],
+      "predicted_gain_pct": 1.2,
+      "uncertainty_pct": 1.2,
+      "p_feasible": 0.9,
+      "change_class": "numerics",
+      "memory": {
+        "direction": "neutral",
+        "gib": 0.0
+      },
+      "site": "train.py: CausalSelfAttention.forward, `q, k = apply_rotary_emb(q, cos, sin), ...` then `q, k = norm(q), norm(k)` - the code_review's third finding: torch.cat writes a full (128, 2048, 4, 128) bf16 copy for q and for k and F.rms_norm then re-reads it, 16 times per micro-step",
+      "rationale": "Each of the 16 tensors per micro-step (q and k over 8 layers) is 268 MB; the cat kernel reads 268 MB and writes 268 MB, then rms_norm reads 268 MB and writes 268 MB, while the fused form reads x once and writes the output once, so 8.6 GB of traffic per micro-step (17 GB per update, ~9 ms at the ~1.8 TB/s this card sustains) leaves the 880.1 ms compute phase, ~1.1%. F.rms_norm is an extern kernel in inductor, so the cat is not already fused into its input - the review sees q and k 're-read by norm()'. The scale is the same mean of squares over the 128-wide head dim with the same default eps, only the summation order of the two halves differs."
+    }
+  ]
+}

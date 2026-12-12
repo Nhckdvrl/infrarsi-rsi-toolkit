@@ -1,0 +1,65 @@
+{"hypotheses":[
+{
+"mechanism":"Run the two full-window attention layers (the 'L' layers: layer 3 and the last layer, whose window is 2048 = T) on PyTorch's own sm_80-tuned FlashAttention-2 through torch.nn.functional.scaled_dot_product_attention(is_causal=True) instead of the FlashAttention-3 port that get_kernel('kernels-community/flash-attn3') returns on this A100 (sm_80).",
+"change":{},
+"edits":[
+{"file":"train.py",
+"old":"_rotary_norm_active = [True]   # prints '... active' once, at the first update that runs the fused pass",
+"new":"_rotary_norm_active = [True]   # prints '... active' once, at the first update that runs the fused pass\n\n# InfraRSI patch: the layers whose window covers T (window 2048 = 2048) have no mask to build, so they\n# run on PyTorch's own sm_80 FlashAttention-2 build instead of the Hopper FA port loaded above.\nprint('[infrarsi-patch] attn.sdpa_full_window: found flash_attn_func(window_size=(-1, -1)) on the layers whose'\n      ' window covers T=2048 -> set F.scaled_dot_product_attention(is_causal=True), the flash SDPA backend', flush=True)\n_sdpa_full_active = [True]     # prints '... active' once, after the first micro-step that runs the SDPA path"},
+{"file":"train.py",
+"old":"        y = flash_attn_func(q, k, v, causal=True,\n                            window_size=(-1, -1) if window_size[0] < 0 or window_size[0] >= T else window_size)",
+"new":"        if window_size[0] < 0 or window_size[0] >= T:\n            # Full-window layer: same causal softmax over the whole context, run by torch's sm_80 FA2.\n            # n_kv_head == n_head here, so no GQA grouping is needed.\n            y = F.scaled_dot_product_attention(q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2),\n                                               is_causal=True).transpose(1, 2)\n        else:\n            y = flash_attn_func(q, k, v, causal=True, window_size=window_size)"},
+{"file":"train.py",
+"old":"        if _rotary_norm_active[0]:\n            _rotary_norm_active[0] = False\n            print(\"[infrarsi-patch] attn.rotary_norm: active\", flush=True)",
+"new":"        if _rotary_norm_active[0]:\n            _rotary_norm_active[0] = False\n            print(\"[infrarsi-patch] attn.rotary_norm: active\", flush=True)\n        if _sdpa_full_active[0]:\n            _sdpa_full_active[0] = False\n            print(\"[infrarsi-patch] attn.sdpa_full_window: active\", flush=True)"}],
+"predicted_gain_pct":1.2,
+"uncertainty_pct":1.6,
+"p_feasible":0.88,
+"change_class":"numerics",
+"memory":{"direction":"neutral","gib":0.0},
+"site":"train.py CausalSelfAttention.forward, `y = flash_attn_func(q, k, v, causal=True, window_size=(-1, -1) if window_size[0] < 0 or window_size[0] >= T else window_size)` - the branch the two layers whose window is 2048 == T take on every micro-step (window_sizes[-1] is forced to the long window, so it always runs).",
+"rationale":"Attention is 63 MFLOP/token of the 176 + 63 MFLOP/token update, i.e. 33 TFLOP per update, and at the incumbent's 45% MFU with 880 ms of the 887.5 ms update in the compute phase it is roughly a fifth to a third of that phase; two of the eight layers is about a quarter of it. The kernel in use is loaded from kernels-community/flash-attn3, the FlashAttention-3 interface, and FA3 has no sm_80 kernels - on this card the port can only hand back a fallback that is not the arch-tuned FA2 binary, while torch's SDPA flash backend is compiled and tuned per arch. These two layers need no mask at all (window 2048 == T), so is_causal=True serves them exactly: same causal softmax over the same keys, only a different kernel and accumulation order, hence a loss difference of order 1e-3 against the 3% tolerance. If the port already is FA2 this headroom vanishes and the measurement lands at 0.",
+"active_from_update":1
+},
+{
+"mechanism":"Keep the forward tensors the backward needs instead of letting inductor's min-cut partitioner recompute them: turn off the min-cut save-vs-recompute partitioner so the joint graph saves the per-block pointwise results it re-executes today.",
+"change":{},
+"edits":[
+{"file":"train.py",
+"old":"model = torch.compile(model, dynamic=False)",
+"new":"# InfraRSI patch: the graph leaves ~31 GiB of the 79.1 GiB card idle (peak 47.7 GiB), so the backward can\n# keep the forward pointwise tensors (residual lerp, relu^2, norm prologues) instead of recomputing them.\nimport importlib as _importlib\n_save_act_cfg = []\nfor _cfg_name in ('torch._inductor', 'torch._functorch'):\n    try:\n        _cfg_mod = getattr(_importlib.import_module(_cfg_name), 'config', None)\n    except Exception:\n        _cfg_mod = None\n    if _cfg_mod is not None and hasattr(_cfg_mod, 'min_cut_rematerialization_partition'):\n        _save_act_cfg.append((_cfg_mod, getattr(_cfg_mod, 'min_cut_rematerialization_partition')))\nprint('[infrarsi-patch] compile.save_activations: found min_cut_rematerialization_partition='\n      + repr([_v for _, _v in _save_act_cfg]) + ' in ' + repr(len(_save_act_cfg))\n      + ' config module(s) -> set False', flush=True)\nfor _cfg_mod, _v in _save_act_cfg:\n    _cfg_mod.min_cut_rematerialization_partition = False\n_save_act_active = [True]   # prints '... active' once, after the first backward built with the flag\n\nmodel = torch.compile(model, dynamic=False)"},
+{"file":"train.py",
+"old":"        if _attn_global_active[0]:\n            _attn_global_active[0] = False\n            print(\"[infrarsi-patch] attn.full_causal_kernel: active\", flush=True)",
+"new":"        if _attn_global_active[0]:\n            _attn_global_active[0] = False\n            print(\"[infrarsi-patch] attn.full_causal_kernel: active\", flush=True)\n        if _save_act_active[0]:\n            _save_act_active[0] = False\n            print(\"[infrarsi-patch] compile.save_activations: active\", flush=True)"}],
+"predicted_gain_pct":1.0,
+"uncertainty_pct":0.9,
+"p_feasible":0.7,
+"change_class":"execution",
+"memory":{"direction":"spends","gib":6.0},
+"site":"train.py `model = torch.compile(model, dynamic=False)` - the AOTAutograd joint-graph partitioner that decides, per forward tensor, save-versus-recompute for the backward of the 880.1 ms compute phase, where the 16 block norms, the 8 residual lerps and the 8 relu^2 activations (1.07 GB each for the (128, 2048, 2048) MLP hidden) are the candidates it re-executes.",
+"rationale":"The incumbent's peak is 47.7 GiB of 79.1 GiB (memory_view: c4/c6/c8/c9/c11/c14 all at 47.68 GiB), and every run that had room for more state did not move the step time, so the card is memory-idle and time-bound. Inductor's min-cut partition minimizes peak memory by recomputing forward pointwise tensors in the backward; each recompute costs reading the producer and writing the tensor again, so saving it on a memory-idle card removes a real pass over the block activations inside the compute phase. The arithmetic does not move: the same values are re-read rather than re-derived, so the loss should be bit-identical and the tolerance is not at risk. The residual risk is that the flag does not exist in this torch build (probed in both config modules and printed), or that saving the whole activation set pushes the peak into an out-of-memory on the 79.1 GiB card - 31 GiB of slack against a few GiB of extra state.",
+"active_from_update":1
+},
+{
+"mechanism":"Overlap the last micro-step's forward with the previous micro-step's backward on a second CUDA stream, with the batches still fetched in program order and the last micro-step's grad-accumulating backward ordered after the first one, so the memory-bound head/cross-entropy and pointwise work of one micro-step fills the SM gaps of the other's GEMMs.",
+"change":{},
+"edits":[
+{"file":"train.py",
+"old":"train_loader = make_dataloader(tokenizer, DEVICE_BATCH_SIZE, MAX_SEQ_LEN, \"train\")",
+"new":"train_loader = make_dataloader(tokenizer, DEVICE_BATCH_SIZE, MAX_SEQ_LEN, \"train\")\n\n# InfraRSI patch: the two micro-steps of one update share nothing but the (unchanged) weights until the\n# gradients are accumulated, so the second one's forward can run on its own stream over the first one's\n# backward. Same batches in the same order, same arithmetic - only the streams differ.\nprint('[infrarsi-patch] loop.side_stream_overlap: found both micro-step forwards and their batch fetches on one'\n      ' stream -> set the last micro-step forward on a second stream, after its batch has landed', flush=True)\n_fwd_side = torch.cuda.Stream()\n_fwd_side_active = [True]   # prints '... active' once, at the first overlapped forward"},
+{"file":"train.py",
+"old":"    for micro_step in range(grad_accum_steps):\n        with autocast_ctx:\n            loss = model(x, y)",
+"new":"    _overlap_ev = [None]   # event recorded after the fetch of the batch the last micro-step will use\n    for micro_step in range(grad_accum_steps):\n        _last = micro_step == grad_accum_steps - 1\n        if _last and _overlap_ev[0] is not None:\n            # this batch's H2D copy has landed; the forward may start while the previous backward runs\n            _fwd_side.wait_event(_overlap_ev[0])\n            with torch.cuda.stream(_fwd_side):\n                with autocast_ctx:\n                    loss = model(x, y)\n            torch.cuda.current_stream().wait_stream(_fwd_side)\n            if _fwd_side_active[0]:\n                _fwd_side_active[0] = False\n                print(\"[infrarsi-patch] loop.side_stream_overlap: active\", flush=True)\n        else:\n            with autocast_ctx:\n                loss = model(x, y)"},
+{"file":"train.py",
+"old":"        loss = loss / grad_accum_steps\n        loss.backward()\n        x, y, epoch = next(train_loader)",
+"new":"        loss = loss / grad_accum_steps\n        # fetch one micro-step ahead (program order, exactly one batch per micro-step) and mark the copy,\n        # so the last micro-step's forward does not have to wait for this micro-step's backward\n        x, y, epoch = next(train_loader)\n        _overlap_ev[0] = torch.cuda.Event()\n        torch.cuda.current_stream().record_event(_overlap_ev[0])\n        if _last and grad_accum_steps > 1:\n            # the last backward accumulates into the same grads: keep it behind this one\n            _fwd_side.wait_stream(torch.cuda.current_stream())\n        loss.backward()\n        if _last:\n            torch.cuda.current_stream().wait_stream(_fwd_side)"}],
+"predicted_gain_pct":0.9,
+"uncertainty_pct":1.3,
+"p_feasible":0.5,
+"change_class":"execution",
+"memory":{"direction":"spends","gib":1.5},
+"site":"train.py the micro-step loop `for micro_step in range(grad_accum_steps): with autocast_ctx: loss = model(x, y)` and its `x, y, epoch = next(train_loader)` - the two ~440 ms micro-steps that make up the 887.5 ms update run back to back down one stream, so the head/cross-entropy writes and the pointwise passes of one micro-step cannot fill the SMs while the other micro-step's backward GEMMs are tail-limited.",
+"rationale":"The update is 45% MFU, so roughly half of each micro-step's kernel time leaves SM slots that a second, independent micro-step's memory-bound work (the 4.3 GB logits write, the cross-entropy reads, the per-block lerps and norms) can fill while the same GEMM stream runs; the arithmetic is untouched because the two micro-batches, their order and the accumulation are exactly the ones the loop already uses. The fetch has to move one micro-step earlier so the second forward's input copy no longer sits behind the first backward on the default stream - it stays single-threaded and in program order, one batch per micro-step, which is what the earlier threaded prefetch got wrong when it was rejected for numerics. Feasibility is the risk: autograd launches each backward on the stream its forward ran on, so the last backward is fenced behind the first with wait_stream to keep the two accumulations out of each other's way, and a mistake there shows up either as a stream race on the grads (numerics) or as a stall; the caching allocator also has to hand the side-stream activations over, which is the usual source of a hard failure here.",
+"active_from_update":1
+}
+]}

@@ -1,0 +1,74 @@
+[infrarsi-patch] softcap-bf16: found softcap*tanh(logits/softcap) under autocast (fp32 (B*T, V) logits) -> set tanh in the logits' own bf16 dtype
+[infrarsi-patch] gpt-forward-loss: found fp32 logits before cross_entropy -> set bf16 logits
+Vocab size: 8,192
+Model config: {'sequence_len': 2048, 'vocab_size': 8192, 'n_layer': 8, 'n_head': 4, 'n_kv_head': 4, 'n_embd': 512, 'window_pattern': 'SSSL'}
+Parameter counts:
+  wte                     : 4,194,304
+  value_embeds            : 16,777,216
+  lm_head                 : 4,194,304
+  transformer_matrices    : 25,166,336
+  scalars                 : 16
+  total                   : 50,332,176
+Estimated FLOPs per token: 2.390784e+08
+Scaling AdamW LRs by 1/sqrt(512/768) = 1.224745
+[infrarsi-patch] gemm-search-space: found max_autotune_gemm_search_space=DEFAULT -> set EXHAUSTIVE
+[infrarsi-patch] compile-mode: found torch.compile(model, dynamic=False) (inductor default: mm -> cuBLAS + separate pointwise kernels) -> set mode=max-autotune-no-cudagraphs
+[infrarsi-patch] qkv-fused-projection: found three 512x512 q/k/v GEMMs per layer on the same normed x -> set one 512x1536 GEMM per layer
+Time budget: 300s
+Gradient accumulation steps: 2
+Autotune Choices Stats:
+{"num_choices": 1128, "num_triton_choices": 1127, "best_kernel": "mm", "best_time": 1.8595839738845825, "best_triton_pos": 1, "best_triton_time": 2.057215929031372, "best_triton_kernel": "triton_mm_951", "best_triton_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4"}
+AUTOTUNE mm(262144x512, 512x1536)
+strides: [512, 1], [1, 512]
+dtypes: torch.bfloat16, torch.bfloat16
+  mm 1.8596 ms 100.0% 
+  triton_mm_951 2.0572 ms 90.4% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_941 2.1473 ms 86.6% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_1103 2.1883 ms 85.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=256, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_734 2.1955 ms 84.7% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=64, BLOCK_N=256, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_975 2.2764 ms 81.7% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=256, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=8
+  triton_mm_724 2.2774 ms 81.7% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=256, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_1125 2.2784 ms 81.6% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=256, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=8
+  triton_mm_943 2.2804 ms 81.5% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=4
+  triton_mm_945 2.2979 ms 80.9% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=5, num_warps=4
+SingleProcess AUTOTUNE benchmarking takes 81.9371 seconds and 0.0045 seconds precompiling for 1128 choices
+[infrarsi-patch] compile-mode: active
+[infrarsi-patch] qkv-fused-projection: active
+[infrarsi-patch] gemm-search-space: active
+[infrarsi-patch] gpt-forward-loss: active
+[infrarsi-patch] softcap-bf16: active
+Autotune Choices Stats:
+{"num_choices": 1135, "num_triton_choices": 1127, "best_kernel": "mm", "best_time": 1.486847996711731, "best_triton_pos": 8, "best_triton_time": 2.4197120666503906, "best_triton_kernel": "triton_mm_47472", "best_triton_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=128, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4"}
+AUTOTUNE mm(1536x262144, 262144x512)
+strides: [1, 1536], [512, 1]
+dtypes: torch.bfloat16, torch.bfloat16
+  mm 1.4868 ms 100.0% 
+  decompose_k_mm_2_split_39 1.6671 ms 89.2% k_split=2
+  decompose_k_mm_4_split_40 1.6753 ms 88.8% k_split=4
+  decompose_k_mm_8_split_41 1.7172 ms 86.6% k_split=8
+  decompose_k_mm_16_split_42 1.7398 ms 85.5% k_split=16
+  decompose_k_mm_32_split_43 1.8094 ms 82.2% k_split=32
+  decompose_k_mm_64_split_44 1.9016 ms 78.2% k_split=64
+  decompose_k_mm_128_split_45 1.9220 ms 77.4% k_split=128
+  triton_mm_47472 2.4197 ms 61.4% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=128, BLOCK_M=64, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_47689 2.5180 ms 59.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=128, BLOCK_M=128, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+SingleProcess AUTOTUNE benchmarking takes 116.4807 seconds and 0.0040 seconds precompiling for 1135 choices
+Autotune Choices Stats:
+{"num_choices": 1128, "num_triton_choices": 1127, "best_kernel": "mm", "best_time": 1.6424959897994995, "best_triton_pos": 1, "best_triton_time": 1.9199999570846558, "best_triton_kernel": "triton_mm_48997", "best_triton_kernel_desc": "ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=256, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4"}
+AUTOTUNE mm(262144x1536, 1536x512)
+strides: [1536, 1], [512, 1]
+dtypes: torch.bfloat16, torch.bfloat16
+  mm 1.6425 ms 100.0% 
+  triton_mm_48997 1.9200 ms 85.5% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=256, BLOCK_N=64, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_48618 2.0275 ms 81.0% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=256, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_49019 2.0296 ms 80.9% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=256, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=8
+  triton_mm_48835 2.0398 ms 80.5% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_48845 2.0460 ms 80.3% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=128, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_48864 2.0634 ms 79.6% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=128, BLOCK_N=256, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=8
+  triton_mm_49014 2.0828 ms 78.9% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=256, BLOCK_N=128, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=8
+  triton_mm_48628 2.1494 ms 76.4% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=64, BLOCK_M=64, BLOCK_N=256, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=3, num_warps=4
+  triton_mm_48620 2.1555 ms 76.2% ACC_TYPE='tl.float32', ALLOW_TF32=True, BLOCK_K=32, BLOCK_M=64, BLOCK_N=256, EVEN_K=True, GROUP_M=8, USE_FAST_ACCUM=False, num_stages=4, num_warps=4
+SingleProcess AUTOTUNE benchmarking takes 74.9638 seconds and 0.0039 seconds precompiling for 1128 choices
+step 00000 (0.0%) | loss: 9.011578 | lrm: 1.00 | dt: 620310ms | tok/sec: 845 | mfu: 0.0% | epoch: 1 | remaining: 300s
+step 00001 (0.3%) | loss: 9.187598 | lrm: 1.00 | dt: 858ms | tok/sec: 610,895 | mfu: 14.8% | epoch: 1 | remaining: 300s
+step 00002 (0.6%) | loss: 8.968481 | lrm: 1.00 | dt: 865ms | tok/sec: 606,392 | mfu: 14.7% | epoch: 1 | remaining: 300s

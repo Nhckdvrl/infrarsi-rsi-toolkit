@@ -1,0 +1,24 @@
+[infrarsi-patch] attn.full_causal_kernel: found flash_attn_func(window_size=(2048, 0)) on the layers whose window covers T=2048 -> set window_size=(-1, -1) for those layers (global causal kernel)
+[infrarsi-patch] gpt.forward_softcap_ce: found fp32 softcap + cross_entropy over the (B, T, V) logits in GPT.forward -> set the training-path softcap and cross-entropy to run in the matmul dtype (bf16)
+[infrarsi-patch] attn.rotary_norm: found apply_rotary_emb(...) followed by norm(...) on q and k in CausalSelfAttention.forward -> set one fused rotary + RMS pass that never materializes the cat halves
+[infrarsi-patch] optim.muon_stacked_buffers: found torch.stack([p.grad for p in params]) and torch.stack(params) allocating two 25M-parameter buffers per group per step -> set both stacks written into per-group buffers kept in the optimizer state
+Vocab size: 8,192
+Model config: {'sequence_len': 2048, 'vocab_size': 8192, 'n_layer': 8, 'n_head': 4, 'n_kv_head': 4, 'n_embd': 512, 'window_pattern': 'SSSL'}
+Parameter counts:
+  wte                     : 4,194,304
+  value_embeds            : 16,777,216
+  lm_head                 : 4,194,304
+  transformer_matrices    : 25,166,336
+  scalars                 : 16
+  total                   : 50,332,176
+Estimated FLOPs per token: 2.390784e+08
+Scaling AdamW LRs by 1/sqrt(512/768) = 1.224745
+Time budget: 300s
+Gradient accumulation steps: 2
+[infrarsi-patch] gpt.forward_softcap_ce: active
+[infrarsi-patch] attn.rotary_norm: active
+[infrarsi-patch] attn.full_causal_kernel: active
+[infrarsi-patch] optim.muon_stacked_buffers: active
+step 00000 (0.0%) | loss: 9.011578 | lrm: 1.00 | dt: 14721ms | tok/sec: 35,613 | mfu: 0.9% | epoch: 1 | remaining: 300s
+step 00001 (0.3%) | loss: 9.187903 | lrm: 1.00 | dt: 846ms | tok/sec: 619,452 | mfu: 15.0% | epoch: 1 | remaining: 300s
+step 00002 (0.6%) | loss: 8.968389 | lrm: 1.00 | dt: 853ms | tok/sec: 614,883 | mfu: 14.9% | epoch: 1 | remaining: 300s

@@ -1,0 +1,45 @@
+[infrarsi-patch] attention-sdpa: found flash_attn_func = kernels-community/flash-attn3 for cap (8, 0) -> set torch SDPA (flash for full windows, fused efficient attention for the band)
+[infrarsi-patch] gpt-forward-loss: found fp32 logits before cross_entropy -> set bf16 logits
+Vocab size: 8,192
+Model config: {'sequence_len': 2048, 'vocab_size': 8192, 'n_layer': 8, 'n_head': 4, 'n_kv_head': 4, 'n_embd': 512, 'window_pattern': 'SSSL'}
+Parameter counts:
+  wte                     : 4,194,304
+  value_embeds            : 16,777,216
+  lm_head                 : 4,194,304
+  transformer_matrices    : 25,166,336
+  scalars                 : 16
+  total                   : 50,332,176
+Estimated FLOPs per token: 2.390784e+08
+Scaling AdamW LRs by 1/sqrt(512/768) = 1.224745
+[infrarsi-patch] compile-mode: found torch.compile(model, dynamic=False) (inductor default: mm -> cuBLAS + separate pointwise kernels) -> set mode=max-autotune-no-cudagraphs
+Time budget: 300s
+Gradient accumulation steps: 2
+[infrarsi-patch] attention-sdpa: active
+[infrarsi-patch] compile-mode: active
+[infrarsi-patch] gpt-forward-loss: active
+step 00000 (0.0%) | loss: 9.011578 | lrm: 1.00 | dt: 12549ms | tok/sec: 41,779 | mfu: 1.0% | epoch: 1 | remaining: 300s
+step 00001 (0.3%) | loss: 9.187596 | lrm: 1.00 | dt: 1625ms | tok/sec: 322,596 | mfu: 7.8% | epoch: 1 | remaining: 300s
+step 00002 (0.6%) | loss: 8.968181 | lrm: 1.00 | dt: 1632ms | tok/sec: 321,190 | mfu: 7.8% | epoch: 1 | remaining: 300s
+step 00003 (0.9%) | loss: 8.521221 | lrm: 1.00 | dt: 1636ms | tok/sec: 320,414 | mfu: 7.7% | epoch: 1 | remaining: 300s
+step 00004 (1.1%) | loss: 8.143891 | lrm: 1.00 | dt: 1631ms | tok/sec: 321,518 | mfu: 7.8% | epoch: 1 | remaining: 300s
+step 00005 (1.4%) | loss: 7.762334 | lrm: 1.00 | dt: 1635ms | tok/sec: 320,678 | mfu: 7.7% | epoch: 1 | remaining: 300s
+step 00006 (1.7%) | loss: 7.457457 | lrm: 1.00 | dt: 1636ms | tok/sec: 320,471 | mfu: 7.7% | epoch: 1 | remaining: 300s
+step 00007 (2.0%) | loss: 7.205456 | lrm: 1.00 | dt: 1638ms | tok/sec: 320,126 | mfu: 7.7% | epoch: 1 | remaining: 300s
+step 00008 (2.3%) | loss: 6.991992 | lrm: 1.00 | dt: 1641ms | tok/sec: 319,418 | mfu: 7.7% | epoch: 1 | remaining: 300s
+step 00009 (2.6%) | loss: 6.807252 | lrm: 1.00 | dt: 1644ms | tok/sec: 318,995 | mfu: 7.7% | epoch: 1 | remaining: 300s
+step 00010 (2.9%) | loss: 6.646176 | lrm: 1.00 | dt: 1640ms | tok/sec: 319,739 | mfu: 7.7% | epoch: 1 | remaining: 300s
+step 00011 (3.1%) | loss: 6.509725 | lrm: 1.00 | dt: 1643ms | tok/sec: 319,183 | mfu: 7.7% | epoch: 1 | remaining: 298s
+step 00012 (3.4%) | loss: 6.388078 | lrm: 1.00 | dt: 1642ms | tok/sec: 319,277 | mfu: 7.7% | epoch: 1 | remaining: 297s
+step 00013 (3.7%) | loss: 6.279116 | lrm: 1.00 | dt: 1646ms | tok/sec: 318,476 | mfu: 7.7% | epoch: 1 | remaining: 295s
+step 00014 (4.0%) | loss: 6.186576 | lrm: 1.00 | dt: 1643ms | tok/sec: 319,020 | mfu: 7.7% | epoch: 1 | remaining: 293s
+step 00015 (4.3%) | loss: 6.103067 | lrm: 1.00 | dt: 1647ms | tok/sec: 318,262 | mfu: 7.7% | epoch: 1 | remaining: 292s
+step 00016 (4.6%) | loss: 6.030885 | lrm: 1.00 | dt: 1649ms | tok/sec: 317,996 | mfu: 7.7% | epoch: 1 | remaining: 290s
+step 00017 (4.9%) | loss: 5.962204 | lrm: 1.00 | dt: 1648ms | tok/sec: 318,204 | mfu: 7.7% | epoch: 1 | remaining: 288s
+step 00018 (5.1%) | loss: 5.900381 | lrm: 1.00 | dt: 1650ms | tok/sec: 317,818 | mfu: 7.7% | epoch: 1 | remaining: 287s
+step 00019 (5.4%) | loss: 5.842397 | lrm: 1.00 | dt: 1648ms | tok/sec: 318,079 | mfu: 7.7% | epoch: 1 | remaining: 285s
+step 00020 (5.7%) | loss: 5.789408 | lrm: 1.00 | dt: 1652ms | tok/sec: 317,453 | mfu: 7.7% | epoch: 1 | remaining: 284s
+step 00021 (6.0%) | loss: 5.740128 | lrm: 1.00 | dt: 1653ms | tok/sec: 317,246 | mfu: 7.7% | epoch: 1 | remaining: 282s
+step 00022 (6.3%) | loss: 5.696325 | lrm: 1.00 | dt: 1652ms | tok/sec: 317,382 | mfu: 7.7% | epoch: 1 | remaining: 280s
+step 00023 (6.6%) | loss: 5.652103 | lrm: 1.00 | dt: 1651ms | tok/sec: 317,546 | mfu: 7.7% | epoch: 1 | remaining: 279s
+step 00024 (6.9%) | loss: 5.610131 | lrm: 1.00 | dt: 1650ms | tok/sec: 317,776 | mfu: 7.7% | epoch: 1 | remaining: 277s
+step 00025 (7.1%) | loss: 5.571713 | lrm: 1.00 | dt: 1651ms | tok/sec: 317,651 | mfu: 7.7% | epoch: 1 | remaining: 275s

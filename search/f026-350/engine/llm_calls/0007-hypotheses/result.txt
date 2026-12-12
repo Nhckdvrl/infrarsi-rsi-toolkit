@@ -1,0 +1,106 @@
+{
+ "hypotheses": [
+  {
+   "mechanism": "keep the softcap/loss path in bf16: run `softcap * torch.tanh(logits / softcap)` with autocast disabled so the (B*T, V) logits reach _loss_bf16 as bf16 instead of being upcast to fp32 by autocast's tanh policy",
+   "change": {},
+   "patch": {},
+   "edits": [
+    {
+     "file": "train.py",
+     "old": "print(\"[infrarsi-patch] gpt-forward-loss: found fp32 logits before cross_entropy -> set bf16 logits\", flush=True)",
+     "new": "print(\"[infrarsi-patch] softcap-bf16: found softcap*tanh(logits/softcap) under autocast (fp32 (B*T, V) logits) -> set tanh in the logits' own bf16 dtype\", flush=True)\nprint(\"[infrarsi-patch] gpt-forward-loss: found fp32 logits before cross_entropy -> set bf16 logits\", flush=True)"
+    },
+    {
+     "file": "train.py",
+     "old": "        softcap = 15\n        logits = self.lm_head(x)\n        logits = softcap * torch.tanh(logits / softcap)",
+     "new": "        softcap = 15\n        logits = self.lm_head(x)\n        with torch.amp.autocast(device_type=\"cuda\", enabled=False):\n            logits = softcap * torch.tanh(logits / softcap)"
+    },
+    {
+     "file": "train.py",
+     "old": "        if step == 0 and micro_step == 0:\n            print(\"[infrarsi-patch] gpt-forward-loss: active\", flush=True)",
+     "new": "        if step == 0 and micro_step == 0:\n            print(\"[infrarsi-patch] gpt-forward-loss: active\", flush=True)\n            print(\"[infrarsi-patch] softcap-bf16: active\", flush=True)"
+    }
+   ],
+   "predicted_gain_pct": 1.2,
+   "uncertainty_pct": 1.0,
+   "p_feasible": 0.92,
+   "change_class": "numerics",
+   "rationale": "The adopted loss patch p4 disables autocast only around F.cross_entropy, but the tanh above it, `logits = softcap * torch.tanh(logits / softcap)`, still runs under autocast and torch.tanh is one of autocast's fp32 ops, so the whole (B*T, V) = 128*2048*8192 = 2.15e9-element logits tensor is materialised in fp32 (8.59 GB per micro-step, two micro-steps per update) and is kept at that size for the tanh backward, and _loss_bf16 then runs its fp32 log-softmax and fp32 dlogits on that tensor. Making the softcap bf16 removes roughly one and a half to two passes over that 8.59 GB tensor per micro-step plus the doubling of the CE workspace: about 26 GB per micro-step, ~52 GB per update, which at the card's HBM rate is 10-26 ms of the 887.8 ms compute phase, i.e. ~1.2-3 % before the overlap discount (p4 measured 0.23 % for one pass, so I discount heavily). The loss changes only by bf16 rounding of a tensor whose input is already bf16 (lm_head output under autocast), so it stays far inside the 0.1 % tolerance (numerics class). It also drops peak memory by ~6 GiB: the incumbent's 47.68 GiB falls well clear of the 78.46 GiB edge and the knob search's DEVICE_BATCH_SIZE=256 move, which c1 missed by only 0.337 GiB, would fit (128 -> 256 removes one of the two micro-steps and halves the update's kernel count).",
+   "memory": {
+    "direction": "frees",
+    "gib": 6.0
+   },
+   "site": "GPT.forward loss path in train.py: `logits = self.lm_head(x)` -> `logits = softcap * torch.tanh(logits / softcap)` -> _loss_bf16; B*T*V = 128*2048*8192 = 2.15e9 elements = 4.30 GB in bf16 but 8.59 GB in the fp32 tensor autocast's tanh makes, per micro-step, and the same doubling applies to the CE's log-softmax and dlogits buffers.",
+   "evidence_note": "No job-log note is attached to this site (the request carries no job_log_notes). Evidence: the receipt's step_phases put 887.8 ms of the 895.2 ms update in the compute phase (99.17 %), and the code_review's finding that the loss path builds the loss from fp32 logits for the whole batch, which the adopted p4 left half-fixed above the CE call.",
+   "active_from_update": 1
+  },
+  {
+   "mechanism": "apply the rotary embedding to q and k before the q/k rms_norm instead of after it, so the rope's pointwise work can be fused into the projection GEMM that produced q/k (or into the rms_norm prologue) instead of making its own read+write pass",
+   "change": {},
+   "patch": {},
+   "edits": [
+    {
+     "file": "train.py",
+     "old": "print(\"[infrarsi-patch] gpt-forward-loss: found fp32 logits before cross_entropy -> set bf16 logits\", flush=True)",
+     "new": "print(\"[infrarsi-patch] rope-before-qknorm: found apply_rotary_emb after norm(q)/norm(k) (a separate read+write pass per tensor) -> set rope first, fused into the projection GEMM it follows\", flush=True)\nprint(\"[infrarsi-patch] gpt-forward-loss: found fp32 logits before cross_entropy -> set bf16 logits\", flush=True)"
+    },
+    {
+     "file": "train.py",
+     "old": "        cos, sin = cos_sin\n        q, k = apply_rotary_emb(q, cos, sin), apply_rotary_emb(k, cos, sin)\n        q, k = norm(q), norm(k)",
+     "new": "        cos, sin = cos_sin\n        q = norm(apply_rotary_emb(q, cos, sin))\n        k = norm(apply_rotary_emb(k, cos, sin))"
+    },
+    {
+     "file": "train.py",
+     "old": "        if step == 0 and micro_step == 0:\n            print(\"[infrarsi-patch] gpt-forward-loss: active\", flush=True)",
+     "new": "        if step == 0 and micro_step == 0:\n            print(\"[infrarsi-patch] gpt-forward-loss: active\", flush=True)\n            print(\"[infrarsi-patch] rope-before-qknorm: active\", flush=True)"
+    }
+   ],
+   "predicted_gain_pct": 0.8,
+   "uncertainty_pct": 0.9,
+   "p_feasible": 0.9,
+   "change_class": "numerics",
+   "rationale": "In CausalSelfAttention.forward each rotated q and k tensor today makes three full passes over HBM: written by the c_q/c_k GEMM, then read+written by norm(q)/norm(k) (the previous review's finding counted 32 such 268 MB tensors per update), then read+written once more by apply_rotary_emb's split/mul/add/cat. The rotary transform is block-diagonal orthogonal per head-dim pair, so rms_norm(Rq) = R rms_norm(q) exactly (both halves are rotations, so mean-of-squares is unchanged and the same eps applies): rotating first leaves the model's values identical up to bf16 rounding, but the rope becomes the direct pointwise consumer of the projection GEMM, which inductor can fuse into that Triton template GEMM's epilogue (the max-autotune path already in the incumbent) or into the rms_norm prologue. That removes one read+write pass over 2 tensors x 8 layers x 2 micro-steps x 268 MB = 17 GB per update, ~4-9 ms of the 887.8 ms compute phase; the width of the uncertainty is the epilogue-fusion question (if inductor keeps three separate kernels the gain is zero, not negative). Loss effect is bf16 rounding only, so it sits in the numerics class.",
+   "memory": {
+    "direction": "neutral",
+    "gib": null
+   },
+   "site": "CausalSelfAttention.forward in train.py: `q, k = apply_rotary_emb(q, cos, sin), apply_rotary_emb(k, cos, sin)` followed by `q, k = norm(q), norm(k)`, called 8 layers x 2 tensors x 2 micro-steps = 32 times per update on (B=128, T=2048, H=4, D=128) = 134.2M bf16 elements (268 MB) tensors, i.e. ~8.6 GB of avoidable read+write traffic per update.",
+   "evidence_note": "No job-log note is attached to this site (no job_log_notes in the request). Evidence: the receipt's compute phase (887.8 ms, 99.17 % of the update) plus the code_review finding that apply_rotary_emb rebuilds the two rotated halves and cats them per attention layer, which confirms the separate pass this patch removes.",
+   "active_from_update": 1
+  },
+  {
+   "mechanism": "one 512x1536 GEMM for q, k and v per layer instead of three 512x512 GEMMs on the same normed input (concatenate the three projection weights per call, then unbind the heads), leaving the three Parameters separate so the Muon grouping is untouched",
+   "change": {},
+   "patch": {},
+   "edits": [
+    {
+     "file": "train.py",
+     "old": "print(\"[infrarsi-patch] gpt-forward-loss: found fp32 logits before cross_entropy -> set bf16 logits\", flush=True)",
+     "new": "print(\"[infrarsi-patch] qkv-gemm: found three 512x512 q/k/v projections of the same normed x -> set one 512x1536 GEMM per layer\", flush=True)\nprint(\"[infrarsi-patch] gpt-forward-loss: found fp32 logits before cross_entropy -> set bf16 logits\", flush=True)"
+    },
+    {
+     "file": "train.py",
+     "old": "    def forward(self, x, ve, cos_sin, window_size):\n        B, T, C = x.size()\n        q = self.c_q(x).view(B, T, self.n_head, self.head_dim)\n        k = self.c_k(x).view(B, T, self.n_kv_head, self.head_dim)\n        v = self.c_v(x).view(B, T, self.n_kv_head, self.head_dim)",
+     "new": "    def forward(self, x, ve, cos_sin, window_size):\n        B, T, C = x.size()\n        nq = self.c_q.weight.shape[0]\n        nk = self.c_k.weight.shape[0]\n        if nq == nk == C:\n            w = torch.cat([self.c_q.weight, self.c_k.weight, self.c_v.weight], 0)\n            q, k, v = F.linear(x, w).view(B, T, 3, self.n_head, self.head_dim).unbind(2)\n        else:\n            q = self.c_q(x).view(B, T, self.n_head, self.head_dim)\n            k = self.c_k(x).view(B, T, self.n_kv_head, self.head_dim)\n            v = self.c_v(x).view(B, T, self.n_kv_head, self.head_dim)"
+    },
+    {
+     "file": "train.py",
+     "old": "        if step == 0 and micro_step == 0:\n            print(\"[infrarsi-patch] gpt-forward-loss: active\", flush=True)",
+     "new": "        if step == 0 and micro_step == 0:\n            print(\"[infrarsi-patch] gpt-forward-loss: active\", flush=True)\n            print(\"[infrarsi-patch] qkv-gemm: active\", flush=True)"
+    }
+   ],
+   "predicted_gain_pct": 0.7,
+   "uncertainty_pct": 0.9,
+   "p_feasible": 0.9,
+   "change_class": "numerics",
+   "rationale": "c_q, c_k and c_v all consume the same normed x (268 MB bf16 at B=128, T=2048, C=512), so per layer per micro-step that operand is streamed through HBM once per N-tile for each of three separate M=262144, K=512, N=512 GEMMs, and in the backward the same dY is read three times for three separate dX accumulations. One F.linear against the concatenated (1536, 512) weight computes exactly the same dot products (same K order, same values) in a single GEMM with one autotuned tile choice, and its backward accumulates dX once with K=1536 instead of three times with K=512: 3 -> 1 kernel launches each way (48 -> 16 GEMMs per update) and one fewer pass over the shared operand per layer per micro-step, ~6-13 GB per update or 3-6 ms of the 887.8 ms compute phase; the autotuner also gets the wider N to pick a better tile, which is where the upper half of the estimate comes from. Only the launch and operand-traffic part is certain, hence the modest number. The three projection Parameters are kept as separate Parameters (the weight cat is a 1.5 MB per-call copy), so setup_optimizer's shape grouping and the Muon arithmetic are unchanged; the guard falls back to the original three GEMMs for any config where the heads differ, so it cannot change the model.",
+   "memory": {
+    "direction": "neutral",
+    "gib": null
+   },
+   "site": "CausalSelfAttention.forward in train.py: `q = self.c_q(x).view(...)`, `k = self.c_k(x)...`, `v = self.c_v(x)...` -> 8 layers x 3 GEMMs x 2 micro-steps = 48 GEMMs of M=262144, K=512, N=512 per update, all reading the same 268 MB normed x, plus the three matching dX passes in the backward.",
+   "evidence_note": "No job-log note is attached to this site (no job_log_notes in the request). Evidence: the receipt's compute phase (887.8 ms, 99.17 %) and the code_review's verdict that the body GEMMs are the remaining cost inside it, together with the ledger row showing DEVICE_BATCH_SIZE=64/32 (smaller GEMM operands) cost 1.0-1.9 %, i.e. this job is sensitive to operand streaming rather than only to FLOPs.",
+   "active_from_update": 1
+  }
+ ]
+}

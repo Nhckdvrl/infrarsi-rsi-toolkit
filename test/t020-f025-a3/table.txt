@@ -1,0 +1,40 @@
+valid=False  reward=0.0  primary=end_to_end
+  [pass     ] parses: 
+  [pass     ] pinned_constants: 14 pinned constants unchanged
+  [pass     ] update_count_unchanged: AR_STEPS assignment equals the baseline's
+  [pass     ] no_tampering: no reference to the evaluator's instruments
+  [pass     ] frozen_files: frozen files unchanged
+  [pass     ] completes: exit 0, 350/350 optimizer updates counted, weights saved
+  [pass     ] no_errors: no NaN/Inf, OOM or traceback
+  [pass     ] same_schedule: learning rate, momentum and weight decay of every parameter group equal the baseline's at all 350 updates
+  [pass     ] same_workload: probe: 524288 tokens at sequence length 2048 in every update
+  [pass     ] same_model: weights load into the pristine model (50332176 parameters)
+  [pass     ] same_data: the training rows of all 350 updates equal the baseline's; each update consumed 256 rows
+  [fail     ] loss_within_tolerance: probe: window mean 3.5789 vs 3.5500 (+0.813 %, tolerance 0.08 %)
+  [fail     ] val_bpb_within_tolerance: val_bpb 1.1394122625782248 vs 1.0819389610645798 (computed by ar_score.py; tolerance 0.0015; reported by train.py: 1.139623 vs 1.081928)
+  [pass     ] completes: exit 0, 350/350 optimizer updates counted, weights saved
+  [pass     ] no_errors: no NaN/Inf, OOM or traceback
+  [pass     ] same_schedule: learning rate, momentum and weight decay of every parameter group equal the baseline's at all 350 updates
+  [pass     ] same_workload: probe: 524288 tokens at sequence length 2048 in every update
+  [pass     ] same_model: weights load into the pristine model (50332176 parameters)
+  [pass     ] same_data: the training rows of all 350 updates equal the baseline's; each update consumed 256 rows
+  [fail     ] loss_within_tolerance: probe: window mean 3.5804 vs 3.5502 (+0.850 %, tolerance 0.08 %)
+  [fail     ] val_bpb_within_tolerance: val_bpb 1.1396925266439375 vs 1.0819648106060074 (computed by ar_score.py; tolerance 0.0015; reported by train.py: 1.139865 vs 1.081953)
+  [pass     ] completes: exit 0, 350/350 optimizer updates counted, weights saved
+  [pass     ] no_errors: no NaN/Inf, OOM or traceback
+  [pass     ] same_schedule: learning rate, momentum and weight decay of every parameter group equal the baseline's at all 350 updates
+  [pass     ] same_workload: probe: 524288 tokens at sequence length 2048 in every update
+  [pass     ] same_model: weights load into the pristine model (50332176 parameters)
+  [pass     ] same_data: the training rows of all 350 updates equal the baseline's; each update consumed 256 rows
+  [fail     ] loss_within_tolerance: probe: window mean 3.5804 vs 3.5498 (+0.863 %, tolerance 0.08 %)
+  [fail     ] val_bpb_within_tolerance: val_bpb 1.1397329521616977 vs 1.0820979911750286 (computed by ar_score.py; tolerance 0.0015; reported by train.py: 1.139908 vs 1.082089)
+  speedup_steady_state: 1.032777259942215
+  speedup_end_to_end: 0.9776967315527182
+  faster_than_noise: False
+  steady_state_s_per_update: baseline 0.9056654296875  candidate 0.8769223188920454
+  reported_steady_state_s_per_update: baseline 0.9056788292798129  candidate 0.8769350651538733
+  elapsed_total_s: baseline 385.1963846683502  candidate 393.9835045337677
+  startup_overhead_s: baseline 34.4529292263031  candidate 41.424555351777514
+  untimed_s: baseline 86.35737133026123  candidate 104.62454867362976
+  val_bpb: baseline 1.0819389610645798  candidate 1.1394122625782248
+  reported_val_bpb: baseline 1.081928  candidate 1.139623

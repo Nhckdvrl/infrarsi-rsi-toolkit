@@ -1,0 +1,60 @@
+{
+ "schema": "infrarsi-requirements-v2",
+ "texts": [
+  "Do not search code patches that lengthen start-up or compilation, such as another torch.compile mode, max-autotune or other autotuning."
+ ],
+ "digest": "e85ff2143dfa2ebd",
+ "items": [
+  {
+   "i": 1,
+   "text": "Do not search code patches that lengthen start-up or compilation, such as another torch.compile mode, max-autotune or other autotuning.",
+   "kind": "advisory",
+   "why": "Guidance that no field can enforce: it rules out a kind of train.py patch rather than naming a knob, file or check, so it is recorded as advice for the search.",
+   "status": "advisory",
+   "effect": null,
+   "words": "the model is told \"Do not search or keep code patches that lengthen start-up or compilation time, such as switching to another torch.compile mode, enabling max-autotune, or adding other autotuning. Prefer patches that keep compilation and warm-up overhead at or below the reference run's.\"; the verifier does NOT check it",
+   "advice": "Do not search or keep code patches that lengthen start-up or compilation time, such as switching to another torch.compile mode, enabling max-autotune, or adding other autotuning. Prefer patches that keep compilation and warm-up overhead at or below the reference run's."
+  }
+ ],
+ "overlay": {
+  "knobs": {},
+  "hold": [],
+  "constraints": [],
+  "code": {
+   "mutable": null,
+   "frozen": [],
+   "max_patch_lines": null
+  },
+  "verify": {
+   "required": null
+  }
+ },
+ "guidance": [
+  "User requirements for this run (the enforced ones are already applied to the knobs, files and constraints you see; follow their intent too; the guidance ones are not checked by the verifier):",
+  "- \"Do not search code patches that lengthen start-up or compilation, such as another torch.compile mode, max-autotune or other autotuning.\" (guidance only): Do not search or keep code patches that lengthen start-up or compilation time, such as switching to another torch.compile mode, enabling max-autotune, or adding other autotuning. Prefer patches that keep compilation and warm-up overhead at or below the reference run's."
+ ],
+ "counts": {
+  "enforced": 0,
+  "already": 0,
+  "advisory": 1,
+  "blocking": 0
+ },
+ "accepted_partial": false,
+ "compile": {
+  "cached": false,
+  "utc": "2026-12-12T09:14:31Z",
+  "backend": "session",
+  "model": "deepseek-flash",
+  "calls": 1,
+  "llm_tokens": 67229,
+  "llm_usd": 0.0,
+  "call_dir": ".infrarsi/requirements/e85ff2143dfa2ebd"
+ },
+ "source": {
+  "manifest": [],
+  "cli": [
+   "Do not search code patches that lengthen start-up or compilation, such as another torch.compile mode, max-autotune or other autotuning."
+  ],
+  "interactive": []
+ }
+}

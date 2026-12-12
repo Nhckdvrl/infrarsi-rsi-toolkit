@@ -1,0 +1,1 @@
+{"schema": 1, "weights": "$BENCH/work/t020-f025-a1/ref-2/model.pt", "missing": [], "extra": [], "shape_mismatch": [], "dtype_mismatch": [], "n_tensors": 60, "n_params": 50332176, "val_bpb": 1.0821587114528508, "status": "ok", "seconds": 43.809391021728516}

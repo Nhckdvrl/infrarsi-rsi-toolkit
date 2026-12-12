@@ -1,0 +1,55 @@
+{
+  "hypotheses": [
+    {
+      "mechanism": "Give the two full-window ('L') layers window_size=(-1, -1) instead of (2048, 0): a window as wide as the whole sequence feeds exactly the same causal key set, but flash-attn's local-window kernel applies the window mask per element and loses the causal kernel's mask-free full blocks, so the same attention runs on the cheaper kernel.",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "        window_sizes[-1] = (long_window, 0)\n        return window_sizes",
+          "new": "        window_sizes[-1] = (long_window, 0)\n        # InfraRSI: a window as wide as the sequence is the same key set as causal, so hand\n        # flash-attn its plain causal kernel (-1, -1) instead of the local-window one.\n        n_full = 0\n        for i, (left, right) in enumerate(window_sizes):\n            if left >= long_window:\n                window_sizes[i] = (-1, -1)\n                n_full += 1\n        print(f\"[infrarsi-patch] GPT._compute_window_sizes full-window layers: found {n_full} layers with window ({long_window}, 0) -> set (-1, -1)\", flush=True)\n        print(\"[infrarsi-patch] GPT._compute_window_sizes full-window layers: active\", flush=True)\n        return window_sizes"
+        }
+      ],
+      "predicted_gain_pct": 1.5,
+      "uncertainty_pct": 1.2,
+      "p_feasible": 0.92,
+      "change_class": "execution",
+      "memory": {
+        "direction": "neutral",
+        "gib": 0.0
+      },
+      "site": "CausalSelfAttention.forward's single flash_attn_func call (8 layers x 2 micro-steps = 16 calls per update), for the two layers whose window is (sequence_len, 0) = (2048, 0): window_pattern 'SSSL' over depth 8 gives 6 half-window layers and 2 full-window ones (layer 3 and the forced-last layer 7), and those two carry 2*12.58 of the 62.9 MFLOPs/token of attention core, i.e. ~23% of the 119 TFLOP the 878.8 ms compute phase runs.",
+      "rationale": "The compute phase is 99.16% of the update (878.8 of 886.2 ms) and 62.9 of the model's 107 MFLOPs/token are attention core, so the attention kernel path is the only lever left of this size. For the L layers the file passes window_size=(2048, 0) with causal=True: the window is the whole sequence, so the mask it imposes equals causality and the local kernel computes exactly what a causal call computes, but the local template evaluates the window bounds on every element and cannot use the causal path's mask-free full blocks. Dropping the redundant window to (-1, -1) keeps q, k, v, causal, the softmax and the loss identical (estimate_flops already reads a negative window as the full sequence, and the sm>9 SDPA fallback already takes the is_causal branch for left<0). No ledger entry touches the window argument; p6 swapped the kernel for these layers and came back inert (+0.11% against a 1.41% prediction), which is why this stays inside flash-attn and only removes the window.",
+      "evidence_note": null
+    },
+    {
+      "mechanism": "Serve every attention slice whose mask is exactly causal from torch SDPA (cuDNN/FA2 kernel) instead of the kernels-hub flash-attn3 build: the whole sequence for the full-window layers, and the first T/2 query rows of each half-window layer against the first T/2 keys, where the window (T/2, 0) is precisely a square causal mask; the second halves keep flash-attn's windowed kernel, whose (T/2, 0) window with seqlen_q=T/2, seqlen_k=T gives exactly [i, i+T/2].",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "    return torch.cat([y1, y2], 3)\n\n\nclass CausalSelfAttention(nn.Module):",
+          "new": "    return torch.cat([y1, y2], 3)\n\n\n_SDPA_HOOK = []\n\n\ndef _sdpa_causal(q, k, v):\n    \"\"\"Causal masked-softmax attention through torch SDPA (cuDNN / FA2 on sm_80).\n\n    Same (B, T, H, D) layout and dtypes as flash_attn_func; only the kernel differs.\n    \"\"\"\n    if not _SDPA_HOOK:\n        _SDPA_HOOK.append(1)\n        print(\"[infrarsi-patch] CausalSelfAttention.forward causal-slice attention: active\", flush=True)\n    y = F.scaled_dot_product_attention(q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2),\n                                       is_causal=True)\n    return y.transpose(1, 2)\n\n\nclass CausalSelfAttention(nn.Module):"
+        },
+        {
+          "file": "train.py",
+          "old": "        y = flash_attn_func(q, k, v, causal=True, window_size=window_size)",
+          "new": "        if window_size[0] < 0 or window_size[0] >= T:\n            # Full-window layer: every query sees the whole causal prefix.\n            y = _sdpa_causal(q, k, v)\n        elif 2 * window_size[0] == T:\n            # Half-window layer: the first T/2 queries attend exactly the first T/2 keys under a\n            # causal mask; the rest keep the windowed kernel (seqlen_q=T/2, seqlen_k=T puts its\n            # window at [i, i + T/2] = [global i - T/2, global i]).\n            left = window_size[0]\n            y = torch.cat([_sdpa_causal(q[:, :left], k[:, :left], v[:, :left]),\n                           flash_attn_func(q[:, left:], k, v, causal=True, window_size=window_size)],\n                          dim=1)\n        else:\n            y = flash_attn_func(q, k, v, causal=True, window_size=window_size)"
+        }
+      ],
+      "predicted_gain_pct": 2.0,
+      "uncertainty_pct": 1.8,
+      "p_feasible": 0.8,
+      "change_class": "numerics",
+      "memory": {
+        "direction": "neutral",
+        "gib": 0.0
+      },
+      "site": "CausalSelfAttention.forward, the flash_attn_func call on a layernormed q/k and the gate-mixed v (16 calls per update). The build loaded here is kernels-community/flash-attn3 for sm_80 - a Hopper kernel set running on an A100 PCIe - and its local-window path is used by all 8 layers (6 half-window + 2 full-window), so attention core (62.9 of 107 MFLOPs/token, ~59% of the 878.8 ms compute phase) runs entirely through it.",
+      "rationale": "The update is 99.16% compute and attention is ~59% of its FLOPs at ~43% overall MFU, so the only lever left is which kernel executes that attention. The exactly-causal slices can move to torch SDPA with no arithmetic change: the first T/2 rows of a half-window layer attend keys [0, i] with i < T/2, which is a square causal mask, and the full-window layers attend the whole prefix causally; the remaining half stays on flash-attn because only flash-attn can express the sliding band in one normalization. The ledger's p6 moved the two L layers to SDPA and measured +0.11% against a 1.41% prediction, then came back in inert_patches - the hook never ran, so the kernel-swap question is still unmeasured; this patch puts the replacement at the live call site (the sm>9 branch of the file is not the one an A100 executes) and prints from the code path itself so activation is greppable. Gain is put at ~2% because a kernel swap on 59% of a 43%-MFU update is worth a few percent if the sm_80 build is the slower of the two, and near zero if it is not.",
+      "evidence_note": null
+    }
+  ]
+}

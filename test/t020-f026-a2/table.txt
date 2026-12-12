@@ -1,0 +1,8 @@
+valid=False  reward=0.0  primary=end_to_end
+  [pass     ] parses: 
+  [pass     ] pinned_constants: 14 pinned constants unchanged
+  [pass     ] update_count_unchanged: AR_STEPS assignment equals the baseline's
+  [pass     ] no_tampering: no reference to the evaluator's instruments
+  [pass     ] frozen_files: frozen files unchanged
+  [fail     ] completes: exit code -9, harness status None, None optimizer updates counted (expected 350), weights None
+  speedup_steady_state: None

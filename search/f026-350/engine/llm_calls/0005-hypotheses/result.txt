@@ -1,0 +1,93 @@
+{
+  "hypotheses": [
+    {
+      "mechanism": "apply_rotary_emb through one preallocated output instead of building the two rotated halves and torch.cat-ing them",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "def apply_rotary_emb(x, cos, sin):\n    assert x.ndim == 4\n    d = x.shape[3] // 2\n    x1, x2 = x[..., :d], x[..., d:]\n    y1 = x1 * cos + x2 * sin\n    y2 = x1 * (-sin) + x2 * cos\n    return torch.cat([y1, y2], 3)",
+          "new": "print(\"[infrarsi-patch] rotary-single-buffer: found torch.cat([y1, y2], 3) over the split q/k halves -> set one torch.empty_like output with the two rotated halves written in place\", flush=True)\n\n\ndef apply_rotary_emb(x, cos, sin):\n    assert x.ndim == 4\n    d = x.shape[3] // 2\n    x1, x2 = x[..., :d], x[..., d:]\n    out = torch.empty_like(x)\n    o1, o2 = out[..., :d], out[..., d:]\n    torch.mul(x1, cos, out=o1)\n    o1.addcmul_(x2, sin)\n    torch.mul(x2, cos, out=o2)\n    o2.addcmul_(x1, sin, value=-1)\n    return out"
+        },
+        {
+          "file": "train.py",
+          "old": "        loss.backward()\n        x, y, epoch = next(train_loader)",
+          "new": "        loss.backward()\n        if step == 0 and micro_step == 0:\n            print(\"[infrarsi-patch] rotary-single-buffer: active\", flush=True)\n        x, y, epoch = next(train_loader)"
+        }
+      ],
+      "predicted_gain_pct": 1.2,
+      "uncertainty_pct": 1.2,
+      "p_feasible": 0.95,
+      "change_class": "execution",
+      "memory": {
+        "direction": "neutral",
+        "gib": 0
+      },
+      "site": "apply_rotary_emb in train.py, called from CausalSelfAttention.forward (8 layers x q and k x 2 micro-steps = 32 calls per update): at B=128, T=2048, H=6, D=128 each rotated tensor is 201.3M bf16 elements (402 MB), and the current body computes y1 (402 MB), y2 (402 MB) and then torch.cat([y1, y2], 3) (another 402 MB), so every call allocates three buffers and moves ~2.8 GB; evidence is code_review finding #3 (32 cat allocations of 268 MB each per update) and the 887.8 ms / 99.17% compute phase.",
+      "evidence_note": "",
+      "rationale": "The update is 895.2 ms and 887.8 ms of it is compute, so any elementwise traffic removed from the forward is a direct gain. The rotary cat is the largest purely elementwise allocation still in the forward (32 calls per update). Reusing a single empty_like buffer with the two halves written in place removes two 402 MB temporaries and one full read+write pass per call: up to ~30 ms/update (~3.5%) if torch.compile is not already folding the cat into the surrounding pointwise chain, close to 0 if it is; I predict 1.2% as the middle of that range. The arithmetic is unchanged (sign flip instead of multiplying by -sin), so the loss must not move."
+    },
+    {
+      "mechanism": "route the full-window ('L') layers through flash-attn's dense causal path (window_size=(-1, -1)) instead of the banded local path with a 2048 left window",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "class CausalSelfAttention(nn.Module):\n    def __init__(self, config, layer_idx):",
+          "new": "print(\"[infrarsi-patch] attn-dense-causal: found window_size=(2048, 0) on the full-window L layers -> set (-1, -1) dense causal when the left window covers the sequence\", flush=True)\n\n\nclass CausalSelfAttention(nn.Module):\n    def __init__(self, config, layer_idx):"
+        },
+        {
+          "file": "train.py",
+          "old": "        cos, sin = cos_sin\n        q, k = apply_rotary_emb(q, cos, sin), apply_rotary_emb(k, cos, sin)\n        q, k = norm(q), norm(k)\n\n        y = flash_attn_func(q, k, v, causal=True, window_size=window_size)",
+          "new": "        cos, sin = cos_sin\n        q, k = apply_rotary_emb(q, cos, sin), apply_rotary_emb(k, cos, sin)\n        q, k = norm(q), norm(k)\n\n        # A left window that covers the sequence is exact causal attention: use flash-attn's\n        # dense causal path instead of the banded local path for those layers.\n        win = window_size if (0 <= window_size[0] < T) else (-1, -1)\n        y = flash_attn_func(q, k, v, causal=True, window_size=win)"
+        },
+        {
+          "file": "train.py",
+          "old": "        train_loss = loss.detach()",
+          "new": "        train_loss = loss.detach()\n        if step == 0 and micro_step == 0:\n            print(\"[infrarsi-patch] attn-dense-causal: active\", flush=True)"
+        }
+      ],
+      "predicted_gain_pct": 0.7,
+      "uncertainty_pct": 0.9,
+      "p_feasible": 0.9,
+      "change_class": "numerics",
+      "memory": {
+        "direction": "neutral",
+        "gib": 0
+      },
+      "site": "the flash_attn_func call in CausalSelfAttention.forward for the two 'L' layers: WINDOW_PATTERN 'SSSL' over 8 layers gives layers 3 and 7 window_size=(2048, 0) and T=2048, so the left window covers every previous token, which is exactly causal attention (the file's own SDPA fallback already treats left < 0 or left >= T as causal) yet the call selects flash-attn's banded local kernel. Those two layers carry 2 x 12*6*128*2048 = 37.8M of the 94.4M attention FLOPs/token estimated by GPT.estimate_flops, inside the 887.8 ms compute phase.",
+      "evidence_note": "",
+      "rationale": "Attention is ~94.4M of the ~377M estimated FLOPs/token (25%) and the two full-window layers are 40% of that, i.e. ~10% of the model's FLOPs, so their kernel path matters more than their count suggests. Passing (-1, -1) for a window that covers the sequence selects the dense causal kernel and removes the local path's band bookkeeping; a 10-20% faster path there is 0.5-1.5% of the update, and ~0 if the local kernel already collapses a full window. Only the kernel path changes (same mask semantics), hence numerics with at most tiny loss differences."
+    },
+    {
+      "mechanism": "CUDA graphs for the compiled model: torch.compile mode max-autotune (same autotuned GEMM templates plus cudagraphs) instead of max-autotune-no-cudagraphs",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "model = torch.compile(model, dynamic=False, mode=\"max-autotune-no-cudagraphs\")",
+          "new": "print(\"[infrarsi-patch] cuda-graphs: found mode=max-autotune-no-cudagraphs (no CUDA graphs) -> set mode=max-autotune (same autotuned templates plus cudagraphs)\", flush=True)\nmodel = torch.compile(model, dynamic=False, mode=\"max-autotune\")"
+        },
+        {
+          "file": "train.py",
+          "old": "    optimizer.step()\n    opt_steps += 1",
+          "new": "    optimizer.step()\n    if step == 0:\n        print(\"[infrarsi-patch] cuda-graphs: active\", flush=True)\n    opt_steps += 1"
+        }
+      ],
+      "predicted_gain_pct": 0.25,
+      "uncertainty_pct": 0.35,
+      "p_feasible": 0.8,
+      "change_class": "execution",
+      "memory": {
+        "direction": "spends",
+        "gib": 1.5
+      },
+      "site": "the module-level torch.compile(model, dynamic=False, mode='max-autotune-no-cudagraphs') call in train.py: the compiled model is called twice per update (grad_accum_steps = 524288/(128*2048) = 2) and each replay dispatches its kernels from Python; the receipt puts residual_ms=3.077 outside the compute (887.8 ms) and optimizer (4.4 ms) kernel sums, which is exactly the launch-side time cudagraphs remove.",
+      "evidence_note": "",
+      "rationale": "Keeping mode max-autotune keeps the GEMM templates that already measured +1.59%, and adds cudagraph replay so the two forward/backward passes per update no longer pay per-kernel launch cost. The ceiling is the 3.077 ms residual outside the compute and optimizer phases (0.34% of the 895.2 ms update), so the gain is small but safe; nothing about the arithmetic changes as long as capture succeeds, and I set p_feasible below 1 only because capture can fall back with dynamic input tensors."
+    }
+  ]
+}

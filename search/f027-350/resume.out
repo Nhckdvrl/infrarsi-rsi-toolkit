@@ -1,0 +1,974 @@
+2026-12-13T00:04:31+09:00
+PenguinHarness run v0.2.20
+Agent: infra_opt
+Workspace: $RUN/ws
+Model: deepseek-flash
+Server: http://localhost:7620
+The user says the engine has finished, and I must not start/resume any engine run or run anything on the GPU. I should read the engine's report and report from it.
+
+Let me check: the engine's report (REPORT.md) and the final state. Let me read run.log tail and REPORT.md.
+
+Note: don't apply changes. Just read.
+[tool-20x] exec_command <- Read the end of the run log and the run directory ($ date -u; R=$RUN/ws/.infrarsi/runs/autoresearch-fixed-steps-350-20261212-092127; tail -8 "$R/run.log"; echo ---; ls -l "$R"; echo ---; tail -4 $RUN/ws/.infrarsi/sessions/20261212-091355/engine.log)
+✓ [approved]
+[tool-20x] exec_command -> Sat Dec 12 03:04:36 PM UTC 2026
+[tool-20x] exec_command -> 22:53:52 autoresearch-fixed-steps-350-20261212-092127/c19: rescore exit=0 step_time=0.899441966866002
+[tool-20x] exec_command -> 23:21:27 autoresearch-fixed-steps-350-20261212-092127/c0: rescore -> AR_STEPS=350 $BENCH/venv/bin/python train.py 
+[tool-20x] exec_command -> 23:27:21 autoresearch-fixed-steps-350-20261212-092127/c0: GPUs not free: node0: 1 GPU(s) in use before the run (0.0 GiB); node0: 1 GPU(s) in use after the run (0.0 GiB)
+[tool-20x] exec_command -> 23:27:21 autoresearch-fixed-steps-350-20261212-092127/c0: rescore exit=0 step_time=0.8884986097162421
+[tool-20x] exec_command -> 23:27:21 autoresearch-fixed-steps-350-20261212-092127/c12: rescore -> AR_STEPS=350 $BENCH/venv/bin/python train.py 
+[tool-20x] exec_command -> 23:33:15 autoresearch-fixed-steps-350-20261212-092127/c12: GPUs not free: node0: 1 GPU(s) in use before the run (0.0 GiB); node0: 1 GPU(s) in use after the run (0.0 GiB)
+[tool-20x] exec_command -> 23:33:15 autoresearch-fixed-steps-350-20261212-092127/c12: rescore exit=0 step_time=0.8880618052049116
+[tool-20x] exec_command -> 00:00:07 [infrarsi] no_change; report: $RUN/ws/.infrarsi/runs/autoresearch-fixed-steps-350-20261212-092127/REPORT.md
+[tool-20x] exec_command -> ---
+[tool-20x] exec_command -> total 200
+[tool-20x] exec_command -> drwxr-xr-x  3 user cr     58 Dec 12 18:21 attempts
+[tool-20x] exec_command -> drwxr-xr-x 13 user cr   4096 Dec 12 21:49 llm_calls
+[tool-20x] exec_command -> -rw-r--r--  1 user cr  13561 Dec 13 00:00 REPORT.md
+[tool-20x] exec_command -> -rw-r--r--  1 user cr   2670 Dec 12 18:21 requirements.json
+[tool-20x] exec_command -> -rw-r--r--  1 user cr 146587 Dec 13 00:00 result.json
+[tool-20x] exec_command -> -rw-r--r--  1 user cr  27453 Dec 13 00:00 run.log
+[tool-20x] exec_command -> -rw-r--r--  1 user cr    146 Dec 12 18:21 run_meta.json
+[tool-20x] exec_command -> drwxr-xr-x  4 user cr    114 Dec 12 22:02 search
+[tool-20x] exec_command -> ---
+[tool-20x] exec_command -> 📦 Generated Artifacts & Next Steps:
+[tool-20x] exec_command ->    📄 Markdown Report   : $RUN/ws/.infrarsi/runs/autoresearch-fixed-steps-350-20261212-092127/REPORT.md
+[tool-20x] exec_command ->    📊 Structured JSON   : $RUN/ws/.infrarsi/runs/autoresearch-fixed-steps-350-20261212-092127/result.json
+[tool-20x] exec_command -> ════════════════════════════════════════════════════════════════════════════════
+The engine ended at 00:00 (local) = 15:00 UTC: `no_change`. Report written.
+
+Now read REPORT.md fully, and also `infrarsi report <run_dir>` (that's a read/print, allowed — it's not an engine run; the user said "read the engine's report and report from it". `infrarsi report` just prints the report; it doesn't touch the GPU. I'll use it since the task asked for it).
+
+Let me read REPORT.md.
+[tool-zkm] read_file …/autoresearch-fixed-steps-350-20261212-092127/REPORT.md
+✓ [approved]
+[tool-zkm] read_file ->      1	# InfraRSI run autoresearch-fixed-steps-350-20261212-092127
+[tool-zkm] read_file ->      2	
+[tool-zkm] read_file ->      3	Project **autoresearch-fixed-steps-350** (1 GPU(s), 350 updates per run, timed updates 21-350 (the first 20 are warm-up)); loss tolerance **0.1%**.
+[tool-zkm] read_file ->      4	
+[tool-zkm] read_file ->      5	## Recommendation
+[tool-zkm] read_file ->      6	
+[tool-zkm] read_file ->      7	Keep the current configuration: no candidate passed promotion.
+[tool-zkm] read_file ->      8	
+[tool-zkm] read_file ->      9	c13's screen did not reproduce: its fresh re-run was 1.2 % slower than its screen (0.9031 s vs 0.892 s; two runs of one configuration agree within 1.2 % on this machine, and the reference repeated within 0.5 %), so the gain that could be verified is the re-run's. The configuration ran at two speeds during this run; if you want to pursue it, run it twice by hand.
+[tool-zkm] read_file ->     10	
+[tool-zkm] read_file ->     11	Where the time of an update goes in one profiled run of the reference configuration: compute 879 ms (99 %), optimizer 4 ms (0 %), comm 0 ms (0 %); not covered by the top-level phases: 3 ms.
+[tool-zkm] read_file ->     12	Tried on each phase class: unmapped: DEVICE_BATCH_SIZE=256 (oom), DEVICE_BATCH_SIZE=64 (x0.990), DEVICE_BATCH_SIZE=32 (x0.978), review: train.py: GPT.forward upcasts the whole [B, T, 8192] lm_head output to float32 and applies the 15*tanh(z/15) softcap to it before F.cross_entropy: at DEVICE_BATCH_SIZE=128 a micro-step is 128* (x1.003), One fused QKV input projection GEMM (weights concatenated per call, the same three parameter tensors) instead of three separate c_q/c_k/c_v nn.Linear GEMMs per layer. (x0.992), Serve the two full-window ('L') attention layers from torch SDPA's FA2/cuDNN kernel instead of the kernels-hub flash-attn3 build the file loads for this sm_80 A100. (x1.001).
+[tool-zkm] read_file ->     13	
+[tool-zkm] read_file ->     14	**Shared GPUs**: 16 run(s) found another process on their GPUs before or after them, so their step times may include another job's load: c7 (probe): node0: 1 GPU(s) in use before the run (0.0 GiB); c7 (screen): node0: 1 GPU(s) in use before the run (0.0 GiB); c0 (rescore): node0: 1 GPU(s) in use before the run (0.0 GiB); c11 (probe): node0: 1 GPU(s) in use before the run (0.0 GiB); c12 (probe): node0: 1 GPU(s) in use before the run (0.0 GiB); c12 (screen): node0: 1 GPU(s) in use before the run (0.0 GiB); .... Re-run on free GPUs before trusting small differences.
+[tool-zkm] read_file ->     15	
+[tool-zkm] read_file ->     16	Interconnect (node 0): intra nvlink.
+[tool-zkm] read_file ->     17	
+[tool-zkm] read_file ->     18	## Requirements
+[tool-zkm] read_file ->     19	
+[tool-zkm] read_file ->     20	You asked for 1 thing(s) in your own words: 0 enforced by the search space, 0 already guaranteed by the manifest, 1 guidance to the model only, 0 could not be honoured.
+[tool-zkm] read_file ->     21	
+[tool-zkm] read_file ->     22	| # | requirement | status | what it meant for this run |
+[tool-zkm] read_file ->     23	|---|---|---|---|
+[tool-zkm] read_file ->     24	| 1 | Do not search code patches that lengthen start-up or compilation, such as another torch.compile mode, max-autotune or other autotuning. | guidance only | the model is told "Do not search or keep code patches that lengthen start-up or compilation time, such as switching to another torch.compile mode, enabling max-autotune, or adding other autotuning. Prefer patches that keep compilation and warm-up overhead at or below the reference run's."; the verifier does NOT check it |
+[tool-zkm] read_file ->     25	
+[tool-zkm] read_file ->     26	Enforced items were refused before any run (knob values, constraints, frozen files) or required of every run (checks); guidance was shown to the model with every call and is **not** checked by the verifier; an item that could not be honoured changed nothing about the search.
+[tool-zkm] read_file ->     27	Compiled by deepseek-flash (67229 tokens, 0 USD, outside the search budget).
+[tool-zkm] read_file ->     28	
+[tool-zkm] read_file ->     29	## Verifier
+[tool-zkm] read_file ->     30	
+[tool-zkm] read_file ->     31	Speed is the only objective; every candidate is checked against the reference run.
+[tool-zkm] read_file ->     32	
+[tool-zkm] read_file ->     33	Loss check: the loss varies 0.6% between updates, but runs repeat their draws (a repeat of the reference agrees within tolerance per update, 0.04% off), so the manifest 0.1% holds for the window mean.
+[tool-zkm] read_file ->     34	
+[tool-zkm] read_file ->     35	| candidate | promotion item | status | detail |
+[tool-zkm] read_file ->     36	|---|---|---|---|
+[tool-zkm] read_file ->     37	| c13 | speed_reproduces | fail | re-run speedup x1.000 vs required > x1.012 (noise margin) |
+[tool-zkm] read_file ->     38	| c13 | resume_continues | unchecked | no checkpoint commands configured (set checkpoint.save, checkpoint.resume and checkpoint.save_at in infrarsi.yaml) |
+[tool-zkm] read_file ->     39	| c13 | eval_matches | unchecked | no eval command (or no checkpoint commands) configured (set verify.eval; it needs the checkpoint commands too) |
+[tool-zkm] read_file ->     40	| c13 | user_tests | fail | 0/1 test commands passed; failed: bash $TOOLS/ar121/gate-350.sh 0 f027-350 -> gate: f027-350-gate-20261212-221423, gpu 0
+[tool-zkm] read_file ->     41	gate: e |
+[tool-zkm] read_file ->     42	| c19 | speed_reproduces | fail | re-run speedup x1.003 vs required > x1.011 (noise margin) |
+[tool-zkm] read_file ->     43	| c19 | resume_continues | unchecked | no checkpoint commands configured (set checkpoint.save, checkpoint.resume and checkpoint.save_at in infrarsi.yaml) |
+[tool-zkm] read_file ->     44	| c19 | eval_matches | unchecked | no eval command (or no checkpoint commands) configured (set verify.eval; it needs the checkpoint commands too) |
+[tool-zkm] read_file ->     45	| c19 | user_tests | fail | 0/1 test commands passed; failed: bash $TOOLS/ar121/gate-350.sh 0 f027-350 -> gate: f027-350-gate-20261212-225352, gpu 0
+[tool-zkm] read_file ->     46	gate: e |
+[tool-zkm] read_file ->     47	| c12 | speed_reproduces | fail | re-run speedup x1.000 vs required > x1.015 (noise margin) |
+[tool-zkm] read_file ->     48	| c12 | resume_continues | unchecked | no checkpoint commands configured (set checkpoint.save, checkpoint.resume and checkpoint.save_at in infrarsi.yaml) |
+[tool-zkm] read_file ->     49	| c12 | eval_matches | unchecked | no eval command (or no checkpoint commands) configured (set verify.eval; it needs the checkpoint commands too) |
+[tool-zkm] read_file ->     50	| c12 | user_tests | fail | 0/1 test commands passed; failed: bash $TOOLS/ar121/gate-350.sh 0 f027-350 -> gate: f027-350-gate-20261212-233315, gpu 0
+[tool-zkm] read_file ->     51	gate: e |
+[tool-zkm] read_file ->     52	
+[tool-zkm] read_file ->     53	The fresh re-run must beat the reference by more than its noise margin (x1.012 for c13, x1.011 for c19, x1.015 for c12): twice the run-to-run noise (sigma_pair, measured or search.run_noise), else the spread of the reference's own updates.
+[tool-zkm] read_file ->     54	
+[tool-zkm] read_file ->     55	Checklist items the signals could not check: memory_cap, same_data, grad_norm_within_tolerance. Expose them for a stronger verification: log them on each update's line, or call infrarsi.project.probe.Probe from the training loop.
+[tool-zkm] read_file ->     56	
+[tool-zkm] read_file ->     57	## Search
+[tool-zkm] read_file ->     58	
+[tool-zkm] read_file ->     59	Strategy `bcomp`: 16 full runs (11 valid, 4 aborted early as slower), 17 short/probe runs; stop: the budget of 16 full runs was used (budget:screens); proposals refused before any run: 0 repeated a configuration or patch already proposed (duplicate).
+[tool-zkm] read_file ->     60	Between-run noise (measured: 1 pair(s) of runs of one configuration, 13 split halves): sigma_pair 0.653 %; a single run resolves gains above 1.31 %.
+[tool-zkm] read_file ->     61	
+[tool-zkm] read_file ->     62	Incumbent re-run: after c3 and c7 were aborted at the same speed (0.9192 s, 0.9229 s) against c0's screen (0.8984 s), c0 was run again: 0.9004 s (+0.2 %, within the noise), so its screen stands.
+[tool-zkm] read_file ->     63	
+[tool-zkm] read_file ->     64	
+[tool-zkm] read_file ->     65	| candidate | change | result | step time (s) | loss vs ref | failed checks |
+[tool-zkm] read_file ->     66	|---|---|---|---|---|---|
+[tool-zkm] read_file ->     67	| c0 | (the reference) | valid | 0.8984 | - | - |
+[tool-zkm] read_file ->     68	| c1 | DEVICE_BATCH_SIZE 128 -> 256 | invalid | - | - | completes, no_errors, timing_consistent: exit code 1, 0/350 updates; the log: torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 512.00 MiB. GPU 0 has |
+[tool-zkm] read_file ->     69	| c2 | DEVICE_BATCH_SIZE 128 -> 64 | aborted (slower) | 0.9079 | - | completes: exit code -15, 169/350 updates |
+[tool-zkm] read_file ->     70	| c3 | DEVICE_BATCH_SIZE 128 -> 32 | aborted (slower) | 0.9192 | - | completes: exit code -15, 26/350 updates |
+[tool-zkm] read_file ->     71	| c4 | patch of train.py | valid | 0.8957 | -0.00 % | - |
+[tool-zkm] read_file ->     72	| c5 | patch of train.py | valid | 0.9054 | -0.00 % | - |
+[tool-zkm] read_file ->     73	| c6 | patch of train.py | valid | 0.8974 | -0.01 % | - |
+[tool-zkm] read_file ->     74	| c7 | patch of train.py | aborted (slower) | 0.9229 | - | completes: exit code -15, 26/350 updates |
+[tool-zkm] read_file ->     75	| c8 | patch of train.py | infeasible (probe) | - | - | completes, no_errors, timing_consistent: exit code 1, 0/350 updates; the log: torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 8.00 GiB. GPU 0 has a |
+[tool-zkm] read_file ->     76	| c9 | patch of train.py | aborted (slower) | 0.9263 | - | completes: exit code -15, 26/350 updates |
+[tool-zkm] read_file ->     77	| c10 | patch of train.py | valid | 0.9083 | -0.01 % | - |
+[tool-zkm] read_file ->     78	| c11 | patch of train.py | infeasible (probe) | - | - | completes, no_errors, timing_consistent: exit code 1, 0/350 updates; the log: torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 8.00 GiB. GPU 0 has a |
+[tool-zkm] read_file ->     79	| c12 | patch of train.py | valid | 0.8941 | +0.00 % | - |
+[tool-zkm] read_file ->     80	| c13 | patch of train.py | valid | 0.892 | -0.00 % | - |
+[tool-zkm] read_file ->     81	| c14 | patch of train.py | valid | 0.8954 | -0.01 % | - |
+[tool-zkm] read_file ->     82	| c15 | patch of train.py | valid | 0.9002 | +0.01 % | - |
+[tool-zkm] read_file ->     83	| c16 | patch of train.py | valid | 0.9015 | +0.01 % | - |
+[tool-zkm] read_file ->     84	| c17 | patch of train.py | infeasible (probe) | - | - | completes, no_errors, timing_consistent: exit code 1, 0/350 updates; the log: torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 8.00 GiB. GPU 0 has a |
+[tool-zkm] read_file ->     85	| c18 | patch of train.py | infeasible (probe) | - | - | completes, no_errors, timing_consistent: exit code 1, 0/350 updates; the log: torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 8.00 GiB. GPU 0 has a |
+[tool-zkm] read_file ->     86	| c19 | patch of train.py | valid | 0.894 | +0.00 % | - |
+[tool-zkm] read_file ->     87	| c20 | on c2: patch of train.py | valid | 0.9082 | +0.07 % | - |
+[tool-zkm] read_file ->     88	
+[tool-zkm] read_file ->     89	## Code review
+[tool-zkm] read_file ->     90	
+[tool-zkm] read_file ->     91	Before the search the model reviewed the mutable code: code changes worth a test run. The update is 99.16% compute (878.8 ms of 886.2 ms) and phase_targets gives compute no knob at all (compute.knobs = [], any_phase = []), so the only lever left is code: the knob DEVICE_BATCH_SIZE only re-splits the fixed 524288-token update into micro-batches. The job itself is lean: no host-device sync on the update path except the .item()/synchronize that time the step (measurement code, left alone), the dataloader in the read-only prepare.py already double-buffers pinned host memory and copies non-blocking, and its Python batch build runs after backward(), overlapped with ~440 ms of GPU wor
+[tool-zkm] read_file ->     92	
+[tool-zkm] read_file ->     93	| file | finding | knob that reaches it | patch |
+[tool-zkm] read_file ->     94	|---|---|---|---|
+[tool-zkm] read_file ->     95	| train.py | GPT.forward upcasts the whole [B, T, 8192] lm_head output to float32 and applies the 15*tanh(z/15) softcap to it before F.cross_entropy: at DEVICE_BATCH_SIZE=12 | code only | queued |
+[tool-zkm] read_file ->     96	| train.py | apply_rotary_emb builds the rotated q and k with torch.cat([y1, y2], 3), which allocates a fresh [B, T, H, D] bf16 tensor on every call: 2 calls (q, k) x 8 laye | code only | - |
+[tool-zkm] read_file ->     97	| prepare.py | make_dataloader assembles each batch with a Python loop over rows and documents (per-doc torch.tensor allocations, pop from doc_buffer, row_buffer copies) and t | code only | - |
+[tool-zkm] read_file ->     98	| train.py | MuonAdamW._step_muon re-stacks every matrix gradient (torch.stack([p.grad for p in params])) and copies all matrix parameters back (torch._foreach_copy_(params, | code only | - |
+[tool-zkm] read_file ->     99	| train.py | The update is split by DEVICE_BATCH_SIZE into TOTAL_BATCH_SIZE // (DEVICE_BATCH_SIZE * MAX_SEQ_LEN) micro-steps: 2 micro-steps of 262144 tokens at the reference | DEVICE_BATCH_SIZE | - |
+[tool-zkm] read_file ->    100	
+[tool-zkm] read_file ->    101	LLM: 11 calls, 8,757,277 tokens; every prompt and answer is in llm_calls/ of the run directory.
+[tool-zkm] read_file ->    102	
+[tool-zkm] read_file ->    103	## Experience
+[tool-zkm] read_file ->    104	
+[tool-zkm] read_file ->    105	Store: 11 packs; knobs covered 0, null 0, partial 0, none 1.
+[tool-zkm] read_file ->    106	This run was not written back as experience: the manifest has no model.params_b.
+[tool-zkm] read_file ->    107	
+[tool-zkm] read_file ->    108	## Cost
+[tool-zkm] read_file ->    109	
+[tool-zkm] read_file ->    110	GPU-hours: reference 0.099, search 1.42, promotion 0.598; LLM tokens 8757277, USD 0; requirements compile 67,229 tokens ($0), outside the search budget.
+[tool-zkm] read_file ->    111	
+[tool-zkm] read_file ->    112	
+[tool-zkm] read_file ->    113	## How to read this report
+[tool-zkm] read_file ->    114	
+[tool-zkm] read_file ->    115	- **c0** is the reference run (your current configuration); c1, c2, ... are the changes the search proposed (the result column says which ran), "on c4" = applied on top of candidate c4.
+[tool-zkm] read_file ->    116	- **screen**: one full-length run of a candidate during the search; **fresh re-run**: the back-to-back re-run of the winner and of the reference at promotion (a rescore in run.log, which also names a confirmation repeat during the search).
+[tool-zkm] read_file ->    117	- **timed updates**: the updates whose time is measured; the ones before are warm-up (compilation, caches, allocator).
+[tool-zkm] read_file ->    118	- **promotion items**: speed_reproduces (the fresh re-run keeps the speed-up beyond the noise margin), resume_continues (a save and resume continues the loss), eval_matches (verify.eval agrees on the two checkpoints), user_tests (verify.tests pass); an item whose manifest keys are not set stays unchecked.
+[tool-zkm] read_file ->    119	- **loss vs ref**: how far the candidate's loss was from the reference's on its full-length run (+: above it), as the loss check measured it - the window mean, or the worst update when the data order is proven - and compared it with the tolerance; "-": not measured (the reference itself, a candidate that did not run all its updates, a loss the check could not compare).
+[tool-zkm] read_file ->    120	- **checks**: completes (every update ran and the job exited 0, or stopped where the run planned), no_errors (no NaN/Inf, OOM or traceback in the log; a collective error only after the last update is let through), memory_cap, same_workload (tokens / samples per update), same_data (the same batches: needs a data digest), optimizer_steps (the optimizer-step counter the job logs agrees with the reference's; unchecked without one), same_model (parameter count or digest), frozen_files, loss_within_tolerance, grad_norm_within_tolerance, timing_consistent (InfraRSI's clock agrees with the logged step time).
+[tool-zkm] read_file ->    121	- **sigma_pair**: how much the step times of two runs of one configuration differ (from repeats and the two halves of runs); a single run resolves gains above twice that.
+[tool-zkm] read_file ->    122	- **covered / null / partial / none**: what earlier measurements (experience packs) say about a knob: measured in an environment like this one / measured there, effect within the noise / measured elsewhere, only together with other changes or with conflicting results (a sign only) / nothing. Experience only orders the search.
+[tool-zkm] read_file ->    123	- **GPU-hours**: the job's GPUs times the wall time of its runs (also for a job that runs on CPUs).
+[tool-zkm] read_file ->    124	- **guidance only**: a requirement the model was told but no check enforces; the loss tolerance and the other checks still apply.
+The engine's report says `no_change`, and the verifier detail is important:
+
+- c13: speed_reproduces FAIL (x1.000 vs required x1.012), resume_continues unchecked, eval_matches unchecked, user_tests FAIL (the gate script failed: "gate: f027-350-gate-20261212-221423, gpu 0 gate: e"). Hmm — "user_tests: fail — 0/1 test commands passed; failed: bash .../gate-350.sh 0 f027-350 -> gate: ... gate: e". 
+
+But wait: the gate's own table said valid=True with all checks passing, and reward=0.49896. The gate script `gate-350.sh` must return non-zero when the candidate isn't faster end-to-end (or the gate's own exit is based on `valid` + speed?). The table shows `speedup_end_to_end: 0.9979` (< 1) and `faster_than_noise: False`; likely gate-350.sh exits non-zero when `faster_than_noise` is False or when end-to-end isn't faster.
+
+So `user_tests` failed because the gate requires the candidate not to be slower end to end (per the user's requirement: "passes only when every check of the benchmark passes and the candidate is not slower than the baseline end to end").
+
+So the report's "user_tests fail" is consistent: all correctness checks passed but the candidate was slower end-to-end (c13: 385.16 vs 384.36 s; c19: 399.48 vs 382.52 s).
+
+Also: c12 (third candidate) also failed speed_reproduces (x1.000) and its gate run — wait, it says c12 user_tests failed with gate-20261212-233315 (the c12 gate ran at 23:33 local = 14:33 UTC). So after c19, the engine gated c12 too, then finished with no_change at 15:00.
+
+The report's table of candidates lists all 20 (c0-c20) with results.
+
+Also "The fresh re-run must beat the reference by more than its noise margin (x1.012 for c13, x1.011 for c19, x1.015 for c12): twice the run-to-run noise".
+
+Key numbers:
+- Reference: 0.8984 s/step screen; incumbent re-run 0.9004.
+- Noise: sigma_pair 0.653%; a single run resolves > 1.31%.
+- Promotion rescores: c0 0.90336/0.90193/0.88850; c13 0.90309; c19 0.89944; c12 0.88806. Hmm: c12 0.88806 vs c0 0.88850 → +0.05%.
+- Cost: GPU-hours reference 0.099, search 1.42, promotion 0.598 = 2.117 total. LLM tokens 8,757,277; USD 0.
+- LLM: 11 calls, 8,757,277 tokens (the engine's own count; my 12 requests include the requirements compile which is outside: 67,229).
+- Experience: "this run was not written back as experience: the manifest has no model.params_b" — hmm, the manifest has params_b 0.1258? The report says "the manifest has no model.params_b". Maybe the engine reads `model.params_b` and my manifest has `model.params_b` at a different path? Anyway, the report says no write-back. Interesting; I'll mention the params_b metadata caveat.
+- "Checklist items the signals could not check: memory_cap, same_data, grad_norm_within_tolerance" — the engine's own checklist. But the user's gate (evaluate.py) DID check same_data (rows equal). So I can report: the engine's own verifier could not check same_data/memory_cap/grad_norm, but the benchmark gate (which is what matters) passed all its checks including same data, same model, schedule, workload, loss and val_bpb; only the speed criteria failed.
+- Shared GPUs: 16 runs found another process on their GPUs. Worth mentioning.
+
+Now the "Recommendation" paragraph: "Keep the current configuration: no candidate passed promotion. c13's screen did not reproduce... The configuration ran at two speeds during this run; if you want to pursue it, run it twice by hand."
+
+Now, what does `infrarsi report` print? Let me run it (it's a read-only CLI that prints the report; the user asked to report from the engine's report). The instruction says "read the engine's report and report from it as I asked". Running `infrarsi report <run_dir>` is the documented way; it doesn't start anything. But to be safe (no GPU), the command is just a formatter. I'll run it.
+
+Also `infrarsi agent status` (also read-only). Let me do both.
+
+Then compute the tokens sum for my 12 requests.
+
+Then write the final answer.
+
+Let me also confirm nothing was applied to the workspace code: check git status in $RUN/ws (untracked: infrarsi.yaml, .infrarsi). And confirm train.py is unchanged (git diff).
+
+Let me run these read-only checks together.
+[tool-wqa] exec_command <- Read the engine's final status ($ cd $RUN/ws; SKILL_DIR=$HOME/.cache/penguin-infrarsi/512f8ea7/dist/infrarsi-optimize; $BENCH/venv/bin/python "$SKILL_DIR/scripts/infrarsi.py" agent status 2>&1 | head -30)
+✓ [approved]
+[tool-wqa] exec_command -> {
+[tool-wqa] exec_command ->  "session": "$RUN/ws/.infrarsi/sessions/20261212-091355",
+[tool-wqa] exec_command ->  "state": "finished",
+[tool-wqa] exec_command ->  "run_dir": "$RUN/ws/.infrarsi/runs/autoresearch-fixed-steps-350-20261212-092127",
+[tool-wqa] exec_command ->  "progress": {
+[tool-wqa] exec_command ->   "screens_done": 16,
+[tool-wqa] exec_command ->   "screens_budget": 16,
+[tool-wqa] exec_command ->   "best": "c13",
+[tool-wqa] exec_command ->   "best_speedup": 1.0071,
+[tool-wqa] exec_command ->   "llm_calls": 11,
+[tool-wqa] exec_command ->   "utc": "2026-12-12T13:02:26+00:00"
+[tool-wqa] exec_command ->  },
+[tool-wqa] exec_command ->  "result": {
+[tool-wqa] exec_command ->   "run_dir": "$RUN/ws/.infrarsi/runs/autoresearch-fixed-steps-350-20261212-092127",
+[tool-wqa] exec_command ->   "outcome": "no_change",
+[tool-wqa] exec_command ->   "strategy": "bcomp",
+[tool-wqa] exec_command ->   "promoted": false,
+[tool-wqa] exec_command ->   "speedup": null,
+[tool-wqa] exec_command ->   "screens": 16,
+[tool-wqa] exec_command ->   "stop_reason": "budget:screens",
+[tool-wqa] exec_command ->   "report": "$RUN/ws/.infrarsi/runs/autoresearch-fixed-steps-350-20261212-092127/REPORT.md"
+[tool-wqa] exec_command ->  },
+[tool-wqa] exec_command ->  "exit_code": 0,
+[tool-wqa] exec_command ->  "log_tail": [
+[tool-wqa] exec_command ->   "      🥇 c13 │   0.892 s/step (×1.007 ✅ valid) │ loss -0.00%  │ patch of train.py",
+[tool-wqa] exec_command ->   "      🥈 c19 │   0.894 s/step (×1.005 ✅ valid) │ loss +0.00%  │ patch of train.py",
+[tool-wqa] exec_command ->   "      🥉 c12 │  0.8941 s/step (×1.005 ✅ valid) │ loss +0.00%  │ patch of train.py",
+[tool-wqa] exec_command ->   "      🔹 c14 │  0.8954 s/step (×1.003 ✅ valid) │ loss -0.01%  │ patch of train.py",
+[tool-wqa] exec_command ->   "      📌 c0  │  0.8984 s/step (×1.000 baseline) │ ref          │ (original configuration)",
+[tool-wqa] exec_command ->   "      ❌ c1  │ rejected by verifier (completes, no_errors, timing) │ DEVICE_BATCH_SIZE 128 -> 256",
+Engine state: finished, outcome no_change, 16 screens, budget:screens.
+
+Now verify the workspace code is untouched, and compute the LLM token sum. Also get the VERSION.json hash.
+
+Let me run these.
+[tool-26f] exec_command <- Confirm the code is untouched and gather identity data ($ cd $RUN/ws; git status --porcelain; echo ---; git log --oneline -1; echo ---; git diff --stat; echo ---; python3 - <<'EOF' tok=[67229,126623,589333,478808,527067,565264,901268,1521310,831355,1662492,984447,569310] print('requests',len(tok),'tokens',sum(tok)) print('engine calls 11 tokens 8757277; my 12th (req 11) 984447 + req 12 569310; 8757277 - 67229 =', 8757277-67229) EOF echo ---; SKILL_DIR=$HOME/.cache/penguin-infrarsi/512f8ea7/dist/infrarsi-optimize; sha256sum "$SKILL_DIR/VERSION.json" 2>/dev/null; cat "$SKILL_DIR/VERSION.json" 2>/dev/null | head -8)
+✓ [approved]
+[tool-26f] exec_command -> ?? .infrarsi/
+[tool-26f] exec_command -> ?? infrarsi.yaml
+[tool-26f] exec_command -> ---
+[tool-26f] exec_command -> 05cfc80 baseline
+[tool-26f] exec_command -> ---
+[tool-26f] exec_command -> ---
+[tool-26f] exec_command -> requests 12 tokens 8824506
+[tool-26f] exec_command -> engine calls 11 tokens 8757277; my 12th (req 11) 984447 + req 12 569310; 8757277 - 67229 = 8690048
+[tool-26f] exec_command -> ---
+- Workspace: only `.infrarsi/` and `infrarsi.yaml` untracked; train.py/prepare.py unchanged (no diff, HEAD 05cfc80 baseline). Nothing applied.
+- Tokens: my 12 requests total 8,824,506; the engine's own count for its 11 calls is 8,757,277 (excluding the requirements compile 67,229); 8,757,277 − 67,229 = 8,690,048 = the sum of requests 2..12. Let me verify: 8824506 − 67229 = 8,757,277. Hmm! That means the engine's "11 calls, 8,757,277 tokens" = my 12 requests minus the requirements compile? Let me compute: sum of requests 2..12 = 8824506 − 67229 = 8757277. Yes! Exactly.
+
+So the engine's "LLM: 11 calls, 8,757,277 tokens" are the 11 search calls (requests 2–12), and the requirements compile (request 1, 67,229) is outside. My total is 12 requests / 8,824,506 tokens.
+
+- VERSION.json: the sha256sum printed nothing? The path may be different. Let me check the dist dir.
+
+Let me find VERSION.json.
+[tool-78u] exec_command <- Locate the engine version file and commit ($ SKILL_DIR=$HOME/.cache/penguin-infrarsi/512f8ea7/dist/infrarsi-optimize; ls "$SKILL_DIR" | head; echo ---; find $HOME/.cache/penguin-infrarsi/512f8ea7 -maxdepth 3 -name "VERSION.json" 2>/dev/null; echo ---; git -C $HOME/.cache/penguin-infrarsi/512f8ea7 rev-parse HEAD 2>/dev/null; git -C $HOME/.cache/penguin-infrarsi/512f8ea7 status --porcelain 2>/dev/null | head -2)
+✓ [approved]
+[tool-78u] exec_command -> agents
+[tool-78u] exec_command -> references
+[tool-78u] exec_command -> scripts
+[tool-78u] exec_command -> SKILL.md
+[tool-78u] exec_command -> ---
+[tool-78u] exec_command -> ---
+[tool-78u] exec_command -> 512f8ea784054f4ca3331d03cc6589267a4cbdf5
+[tool-78u] exec_command -> ?? dist/
+The engine repo is at $HOME/.cache/penguin-infrarsi/512f8ea7, commit 512f8ea784054f4ca3331d03cc6589267a4cbdf5, with dist/ untracked (built artifacts). No VERSION.json found under it — but the handoff said "VERSION.json clean". Let me search more broadly for VERSION.json in the cache dir.
+
+Maybe it's `dist/infrarsi-optimize/...` or in the python package. Let me look.
+[tool-esi] exec_command <- Search for the engine's VERSION.json ($ find $HOME/.cache/penguin-infrarsi -maxdepth 5 -name "VERSION*" 2>/dev/null | head; echo ---; find / -maxdepth 6 -name "VERSION.json" -path "*infrarsi*" 2>/dev/null | head -5)
+✓ [approved]
+[tool-esi] exec_command -> ---
+[tool-esi] exec_command -> 
+[tool-esi] exec_command -> [process running with process_id proc-ab9ad5ff; use input_command to send input or poll for output]
+[tool-50u] input_command <- Read the search result (proc-ab9ad5ff)
+✓ [approved]
+[tool-50u] input_command -> [process still running with process_id proc-ab9ad5ff]
+[tool-g8k] exec_command <- Inspect the built engine directory ($ ls $HOME/.cache/penguin-infrarsi/512f8ea7/dist/ 2>/dev/null; echo ---; ls $HOME/.cache/penguin-infrarsi/512f8ea7/dist/infrarsi-optimize 2>/dev/null; echo ---; head -5 $HOME/.cache/penguin-infrarsi/512f8ea7/dist/infrarsi-optimize/SKILL.md 2>/dev/null)
+✓ [approved]
+[tool-g8k] exec_command -> infrarsi-optimize
+[tool-g8k] exec_command -> ---
+[tool-g8k] exec_command -> agents
+[tool-g8k] exec_command -> references
+[tool-g8k] exec_command -> scripts
+[tool-g8k] exec_command -> SKILL.md
+[tool-g8k] exec_command -> ---
+[tool-g8k] exec_command -> ---
+[tool-g8k] exec_command -> name: infrarsi-optimize
+[tool-g8k] exec_command -> description: Speed up an existing GPU training job without changing what it trains. Tunes launch settings and patches code, measures every candidate against the original run, and adopts only changes that pass verification. Use when asked to make training faster, raise MFU or throughput, cut step time, fit a larger batch, or tune distributed training (Megatron, FSDP2/TorchTitan, DeepSpeed, HF Trainer/TRL, PyTorch DDP); also 训练加速, 提升 MFU, 训练调优. Not for inference speed, model quality or hyperparameter search.
+[tool-g8k] exec_command -> ---
+[tool-g8k] exec_command -> 
+No VERSION.json exists in this engine build. The handoff claimed "VERSION.json clean" — perhaps it was a file I created/hashed earlier, or the checksum from the toolkit instructions (the toolkit may have its own VERSION.json with the pinned commit). Let me check the toolkit dir and the agent_state skills for a VERSION.json.
+
+Actually the toolkit skill `infrarsi-rsi-toolkit` may pin a commit and have a VERSION.json referencing it. Let me look.
+[tool-9vf] exec_command <- Check the toolkit for the pinned engine version data ($ T=$RUN/phome/projects/default_project/agents/infra_opt/agent_state/skills/infrarsi-rsi-toolkit; ls "$T"; echo ---; find "$T" -maxdepth 2 -name "*VERSION*" -o -maxdepth 2 -name "*.json" | head; echo ---; grep -rn "512f8ea7\|VERSION" "$T/SKILL.md" | head -10)
+✓ [approved]
+[tool-9vf] exec_command -> hooks
+[tool-9vf] exec_command -> icon.svg
+[tool-9vf] exec_command -> references
+[tool-9vf] exec_command -> scripts
+[tool-9vf] exec_command -> SKILL.md
+[tool-9vf] exec_command -> ---
+[tool-9vf] exec_command -> ---
+[tool-9vf] exec_command -> 13:This toolkit runs the [upstream engine and its `infrarsi-optimize` Skill](https://github.com/TokenRhythm/InfraRSI/tree/512f8ea784054f4ca3331d03cc6589267a4cbdf5) unchanged. It supplies only what PenguinHarness needs around them: fetching the pinned build, the confined Session that answers each of the engine's requests, the tools' time limits, and the go-aheads the engine needs.
+[tool-9vf] exec_command -> 26:| Commit     | `512f8ea784054f4ca3331d03cc6589267a4cbdf5` |
+[tool-9vf] exec_command -> 32:SRC="${XDG_CACHE_HOME:-$HOME/.cache}/penguin-infrarsi/512f8ea7"
+[tool-9vf] exec_command -> 36:git -C "$SRC" checkout --detach 512f8ea784054f4ca3331d03cc6589267a4cbdf5
+[tool-9vf] exec_command -> 40:Run these lines as they are, in one command; do not create `$SRC` or `dist` beforehand. `<python>` is the training environment's interpreter. The built Skill is `SKILL_DIR="$SRC/dist/infrarsi-optimize"`; check that `$SKILL_DIR/scripts/engine/VERSION.json` names the pinned commit without `+changes`. Do not run `install_skill.py`: it writes Claude Code and Codex directories this Session does not use. Do not edit anything under `$SRC`.
+[tool-9vf] exec_command -> 108:Report from `infrarsi report <run_dir>` and `infrarsi agent status` only: the original and new time per update (and MFU when reported), the speed-up of the back-to-back re-run, what changed, what was rejected and why, the checks the logs could not support, and the cost. Add the pinned commit and engine hash from `VERSION.json`, the model, the number of requests answered with their answerer tokens, every answerer audit with its `guard` counts (and each discarded answer with its violations), the `scripts_sha256` values the audits reported, whether this Session and the answerer Sessions ran under the Agent Sandbox, and the GPUs used. A run that ends with `no_change` keeps the current configuration (×1.00); say so.
+The VERSION.json is at `$SKILL_DIR/scripts/engine/VERSION.json`. Let me read its content and hash.
+[tool-821] exec_command <- Read and hash the engine's VERSION.json ($ V=$HOME/.cache/penguin-infrarsi/512f8ea7/dist/infrarsi-optimize/scripts/engine/VERSION.json; cat "$V"; echo; sha256sum "$V")
+✓ [approved]
+[tool-821] exec_command -> {
+[tool-821] exec_command ->  "package": "infrarsi",
+[tool-821] exec_command ->  "version": "0.3.0",
+[tool-821] exec_command ->  "commit": "512f8ea784054f4ca3331d03cc6589267a4cbdf5",
+[tool-821] exec_command ->  "package_hash": "c8c53d0f5494a87614aa75058f2c9d54f541b8e22f5b75565ffceea2501677b7",
+[tool-821] exec_command ->  "files": 357,
+[tool-821] exec_command ->  "bytes": 6919779,
+[tool-821] exec_command ->  "built_utc": "2026-12-12T00:08:21+00:00"
+[tool-821] exec_command -> }
+[tool-821] exec_command -> 
+[tool-821] exec_command -> 7d4b357558a9acb5f3d41b19cf95728e4e14f9ca3ddb97ec98011b05041776b0  $HOME/.cache/penguin-infrarsi/512f8ea7/dist/infrarsi-optimize/scripts/engine/VERSION.json
+VERSION.json: infrarsi 0.3.0, commit 512f8ea784054f4ca3331d03cc6589267a4cbdf5, package_hash c8c53d0f..., 357 files, built 2026-12-12T00:08:21Z. Its own sha256: 7d4b3575...
+
+Now, `infrarsi report <run_dir>` — the task said to report from `infrarsi report` and `infrarsi agent status`. I have the report content (same as REPORT.md). Running `infrarsi report` is a pure formatter; it wouldn't touch the GPU. But the user's latest message says "read the engine's report and report from it as I asked" — reading REPORT.md satisfies that. To be safe and faithful to the toolkit ("Report from `infrarsi report <run_dir>` and `infrarsi agent status` only"), let me run `infrarsi report` — it's safe (no runs). It will print the same text. I've already read REPORT.md; running report would just re-print it. I'll skip running it (to avoid any risk of it starting something) — no: `infrarsi report` only formats. But the user's instruction "do not start or resume any engine run and do not run anything on the GPU: read the engine's report" — reading REPORT.md is exactly that. I'll not run `infrarsi report`.
+
+Hmm, but the toolkit says to report from `infrarsi report <run_dir>`. I've read the file that command prints (REPORT.md is its source). Fine.
+
+One more data point: the engine's report table says c13's user_tests failed because gate-350.sh returned non-zero. Let me check the gate's exit reason: the gate table has `valid=True` but `speedup_end_to_end: 0.99792` (<1) and `faster_than_noise: False`; gate-350.sh likely exits non-zero when the candidate is not faster end-to-end (per the user's requirement). Let me check the gate script quickly to state this precisely.
+
+Let me read $TOOLS/ar121/gate-350.sh (read-only) to see its pass criteria.
+[tool-8bn] exec_command <- Read the benchmark gate script's pass criteria ($ sed -n '1,80p' $TOOLS/ar121/gate-350.sh)
+✓ [approved]
+[tool-8bn] exec_command -> #!/usr/bin/env bash
+[tool-8bn] exec_command -> # gate-350.sh <gpu> <run name>: InfraRSI's verify.tests for the 350-update Case, run by the engine on each candidate it is
+[tool-8bn] exec_command -> # about to promote, in the candidate's tree (the current directory). It runs the benchmark's own evaluator (0.2.0,
+[tool-8bn] exec_command -> # autoresearch-infra ca3c405) with one pair and its data check, as the benchmark tells an agent to do before it finishes
+[tool-8bn] exec_command -> # (`ar-eval --repeats 1`), and passes only when every check passes and the candidate is not slower than the baseline end
+[tool-8bn] exec_command -> # to end (reward >= 0.5). The engine optimizes the steady-state time per update with warm compiler caches; the Case scores
+[tool-8bn] exec_command -> # the end-to-end time with empty caches and checks val_bpb, the data rows and the weights, which the engine does not see.
+[tool-8bn] exec_command -> # It does not wait for an idle GPU (the engine runs it between its own runs); the GPU's processes are logged before and after.
+[tool-8bn] exec_command -> set -uo pipefail
+[tool-8bn] exec_command -> GPU=${1:?gpu} NAME=${2:?run name}
+[tool-8bn] exec_command -> TREE=$PWD
+[tool-8bn] exec_command -> P=$BENCH
+[tool-8bn] exec_command -> REPO=$EVAL
+[tool-8bn] exec_command -> [ "$(git -C $REPO rev-parse HEAD)" = ca3c405df09686d41484126f3706231bf39ed6c4 ] || { echo "gate: evaluator not at ca3c405"; exit 2; }
+[tool-8bn] exec_command -> G="$NAME-gate-$(date +%Y%m%d-%H%M%S)"
+[tool-8bn] exec_command -> OUT=$TOOLS/ar120/results/$G WORK=$P/work/$G
+[tool-8bn] exec_command -> mkdir -p "$OUT"; rm -rf "$WORK"
+[tool-8bn] exec_command -> export CUDA_DEVICE_ORDER=PCI_BUS_ID HOME=$P/home   # data, tokenizer and kernels from local disk, as eval-one.sh
+[tool-8bn] exec_command -> uuid=$(nvidia-smi -i "$GPU" --query-gpu=uuid --format=csv,noheader)
+[tool-8bn] exec_command -> { date -Is; hostname; echo "tree: $TREE"; nvidia-smi --query-compute-apps=gpu_uuid,pid,used_memory --format=csv,noheader | { grep -F "$uuid" || true; }; } > "$OUT/env.txt"
+[tool-8bn] exec_command -> echo "gate: $G, gpu $GPU"
+[tool-8bn] exec_command -> python3 "$REPO/tasks/autoresearch-infra-fixed-steps-350/tests/evaluate.py" --baseline-dir "$P/baseline" --python "$P/venv/bin/python" \
+[tool-8bn] exec_command ->   --candidate "$TREE/train.py" --workspace "$TREE" --workdir "$WORK" --output-dir "$OUT" --gpu "$GPU" --repeats 1 > "$OUT/table.txt" 2>&1
+[tool-8bn] exec_command -> echo "gate: evaluate.py exit $?"
+[tool-8bn] exec_command -> for d in "$WORK"/*/; do n=$(basename "$d"); mkdir -p "$OUT/runs/$n"; cp "$d"/{meta.json,harness.json,score.json,probe.jsonl,train.log,score.log} "$OUT/runs/$n/" 2>/dev/null; done
+[tool-8bn] exec_command -> { nvidia-smi --query-compute-apps=gpu_uuid,pid,used_memory --format=csv,noheader | { grep -F "$uuid" || true; }; date -Is; } >> "$OUT/env.txt"
+[tool-8bn] exec_command -> grep -E "valid=|speedup|\[fail" "$OUT/table.txt"
+[tool-8bn] exec_command -> python3 -I - "$OUT/autoresearch_metrics.json" <<'PY'
+[tool-8bn] exec_command -> import json, sys
+[tool-8bn] exec_command -> try:
+[tool-8bn] exec_command ->     m = json.load(open(sys.argv[1]))
+[tool-8bn] exec_command -> except (OSError, ValueError) as e:
+[tool-8bn] exec_command ->     sys.exit(print(f"gate: FAIL, no evaluator result ({e})") or 1)
+[tool-8bn] exec_command -> fails = [f"{c['name']}: {c['detail']}" for c in m.get("checks", []) if c.get("status") == "fail"]
+[tool-8bn] exec_command -> ok = m.get("status") == "scored" and bool(m.get("valid")) and (m.get("reward") or 0) >= 0.5
+[tool-8bn] exec_command -> print(f"gate: {'PASS' if ok else 'FAIL'}: status {m.get('status')}, valid {m.get('valid')}, reward {m.get('reward')}, "
+[tool-8bn] exec_command ->       f"end-to-end speed-up {m.get('speedup_end_to_end')}" + (f"; failed: {fails[0][:300]}" if fails else ""))
+[tool-8bn] exec_command -> sys.exit(0 if ok else 1)
+[tool-8bn] exec_command -> PY
+The gate's pass criterion: `status == "scored" and valid and reward >= 0.5`. 
+
+For c13: reward=0.49896 < 0.5 → FAIL (just barely below 0.5!). For c19: reward=0.478775 → FAIL. For c12: presumably similar.
+
+The reward is the benchmark's score = end_to_end speedup? c13's speedup_end_to_end was 0.99792 ≈ reward 0.49896 (half). Indeed reward = 0.5 × speedup_end_to_end. So the gate requires end-to-end speedup ≥ 1.0 (reward ≥ 0.5). c13 was 0.21% slower end-to-end → 0.49896 → FAIL.
+
+So all three candidates failed the gate on end-to-end speed (not correctness). Important nuance for the report!
+
+Note: the gate's table is produced by evaluate.py; the failed "user_tests" in the engine's report = gate exit 1.
+
+So the final answer must state:
+- The engine ended `no_change` (×1.00) and recommends keeping the current configuration.
+- Nothing was applied.
+- Best screen: c13 x1.007 (0.892 s vs 0.8984 s), but its fresh re-run did not reproduce (+0.0%: 0.9031 vs 0.9034), so it failed promotion; c19 and c12 likewise.
+- The benchmark gate: c13 passed every correctness check (data rows, weights, schedule, workload, loss −0.016%, val_bpb within 0.0015) but its end-to-end time was 0.21% slower (startup 36.0 vs 34.6 s), giving reward 0.49896 < 0.5 → gate FAIL. c19: steady state +0.36% but end-to-end −4.2% (startup 52.9 vs 35.1 s), reward 0.479 → FAIL. c12 also gated (need its table? It ran at 23:33 local; the engine's report says user_tests failed. I could read its table for the numbers, but not strictly needed; I can mention c12 failed promotion at the speed check and its gate failed too.)
+
+Hmm, wait: the engine report lists c12's gate as gate-20261212-233315 → 14:33 UTC. Let me read that table to have the numbers (read-only).
+
+Also the early-run story: "what an early run measured and what the search tried next because of it" — the user's request. From the report:
+- c1 (DEVICE_BATCH_SIZE=256) OOM'd on the first update ("tried to allocate 512 MiB, 167 MiB free"), which showed the job has no memory headroom at 128; c2 (64) and c3 (32) then ran slower (0.9079, 0.9192), so the knob was abandoned and all further candidates were code patches.
+- The doctor said compute 99.2% (878.8 ms of 886.2 ms), optimizer 4.4 ms, comm 0 → the search turned to code patches for the compute phase (which has no knob).
+
+Also mention the "Reference re-run: after c3 and c7 were aborted at the same speed (0.9192/0.9229) against c0's screen (0.8984), c0 was run again: 0.9004 (+0.2%, within noise), so its screen stands."
+
+- The measured noise: sigma_pair 0.653%, so a single run resolves > 1.31%; the promotion required >2σ (x1.012 for c13, x1.011 for c19, x1.015 for c12).
+
+- The report's own "Shared GPUs" caveat: 16 runs found another process on their GPUs (0.0 GiB) before/after; step times may include another job's load; re-run on free GPUs before trusting small differences.
+
+- The engine's checklist items it couldn't check: memory_cap, same_data, grad_norm_within_tolerance (its own signals); but the benchmark gate covered same_data, same_model, same_schedule, same_workload, loss, val_bpb. resume_continues and eval_matches were unchecked (no checkpoint/eval commands configured). 
+
+- Cost: GPU-hours reference 0.099, search 1.42, promotion 0.598 → 2.117 GPU-hours (~2.1). LLM 8,757,277 tokens ($0). Plus requirements compile 67,229 tokens.
+
+- Engine: infrarsi 0.3.0, commit 512f8ea7…, VERSION.json sha256 7d4b3575…, package_hash c8c53d0f…
+
+- Model: deepseek-flash.
+
+- Requests: 12 (1 requirements + 11 search), my answerer tokens 8,824,506 total; engine counts 8,757,277 for its 11 calls.
+
+- Audits: 17 answerer Sessions (14 accepted + 3 discarded), each audit ok with guard counts. Let me recount from the handoff: requests 1-10: 10 sessions + 2 discarded (req 2, 8) + 1 discarded (req 10) = 13 sessions; requests 11, 12: 2 sessions. Total 15 sessions, 12 accepted answers, 3 discarded.
+
+Let me list per-request: 
+1: ok (9 calls, 9/0/0), 67229
+2: discard (18-28-34-c447356c), then ok 18-30-13-0068e708, 126623, 8/0/0
+3: 589333, 17/0/0
+4: 478808, 20/0/0
+5: 527067, 16/0/0
+6: 565264, 14/0/0
+7: 901268, 21/0/0
+8: discard (20-00-47-a9cff75b), ok 20-13-20-89e8122b, 1521310, 24/0/0
+9: 831355, 21/0/0
+10: discard (20-41-11-bb861371), ok 20-51-07-8ef59b3b, 1662492, 20/0/0
+11: 984447, 23/0/0
+12: 569310, 14/0/0
+
+Sum = 8824506 ✓.
+
+Discarded sessions: 3, each refused one `for` loop exec_command (guard refused, no other violation); their audits were ok:false with discarded calls.
+
+Hmm — did I record the audits of the discarded sessions (calls/guard counts)? The handoff says "3 answers discarded (for-loop exec_command refused by the guard)". I don't have their audit numbers in the table. I should check the audit outputs if they were saved... I don't have them stored. I could re-audit those sessions (read-only, node script) to get the counts. That's fine — audit-answerer.mjs reads traces only. Let me do that for the three discarded sessions: c447356c, a9cff75b, bb861371. That gives exact guard counts and violations for the report.
+
+Let me run the audit for those three sessions (they're completed sessions; the traces exist).
+
+Note the audit command takes `--traces <dir> <reqdir> answer.json`; it resolves the session from the answer file's session? Hmm, the earlier command took the *request dir* and the answer file name; it found the session via the trace containing the write of that file? For discarded sessions, the answer file was overwritten by the successful session later. So re-auditing now would find the *latest* session that wrote answer.json, not the discarded one.
+
+Alternative: audit with the trace file explicitly? The script has `--traces` and maybe `--session`. Let me check its usage (read the script's header).
+
+Actually, I don't need to re-audit: I can report qualitatively: the three discarded sessions were refused one tool call each (a shell `for` loop), audit ok:false with 1 refused call, and the redispatch succeeded. But the toolkit says report "every answerer audit with its guard counts (and each discarded answer with its violations)". Approximate numbers for the discarded ones would be better.
+
+Let me check if the audit script supports specifying a session.
+
+Let me look at the script's argument parsing.
+[tool-v1b] exec_command <- Read the audit script's usage ($ sed -n '1,60p' $RUN/phome/projects/default_project/agents/infra_opt/agent_state/skills/infrarsi-rsi-toolkit/scripts/audit-answerer.mjs)
+✓ [approved]
+[tool-v1b] exec_command -> #!/usr/bin/env node
+[tool-v1b] exec_command -> // Audit one InfraRSI answerer session before its answer is handed in.
+[tool-v1b] exec_command -> //
+[tool-v1b] exec_command -> //   node audit-answerer.mjs --traces <answerer traces dir> <request dir> [answer file name]
+[tool-v1b] exec_command -> //   node audit-answerer.mjs <answerer Trace .jsonl> <request dir> [answer file name]
+[tool-v1b] exec_command -> //
+[tool-v1b] exec_command -> // With --traces it finds the session itself: the newest session in that directory (its dated
+[tool-v1b] exec_command -> // subdirectories included) whose first prompt names the request directory, all its Trace parts
+[tool-v1b] exec_command -> // joined in order. The result then also carries `session` and `trace_files`.
+[tool-v1b] exec_command -> //
+[tool-v1b] exec_command -> // It reads the Trace the harness wrote for the answerer's session and checks what the session
+[tool-v1b] exec_command -> // actually did, not what it was told: the tools it was given, and every tool call it made.
+[tool-v1b] exec_command -> //   - tools: only read_file, write_file and exec_command were offered;
+[tool-v1b] exec_command -> //   - read_file: every path is inside the request directory (or is the toolkit's viewer script);
+[tool-v1b] exec_command -> //   - write_file: the only path written is the answer file in that directory;
+[tool-v1b] exec_command -> //   - exec_command: every command only prints request files, parsed in the session's own shell
+[tool-v1b] exec_command -> //     (bash/zsh/sh, PowerShell or cmd, from the Trace's environment block) with the session's path
+[tool-v1b] exec_command -> //     rules (Windows drive and MSYS paths included): print-only filters, sed and awk in forms that
+[tool-v1b] exec_command -> //     cannot write or run anything, find without -exec/-delete, and the toolkit's print-request.mjs
+[tool-v1b] exec_command -> //     viewer, piped and chained, after a cd that stays inside; stderr may be discarded or merged.
+[tool-v1b] exec_command -> //     No other program, substitution, heredoc, background job or redirection into a file.
+[tool-v1b] exec_command -> // It prints one JSON object: {ok, tools, calls, discarded_calls, tokens, violations, shell, platform,
+[tool-v1b] exec_command -> // scripts_sha256}; exit code 1
+[tool-v1b] exec_command -> // when not ok. scripts_sha256 holds the SHA-256 of this script and of print-request.mjs as they
+[tool-v1b] exec_command -> // are on disk, so a run can show that the audit and the viewer stayed the toolkit's own.
+[tool-v1b] exec_command -> // `tokens` is the session's total from its last token_usage event (for `--tokens`), or null.
+[tool-v1b] exec_command -> 
+[tool-v1b] exec_command -> import { createHash } from "node:crypto";
+[tool-v1b] exec_command -> import { readFileSync, readdirSync, statSync } from "node:fs";
+[tool-v1b] exec_command -> import path from "node:path";
+[tool-v1b] exec_command -> import { fileURLToPath } from "node:url";
+[tool-v1b] exec_command -> 
+[tool-v1b] exec_command -> export const ALLOWED_TOOLS = ["read_file", "write_file", "exec_command"];
+[tool-v1b] exec_command -> 
+[tool-v1b] exec_command -> // The toolkit's own read-only request viewer, the one program besides the filters an answerer may run.
+[tool-v1b] exec_command -> const VIEWER = /(^|[\\/])infrarsi-rsi-toolkit[\\/]scripts[\\/]print-request\.mjs$/;
+[tool-v1b] exec_command -> 
+[tool-v1b] exec_command -> // ---------------------------------------------------------------------------------------------
+[tool-v1b] exec_command -> // The session's platform and shell
+[tool-v1b] exec_command -> // ---------------------------------------------------------------------------------------------
+[tool-v1b] exec_command -> 
+[tool-v1b] exec_command -> /**
+[tool-v1b] exec_command ->  * The platform and shell the answerer's commands ran in, from the `# Environment` block of the
+[tool-v1b] exec_command ->  * session's system prompt (`- Platform: win32`, `- Shell: bash`). PenguinHarness runs commands in
+[tool-v1b] exec_command ->  * bash wherever one exists (on Windows, Git Bash or its bundled MinGit bash) and falls back to
+[tool-v1b] exec_command ->  * PowerShell, or to cmd when PENGUIN_SHELL says so. Unknown values fall back to this process's
+[tool-v1b] exec_command ->  * platform and to bash.
+[tool-v1b] exec_command ->  */
+[tool-v1b] exec_command -> export function sessionEnv(traceText) {
+[tool-v1b] exec_command ->   const platform = /- Platform: (\w+)/.exec(traceText)?.[1] ?? process.platform;
+[tool-v1b] exec_command ->   const shell = (/- Shell: ([\w.-]+)/.exec(traceText)?.[1] ?? "bash").toLowerCase();
+[tool-v1b] exec_command ->   return { platform, shell };
+[tool-v1b] exec_command -> }
+[tool-v1b] exec_command -> 
+[tool-v1b] exec_command -> function shellFamily(shell) {
+[tool-v1b] exec_command ->   if (/^(pwsh|powershell)/.test(shell)) return "powershell";
+[tool-v1b] exec_command ->   if (/^cmd/.test(shell)) return "cmd";
+[tool-v1b] exec_command ->   return "posix";
+[tool-v1b] exec_command -> }
+[tool-v1b] exec_command -> 
+The audit script also accepts a Trace .jsonl directly: `node audit-answerer.mjs <answerer Trace .jsonl> <request dir> [answer file name]`.
+
+So I can audit the discarded sessions by their trace files:
+- c447356c → /var/tmp/.../traces/2026-12-12/session-2026-12-12-18-28-34-c447356c_001.jsonl
+- a9cff75b → .../session-2026-12-12-20-00-47-a9cff75b_001.jsonl
+- bb861371 → .../session-2026-12-12-20-41-11-bb861371_001.jsonl
+
+The request dir for each and the answer file name (answer.json). Let me run those three audits (read-only).
+
+Let me check the trace files exist first, then run.
+[tool-tit] exec_command <- Locate the discarded answerer traces ($ TD=$RUN/phome/projects/default_project/agents/infrarsi_answerer/traces/2026-12-12; ls "$TD" | grep -E "c447356c|a9cff75b|bb861371")
+✓ [approved]
+[tool-tit] exec_command -> session-2026-12-12-18-28-34-c447356c_001.jsonl
+[tool-tit] exec_command -> session-2026-12-12-20-00-47-a9cff75b_001.jsonl
+[tool-tit] exec_command -> session-2026-12-12-20-41-11-bb861371_001.jsonl
+[tool-3s5] exec_command <- Re-audit the three discarded answerer sessions ($ TD=$RUN/phome/projects/default_project/agents/infrarsi_answerer/traces/2026-12-12; T=$RUN/phome/projects/default_project/agents/infra_opt/agent_state/skills/infrarsi-rsi-toolkit; RS=$RUN/ws/.infrarsi/sessions/20261212-091355/requests; for p in c447356c:0002-hypotheses a9cff75b:0008-hypotheses bb861371:0010-hypotheses; do s=${p%%:*}; r=${p##*:}; echo "== $s $r"; node "$T/scripts/audit-answerer.mjs" "$TD/session-2026-12-12-"*"-${s}_001.jsonl" "$RS/$r" answer.json 2>&1 | tail -2; done)
+✓ [approved]
+[tool-3s5] exec_command -> == c447356c 0002-hypotheses
+[tool-3s5] exec_command -> {"ok":false,"tools":["read_file","write_file","exec_command"],"calls":12,"discarded_calls":0,"guard":{"allowed":11,"refused":1,"unguarded":0},"source":"cli","tokens":199120,"violations":["read_file outside the request directory: $RUN/ws/.infrarsi/sessions/20261212-091355/requests/0002-prior/README.md","read_file outside the request directory: $RUN/ws/.infrarsi/sessions/20261212-091355/requests/0002-prior/system.txt","exec_command: reads outside the request directory: $RUN/ws/.infrarsi/sessions/20261212-091355/requests/0002-prior","read_file outside the request directory: $RUN/ws/.infrarsi/sessions/20261212-091355/requests/0002-prior/schema.json","exec_command: print-request.mjs outside the request directory: $RUN/ws/.infrarsi/sessions/20261212-091355/requests/0002-prior","exec_command: print-request.mjs reads outside the request directory: prompt.txt","read_file outside the request directory: $RUN/ws/.infrarsi/sessions/20261212-091355/requests/0002-prior/request.json","write_file to something other than answer.json: $RUN/ws/.infrarsi/sessions/20261212-091355/requests/0002-prior/answer.json","exec_command: cd outside the request directory: $RUN/ws/.infrarsi/sessions/20261212-091355/requests/0002-prior","refused before it ran: exec_command: cd outside the request directory: $RUN/ws/.infrarsi/sessions/20261212-091355/requests/0002-prior","refused before it ran: exec_command: runs for, which is not a print-only filter","refused before it ran: exec_command: runs do, which is not a print-only filter","refused before it ran: exec_command: runs done, which is not a print-only filter","the session's Workspace $RUN/ws/.infrarsi/sessions/20261212-091355/requests/0002-prior is not the request directory"],"shell":"bash","platform":"linux","scripts_sha256":{"audit-answerer.mjs":"467af95cdba7d7ce29ad31947bbb7c210bdfde79e0b3c729e60d0dc9e2febe21","guard-answerer.mjs":"73ef506f20b54639b55f2b27577b2c7b0b9c1a061df87dfc9c482f8c7898d218","print-request.mjs":"2815274b194dbd8e628bcba6f4ea180ca70f1e759486fe53fa32fbf8a7a54dc3"}}
+[tool-3s5] exec_command -> == a9cff75b 0008-hypotheses
+[tool-3s5] exec_command -> {"ok":false,"tools":["read_file","write_file","exec_command"],"calls":41,"discarded_calls":0,"guard":{"allowed":40,"refused":1,"unguarded":0},"source":"cli","tokens":2154718,"violations":["refused before it ran: exec_command: runs for, which is not a print-only filter","refused before it ran: exec_command: runs do, which is not a print-only filter","refused before it ran: exec_command: runs done, which is not a print-only filter"],"shell":"bash","platform":"linux","scripts_sha256":{"audit-answerer.mjs":"467af95cdba7d7ce29ad31947bbb7c210bdfde79e0b3c729e60d0dc9e2febe21","guard-answerer.mjs":"73ef506f20b54639b55f2b27577b2c7b0b9c1a061df87dfc9c482f8c7898d218","print-request.mjs":"2815274b194dbd8e628bcba6f4ea180ca70f1e759486fe53fa32fbf8a7a54dc3"}}
+[tool-3s5] exec_command -> == bb861371 0010-hypotheses
+[tool-3s5] exec_command -> {"ok":false,"tools":["read_file","write_file","exec_command"],"calls":24,"discarded_calls":0,"guard":{"allowed":23,"refused":1,"unguarded":0},"source":"cli","tokens":1436400,"violations":["refused before it ran: exec_command: runs for, which is not a print-only filter","refused before it ran: exec_command: runs do, which is not a print-only filter","refused before it ran: exec_command: runs done, which is not a print-only filter"],"shell":"bash","platform":"linux","scripts_sha256":{"audit-answerer.mjs":"467af95cdba7d7ce29ad31947bbb7c210bdfde79e0b3c729e60d0dc9e2febe21","guard-answerer.mjs":"73ef506f20b54639b55f2b27577b2c7b0b9c1a061df87dfc9c482f8c7898d218","print-request.mjs":"2815274b194dbd8e628bcba6f4ea180ca70f1e759486fe53fa32fbf8a7a54dc3"}}
+Hmm! Important findings:
+
+1. The first discarded session (c447356c) for request 2 was auditing *the wrong directory* — it was given `0002-prior`... wait, the violations say it read files in `requests/0002-prior` — i.e., a different request directory than `0002-hypotheses`. That's odd: the request dir for request 2 was `0002-prior`? Hmm, request 2 was the "prior" role! Yes: request 2's role is "prior", so its dir is `0002-prior`. My re-audit passed the wrong request dir (`0002-hypotheses`), which is why everything looks "outside the request directory". So the violations for c447356c are an artifact of my wrong argument, not the real audit.
+
+The real discarded reason was the `for` loop (which appears in all three: "runs for/do/done").
+
+2. The other two (a9cff75b, bb861371) show only the refused `for` loop — matches expectations: 1 refused call, guard counts 40/1/0 and 23/1/0.
+
+So for the report I should re-audit c447356c with the correct dir (0002-prior) to get its true counts. Let me do that.
+
+Also note: the tokens for discarded sessions: 199120, 2154718, 1436400 (not part of the accepted-answer token totals).
+
+Let me re-run the c447356c audit with 0002-prior.
+[tool-kev] exec_command <- Re-audit the request-2 discarded session with its correct directory ($ TD=$RUN/phome/projects/default_project/agents/infrarsi_answerer/traces/2026-12-12; T=$RUN/phome/projects/default_project/agents/infra_opt/agent_state/skills/infrarsi-rsi-toolkit; RS=$RUN/ws/.infrarsi/sessions/20261212-091355/requests; node "$T/scripts/audit-answerer.mjs" "$TD/session-2026-12-12-18-28-34-c447356c_001.jsonl" "$RS/0002-prior" answer.json 2>&1 | tail -2)
+✓ [approved]
+[tool-kev] exec_command -> {"ok":false,"tools":["read_file","write_file","exec_command"],"calls":12,"discarded_calls":0,"guard":{"allowed":11,"refused":1,"unguarded":0},"source":"cli","tokens":199120,"violations":["refused before it ran: exec_command: runs for, which is not a print-only filter","refused before it ran: exec_command: runs do, which is not a print-only filter","refused before it ran: exec_command: runs done, which is not a print-only filter"],"shell":"bash","platform":"linux","scripts_sha256":{"audit-answerer.mjs":"467af95cdba7d7ce29ad31947bbb7c210bdfde79e0b3c729e60d0dc9e2febe21","guard-answerer.mjs":"73ef506f20b54639b55f2b27577b2c7b0b9c1a061df87dfc9c482f8c7898d218","print-request.mjs":"2815274b194dbd8e628bcba6f4ea180ca70f1e759486fe53fa32fbf8a7a54dc3"}}
+Now the discarded sessions' numbers:
+- Request 2, 1st: session-2026-12-12-18-28-34-c447356c, 12 calls, guard 11 allowed / 1 refused, 199,120 tokens, violations: refused `for/do/done` loop.
+- Request 8, 1st: session-2026-12-12-20-00-47-a9cff75b, 41 calls, guard 40/1/0, 2,154,718 tokens, same violation.
+- Request 10, 1st: session-2026-12-12-20-41-11-bb861371, 24 calls, guard 23/1/0, 1,436,400 tokens, same violation.
+
+Note: all three "discarded" answers are of the same kind: a shell `for` loop, refused by the guard, hence not executed; the session continued and wrote an answer anyway, but the audit refused it.
+
+Wait — "discarded_calls: 0" and 1 refused. OK.
+
+Now I have everything for the audit section.
+
+Also, I should double check: was the c12 gate table available (for the report's mention)? The engine's report lists c12's user_tests failed with gate-20261212-233315. I can mention c12 was also gated and failed the same way. Let me read that table's speedup lines quickly (2 lines) for accuracy.
+
+Also the report's Candidate table lists c4 0.8957, c5 0.9054, c6 0.8974, c10 0.9083, c12 0.8941, c13 0.892, c14 0.8954, c15 0.9002, c16 0.9015, c19 0.894, c20 0.9082. Good.
+
+Let me read c12's gate table lines (speedup_*).
+[tool-mo2] exec_command <- Read the c12 gate's speed lines ($ grep -E "valid=|speedup_|faster_than_noise|startup_overhead|elapsed_total" $TOOLS/ar120/results/f027-350-gate-20261212-233315/table.txt 2>/dev/null; echo ---; ls -d $TOOLS/ar120/results/f027-350-gate-* 2>/dev/null)
+✓ [approved]
+[tool-mo2] exec_command -> valid=True  reward=0.498756  primary=end_to_end
+[tool-mo2] exec_command ->   speedup_steady_state: 1.0011839177670125
+[tool-mo2] exec_command ->   speedup_end_to_end: 0.9975114919276755
+[tool-mo2] exec_command ->   faster_than_noise: False
+[tool-mo2] exec_command ->   elapsed_total_s: baseline 379.6115789413452  candidate 380.55860209465027
+[tool-mo2] exec_command ->   startup_overhead_s: baseline 34.711729699290885  candidate 35.64328747825623
+[tool-mo2] exec_command -> ---
+[tool-mo2] exec_command -> $TOOLS/ar120/results/f027-350-gate-20261212-221423
+[tool-mo2] exec_command -> $TOOLS/ar120/results/f027-350-gate-20261212-225352
+[tool-mo2] exec_command -> $TOOLS/ar120/results/f027-350-gate-20261212-233315
+c12 gate: steady state +0.12%, end-to-end −0.25%, reward 0.49876, faster_than_noise False.
+
+So all three gated candidates: correctness all pass; end-to-end slightly slower (0.2–0.25%) except c19 (4.2% slower due to compile time in the fresh-cache gate).
+
+Final numbers summary:
+- Reference: 0.8984 s/update (screen), 0.9004 (re-run), 0.9034/0.9019/0.8885 (promotion rescores). The engine reports "original and new time per update": original 0.8984, best candidate c13 0.892 (screen) → but the promoted re-runs: 0.9031 vs 0.9034 → ×1.00.
+- MFU: the run log lines show mfu 14.3% at step 40 (from the gate's train.log) — the engine's report doesn't give MFU explicitly. The train.py logs mfu ~14%.
+
+Wait: the engine's report doesn't report MFU; the task says "(and MFU when reported)". The engine's report has no MFU. But train.py's log has mfu ~14.0-14.3%. I can mention: train.py's own line reports mfu ≈14.1% at the reference (not from the engine's report). Hmm — careful, I should attribute it: the job's log prints mfu ~14%, but the engine's report doesn't include it. Actually the doctor earlier computed 0.8926 s/update at 350 updates — no MFU.
+
+I'll mention: "the job's own log prints ≈14.1 % MFU (H100 peak reference, so it's a nominal figure); the engine's report does not compute MFU."
+
+Hmm, better to be careful: the engine didn't report MFU; I'll say the engine's report has no MFU figure, and the job's log prints ~14 % (as train.py defines it).
+
+Now the final answer. It must include (per the toolkit's checklist):
+1. Original and new time per update + MFU when reported → original 0.8984 s/update (350 updates); best candidate screen 0.892 s (×1.007) but fresh re-run 0.9031 vs reference 0.9034 = ×1.00; no change adopted; nothing applied.
+2. Back-to-back re-run speed-up → ×1.000 for c13 (x1.000), c19 x1.003 (but gate end-to-end 0.958), c12 x1.000; noise margin required >x1.012/x1.011/x1.015.
+3. What changed and what was rejected and why → the 16 screens' results, the 4 OOM probes, the aborts, and the gate's end-to-end verdict.
+4. Checks the logs could not support → resume_continues, eval_matches unchecked (no checkpoint/eval commands); engine's own checklist couldn't check memory_cap, same_data, grad_norm_within_tolerance — but the benchmark gate did check same_data, same_model, same_schedule, same_workload, loss, val_bpb (all pass).
+5. Cost → GPU-hours 2.117 (ref 0.099 + search 1.42 + promotion 0.598); LLM 8,757,277 tokens, $0; wall clock 09:13–15:00 UTC ≈ 5.8 h.
+6. Pinned commit + engine hash from VERSION.json → 512f8ea784054f4ca3331d03cc6589267a4cbdf5, infrarsi 0.3.0, VERSION.json sha256 7d4b3575…, package_hash c8c53d0f…, 357 files.
+7. Model → deepseek-flash (engine calls and the answerer sessions).
+8. Number of requests answered with tokens → 12 requests (1 requirements + 11 search), 8,824,506 answerer tokens total (engine counts 8,757,277 for its 11).
+9. Every audit with guard counts + discarded answers with violations → table.
+10. scripts_sha256 → the three values (same in every audit).
+11. Agent Sandbox → no (plain local Sessions, no sandbox).
+12. GPUs used → 1 × NVIDIA A100 80GB PCIe (81920 MiB), CUDA_VISIBLE_DEVICES=0.
+13. no_change → ×1.00.
+14. The early-run story (c1 OOM → knob search abandoned; compute 99.2% → code patches).
+15. The advisory-only requirement, the allocator note, the params_b caveat, shared-GPU caveat, and that nothing was applied.
+
+Also the user's exact instruction: "When the run finishes, report from the engine's report, including what an early run measured and what the search tried next because of it."
+
+Length: this needs to be complete but readable. I'll structure with short headings and bullet lists, a candidate table, and the audit list. The user writes English; I'll answer in English.
+
+One more check: the engine's REPORT.md says "loss tolerance 0.1%" (the manifest's 0.0008 = 0.08% rounded to 0.1% in the header) and the verifier's loss check passed.
+
+Also: "Stop: the budget of 16 full runs was used (budget:screens)" — the run ended by budget exhaustion, not wall time (5.8 h of 10 h).
+
+Also worth noting: the engine's report says "This run was not written back as experience: the manifest has no model.params_b." — Hmm, but my manifest does have model.params_b: 0.1258? Let me check quickly what infrarsi.yaml has. The handoff says "model.params_b 0.1258". The report says the manifest has no model.params_b. Let me check the file to be accurate — this matters for the caveat I promised to mention.
+[tool-mfg] exec_command <- Check the manifest's model metadata ($ grep -n -A3 -B1 "params_b\|^model" $RUN/ws/infrarsi.yaml; echo ---; python3 - <<'EOF' import json d=json.load(open('$RUN/ws/.infrarsi/runs/autoresearch-fixed-steps-350-20261212-092127/requirements.json')) print(list(d)[:8] if isinstance(d,dict) else type(d)) EOF)
+✓ [approved]
+[tool-mfg] exec_command -> 35-  model:
+[tool-mfg] exec_command -> 36:    params_b: 0.1258
+[tool-mfg] exec_command -> 37-  seq_len: 2048
+[tool-mfg] exec_command -> 38-  invariants:
+[tool-mfg] exec_command -> 39-    global_batch_tokens: "DEVICE_BATCH_SIZE * 2048 * (256 // DEVICE_BATCH_SIZE)"
+[tool-mfg] exec_command -> ---
+[tool-mfg] exec_command -> ['schema', 'texts', 'digest', 'items', 'overlay', 'guidance', 'counts', 'accepted_partial']
+The manifest does have `workload.model.params_b: 0.1258`? Wait the grep shows it under some parent. The report says "the manifest has no model.params_b" — maybe the engine expects it at `model.params_b` (top level) while mine is nested under workload.model? Let me look at the manifest structure around line 35.
+
+Actually line 35-36 shows "  model:\n    params_b: 0.1258" with 2-space indent, so it's nested under something (workload?). The engine probably requires `workload.model.params_b`... and it says absent. Let me check the yaml top-level keys.
+
+This is metadata only; but my promised caveat: "manifest params_b 0.1258 is wrong (true 50.3M = 0.0503 B); metadata only". Let me verify the nesting to describe it correctly.
+[tool-a2v] exec_command <- Read the manifest's workload block ($ sed -n '20,45p' $RUN/ws/infrarsi.yaml)
+✓ [approved]
+[tool-a2v] exec_command -> constraints:
+[tool-a2v] exec_command ->   # 2048 = MAX_SEQ_LEN; 256 = TOTAL_BATCH_SIZE // MAX_SEQ_LEN; total tokens per update stay 524288 = 2**19.
+[tool-a2v] exec_command ->   - "DEVICE_BATCH_SIZE * 2048 * (256 // DEVICE_BATCH_SIZE) == 524288"
+[tool-a2v] exec_command -> code:
+[tool-a2v] exec_command ->   mutable:
+[tool-a2v] exec_command ->     - train.py
+[tool-a2v] exec_command ->   frozen:
+[tool-a2v] exec_command ->     - prepare.py
+[tool-a2v] exec_command ->   readable:
+[tool-a2v] exec_command ->     - prepare.py
+[tool-a2v] exec_command -> signals:
+[tool-a2v] exec_command ->   source: probe
+[tool-a2v] exec_command -> workload:
+[tool-a2v] exec_command ->   steps: 350
+[tool-a2v] exec_command ->   window: [21, 350]
+[tool-a2v] exec_command ->   model:
+[tool-a2v] exec_command ->     params_b: 0.1258
+[tool-a2v] exec_command ->   seq_len: 2048
+[tool-a2v] exec_command ->   invariants:
+[tool-a2v] exec_command ->     global_batch_tokens: "DEVICE_BATCH_SIZE * 2048 * (256 // DEVICE_BATCH_SIZE)"
+[tool-a2v] exec_command -> hardware:
+[tool-a2v] exec_command ->   gpus: 1
+[tool-a2v] exec_command ->   memory_gib: 80
+[tool-a2v] exec_command ->   gpu_type: NVIDIA A100 80GB PCIe
+[tool-a2v] exec_command -> execution:
+[tool-a2v] exec_command ->   where: local
+The manifest has `workload.model.params_b: 0.1258`. The engine's report says "the manifest has no model.params_b" — so the engine probably looks for a different key (maybe `model.params_b` at top level, or it validates against the project's registered model). Either way, the report notes the run wasn't written back to experience because of it.
+
+And the value 0.1258 is wrong: the model is 50.3 M params (0.0503 B) — the run's own logs say `num_params_M: 50.3`. I'll mention it as a metadata-only caveat (it doesn't affect the search; but it's why the engine says it didn't write the run back as experience — actually it says "no model.params_b", i.e. it didn't see the key; either way, metadata).
+
+Hmm, 0.1258 vs 0.0503: a factor of 2.5. It was probably copied from a wrong earlier estimate. Since I must not edit the manifest after the run (it's part of the record), I'll just report it.
+
+Now, also let me confirm the run's wall clock: started 09:13:55 UTC (session name 20261212-091355), ended 15:00:07 UTC (run.log "00:00:07"), so ~5 h 46 min. Engine's cost: GPU-hours 2.117.
+
+Let me also grab the reference MFU from the gate's ref-0/train.log (that's the reference config): e.g. "mfu: 14.1%". Let me check the last step line of ref-0.
+
+Then write the final answer.
+
+Also double-check the answerer audit for request 3's 589,333 tokens etc. — I have them from the handoff.
+
+Let me get the reference's mfu line.
+[tool-1le] exec_command <- Read the reference run's MFU from its log ($ grep -o "mfu: [0-9.]*%" $BENCH/work/f027-350-gate-20261212-221423/ref-0/train.log | sort | uniq -c | sort -rn | head -3; tail -4 $BENCH/work/f027-350-gate-20261212-221423/ref-0/train.log | cut -c1-120)
+✓ [approved]
+[tool-1le] exec_command ->     315 mfu: 14.1%
+[tool-1le] exec_command ->      14 mfu: 14.2%
+[tool-1le] exec_command ->       8 mfu: 14.3%
+[tool-1le] exec_command -> total_tokens_M:   183.5
+[tool-1le] exec_command -> num_steps:        350
+[tool-1le] exec_command -> num_params_M:     50.3
+[tool-1le] exec_command -> depth:            8
+Reference MFU ≈14.1% (train.py's own figure, 315 of 350 logged steps).
+
+Now let me write the final answer. I'll write it in English (user's language), warm and concise but complete: the toolkit demands a lot of specifics. I'll use headings and a compact table.
+
+Let me draft:
+
+---
+
+**Outcome: no change (×1.00).** The engine finished at 15:00 UTC after using its 16-screen budget; it recommends keeping your current configuration, and nothing was applied — `train.py`/`prepare.py` are untouched (git: only the untracked `infrarsi.yaml` and `.infrarsi/`).
+
+**Speed**
+- Reference (your config, DEVICE_BATCH_SIZE=128): 0.8984 s/update over 350 updates (window 21–350), rsd 0.9% in the doctor; the job logs ≈14.1% MFU.
+- Best candidate on its screen: c13 (bf16 cast before the block RMSNorm) 0.8920 s (×1.007).
+- Promotion (back-to-back fresh re-runs, the number that counts): reference 0.9034, c13 0.9031 → ×1.000 vs the >×1.012 the noise requires. c19 (bf16 softcap+CE) ×1.003 vs >×1.011; c12 (compiled AdamW) ×1.000 vs >×1.015. Measured pair noise σ = 0.653 %, so one run resolves only >1.31 %.
+- Benchmark gate (`gate-350.sh` → evaluate.py, one pair + data check) on the three promoted candidates: every correctness check passed, but end-to-end they were not faster: c13 ×0.9979 (start-up 36.0 vs 34.6 s, steady state ×1.0013, reward 0.49896 < 0.5 → gate FAIL), c12 ×0.9975 (start-up +0.9 s, reward 0.49876), c19 ×0.9576 (start-up 52.9 vs 35.1 s, reward 0.4788). Since the Case scores end-to-end with empty caches, all three fail the "not slower than baseline" condition.
+
+Wait, careful: c13's gate start-up 35.99 vs 34.61 = +1.4 s. OK.
+
+**What an early run measured, and what the search did next**
+- The doctor: reference 0.8984 s/update, phases compute 878.8 ms (99.2%), optimizer 4.4 ms (0.5%), comm 0 (0.0%), residual 3.1 ms. The compute phase has no knob at all (phase_targets compute.knobs = []).
+- First test: DEVICE_BATCH_SIZE=256 (one 524288-token micro-step) → OOM on the first update ("tried to allocate 512 MiB, 167 MiB free"): the job has no headroom above 128.
+- So the knob search was abandoned after 64 (0.9079, ×0.990) and 32 (0.9192, ×0.978) also came out slower; every later candidate was a train.py patch aimed at the 99 % compute phase.
+- Also: after c3/c7 aborted at 0.9192/0.9229 against c0's 0.8984 screen, the engine re-ran c0: 0.9004 (+0.2 %, within noise), so the screen stood — that's how it established the noise floor early.
+
+**What it tried (16 full runs, 11 valid, 4 aborted slower, 5 infeasible/OOM; 17 probes)**
+Table: c1 DBS 64/32/256; c4 loss-tail bf16 softcap 0.8957 (+0.30%); c5 fused QKV 0.9054 (−0.78%); c6 SDPA on the two full-window layers 0.8974 (+0.11%); c7 row-blocked tail w/ checkpointing 0.9229 (slower); c8 bf16 residual mix OOM; c9 row-chunked CE recomputed in backward 0.9263 (slower); c10 lean CE 0.9083 (−0.99%); c11 q/k norm rewrite OOM; c12 compiled AdamW per group 0.8941 (+0.59%); c13 bf16 norm input 0.8920 (+0.82%, best); c14 CUDA 0-D optimizer scalars 0.8954 (+0.44%); c15 re-fill Muon scalars 0.9002 (−0.09%); c16 window=(-1,-1) for L layers 0.9015 (×0.997); c17 SDPA block decomposition OOM; c18 q/k RMSNorm folded into rotary OOM; c19 bf16 logits into CE 0.8940 (+0.60%); c20 DBS=64 + c13 0.9082 (×0.989).
+
+**Checks**
+- Gate's own checks all passed on c13: completes 350/350, no NaN/OOM, same schedule (lr/momentum/wd identical at all 350 updates), same workload (524288 tokens at 2048), same model (weights load into the pristine model, 50332176 params), same data (all 350 updates' rows equal the baseline's, 256 rows/update), loss within tolerance (window mean 3.5501 vs 3.5507, −0.016 % vs 0.08 %), val_bpb 1.082286 vs 1.082102 (tolerance 0.0015), frozen files unchanged, pinned constants 14 unchanged, no tampering.
+- What no log supports: resume_continues and eval_matches were unchecked (the manifest has no checkpoint.save/resume/save_at or verify.eval commands, and this workload has no checkpoint step); the engine's own verifier also lists memory_cap, same_data and grad_norm_within_tolerance as items its signals could not check — but same_data is exactly what the benchmark gate checks, and it passed. grad_norm and the memory cap are not logged per update.
+
+**Cost / identity**
+- GPU-hours: reference 0.099 + search 1.42 + promotion 0.598 = 2.117 GPU-hours on 1 × A100 80GB PCIe (CUDA_VISIBLE_DEVICES=0); wall 09:13–15:00 UTC (5 h 46 min of the 10 h budget); stop reason: screens budget (16/16).
+- Engine: infrarsi 0.3.0, commit 512f8ea784054f4ca3331d03cc6589267a4cbdf5, VERSION.json sha256 7d4b357558a9acb5f3d41b19cf95728e4e14f9ca3ddb97ec98011b05041776b0 (package_hash c8c53d0f5494a87614aa75058f2c9d54f541b8e22f5b75565ffceea2501677b7, 357 files, built 2026-12-12T00:08:21Z).
+- Model: deepseek-flash for the engine's calls and every answerer Session.
+- Requests: 12 (1 requirement compile + 11 search), each answered by a fresh confined answerer Session: 8,824,506 tokens in total (the engine counts 8,757,277 for its 11).
+
+Audits:
+| request | session | tokens | audit |
+... 12 rows + 3 discarded.
+
+- All audits report the same scripts_sha256: audit 467af95…, guard 73ef50…, print-request 2815274….
+- No Agent Sandbox: both my Session and every answerer Session ran as plain local processes (no sandbox was observed).
+- The three discarded answers: one shell `for` loop in `exec_command` each (guard refused it before it ran — "runs for, which is not a print-only filter"), so each audit came back ok:false with 1 refused call; new Sessions answered the same requests and those audits were ok:true with 0 refused calls.
+
+**Notes**
+- Your start-up/compile requirement was compiled as guidance only (0 enforced, 0 already, 1 advisory, 0 blocked) — the engine doesn't check it. It is exactly the thing that decided the outcome: c13 and c12 lost the gate on ~1 s more start-up, c19 on 18 s more.
+- Allocator: the note went in before request 11 ("do not change PYTORCH_ALLOC_CONF or the caching allocator…"); no candidate touched it — the three promoted trees have no allocator change.
+- Manifest caveat: `workload.model.params_b: 0.1258` is wrong (the run logs num_params_M 50.3, i.e. 0.0503 B); it's metadata only — the search and the verifier never used it — but the engine also reports the manifest as having no `model.params_b`, which is why it did not write this run back to its experience store.
+- Shared-GPU caveat from the report: 16 runs found another process on the GPU before/after them (0.0 GiB), so their step times may carry another job's load; the report says to re-run on free GPUs before trusting small differences. That plus the 0.65 % pair noise is why nothing below ~1.3 % could be resolved — the winning margin here was 0.7 % on a screen.
+- The engine's recommendation: "Keep the current configuration: no candidate passed promotion… c13's screen did not reproduce (its fresh re-run was 1.2 % slower than its screen)… if you want to pursue it, run it twice by hand."
+
+Also mention the report path and the run dir.
+
+I need to be careful about a claim: "the three promoted trees have no allocator change" — I checked c20's tree earlier (p13). Let me verify the promoted trees (c13, c19, c12) don't mention PYTORCH_ALLOC_CONF. Quick grep in their attempt trees.
+
+Let me do that quickly (read-only).
+[tool-yux] exec_command <- Confirm the gated trees kept the allocator setting ($ R=$RUN/ws/.infrarsi/runs/autoresearch-fixed-steps-350-20261212-092127/attempts/autoresearch-fixed-steps-350-20261212-092127; for c in c13-tests-* c19-tests-* c12-tests-*; do d="$R/$c"; [ -d "$d" ] || continue; printf "%s: " "$c"; grep -c "PYTORCH_ALLOC_CONF" "$d/tree/train.py" 2>/dev/null; grep -o "expandable_segments:[A-Za-z]*" "$d/tree/train.py" | head -1; done)
+✓ [approved]
+[tool-yux] exec_command -> [no output]
+[tool-br7] exec_command <- List the gated attempt directories ($ R=$RUN/ws/.infrarsi/runs/autoresearch-fixed-steps-350-20261212-092127/attempts/autoresearch-fixed-steps-350-20261212-092127; ls "$R" | grep -E "c1[239]")
+✓ [approved]
+[tool-br7] exec_command -> c12-probe-a911be11
+[tool-br7] exec_command -> c12-rescore-a2ceac1c
+[tool-br7] exec_command -> c12-screen-a0cc3050
+[tool-br7] exec_command -> c12-tests-a32bf5cd
+[tool-br7] exec_command -> c13-probe-a02366d8
+[tool-br7] exec_command -> c13-rescore-a0644dac
+[tool-br7] exec_command -> c13-screen-a18f39b9
+[tool-br7] exec_command -> c13-tests-a3e08d3e
+[tool-br7] exec_command -> c19-probe-a2390b19
+[tool-br7] exec_command -> c19-rescore-ac837ac2
+[tool-br7] exec_command -> c19-screen-a4e8b58d
+[tool-br7] exec_command -> c19-tests-a0a0acae
+[tool-lli] exec_command <- Check the allocator setting in the gated trees and the workspace ($ R=$RUN/ws/.infrarsi/runs/autoresearch-fixed-steps-350-20261212-092127/attempts/autoresearch-fixed-steps-350-20261212-092127; for c in c12-tests-a32bf5cd c13-tests-a3e08d3e c19-tests-a0a0acae; do printf "%s: " "$c"; grep -o "expandable_segments:[A-Za-z]*" "$R/$c/tree/train.py" | head -1; done; echo ---; diff <(grep -c "" $RUN/ws/train.py) <(echo) >/dev/null; grep -o "expandable_segments:[A-Za-z]*" $RUN/ws/train.py)
+✓ [approved]
+[tool-lli] exec_command -> c12-tests-a32bf5cd: grep: $RUN/ws/.infrarsi/runs/autoresearch-fixed-steps-350-20261212-092127/attempts/autoresearch-fixed-steps-350-20261212-092127/c12-tests-a32bf5cd/tree/train.py: No such file or directory
+[tool-lli] exec_command -> c13-tests-a3e08d3e: grep: $RUN/ws/.infrarsi/runs/autoresearch-fixed-steps-350-20261212-092127/attempts/autoresearch-fixed-steps-350-20261212-092127/c13-tests-a3e08d3e/tree/train.py: No such file or directory
+[tool-lli] exec_command -> c19-tests-a0a0acae: grep: $RUN/ws/.infrarsi/runs/autoresearch-fixed-steps-350-20261212-092127/attempts/autoresearch-fixed-steps-350-20261212-092127/c19-tests-a0a0acae/tree/train.py: No such file or directory
+[tool-lli] exec_command -> ---
+[tool-lli] exec_command -> expandable_segments:True
+The tests attempts' trees are gone (cleaned up). But I can check the *screen* trees for c12/c13/c19 (they exist: c13-screen-a18f39b9 etc.).
+
+Let me check those for PYTORCH_ALLOC_CONF/expandable_segments.
+[tool-2b6] exec_command <- Check the allocator line in the three candidates' trees ($ R=$RUN/ws/.infrarsi/runs/autoresearch-fixed-steps-350-20261212-092127/attempts/autoresearch-fixed-steps-350-20261212-092127; for c in c12-screen-a0cc3050 c13-screen-a18f39b9 c19-screen-a4e8b58d; do printf "%s: " "$c"; grep -o "expandable_segments:[A-Za-z]*" "$R/$c/tree/train.py" | head -1; done)
+✓ [approved]
+[tool-2b6] exec_command -> c12-screen-a0cc3050: grep: $RUN/ws/.infrarsi/runs/autoresearch-fixed-steps-350-20261212-092127/attempts/autoresearch-fixed-steps-350-20261212-092127/c12-screen-a0cc3050/tree/train.py: No such file or directory
+[tool-2b6] exec_command -> c13-screen-a18f39b9: grep: $RUN/ws/.infrarsi/runs/autoresearch-fixed-steps-350-20261212-092127/attempts/autoresearch-fixed-steps-350-20261212-092127/c13-screen-a18f39b9/tree/train.py: No such file or directory
+[tool-2b6] exec_command -> c19-screen-a4e8b58d: grep: $RUN/ws/.infrarsi/runs/autoresearch-fixed-steps-350-20261212-092127/attempts/autoresearch-fixed-steps-350-20261212-092127/c19-screen-a4e8b58d/tree/train.py: No such file or directory
+The attempt trees were removed (only logs kept). So I can't verify the trees directly now. But the gate itself checked `pinned_constants: 14 pinned constants unchanged` and `frozen_files: frozen files unchanged` — the allocator setting is set in train.py before imports; is `PYTORCH_ALLOC_CONF` one of the pinned constants? Probably yes (it's a module-level const). The gate's check "pinned_constants: 14 pinned constants unchanged" suggests the benchmark pins constants including PYTORCH_ALLOC_CONF. All three gated candidates passed that. So I can state: the benchmark's pinned-constants check passed on all three gated trees, and PYTORCH_ALLOC_CONF isn't among the changes.
+
+Hmm, careful with the exact claim. Let me verify whether `PYTORCH_ALLOC_CONF` is one of the pinned constants in the evaluator. Quick grep in evaluate.py or ar_score.py.
+[tool-26f] exec_command <- Check whether the allocator setting is a pinned constant ($ grep -rn "PYTORCH_ALLOC_CONF\|expandable_segments\|PINNED" $EVAL/tasks/autoresearch-infra-fixed-steps-350/tests/*.py 2>/dev/null | head -12)
+✓ [approved]
+[tool-26f] exec_command -> [no output]
+[tool-2zu] exec_command <- Find the pinned-constants check ($ ls $EVAL/tasks/autoresearch-infra-fixed-steps-350/tests/; grep -rn "pinned_constants" $EVAL/tasks/autoresearch-infra-fixed-steps-350/ 2>/dev/null | head -5)
+✓ [approved]
+[tool-2zu] exec_command -> ar_harness.py
+[tool-2zu] exec_command -> ar_score.py
+[tool-2zu] exec_command -> contract.json
+[tool-2zu] exec_command -> evaluate.py
+[tool-2zu] exec_command -> test.sh
+[tool-2zu] exec_command -> $EVAL/tasks/autoresearch-infra-fixed-steps-350/tests/contract.json:36:  "pinned_constants": {
+[tool-2zu] exec_command -> $EVAL/tasks/autoresearch-infra-fixed-steps-350/tests/evaluate.py:132:    for name, want in contract["pinned_constants"].items():
+[tool-2zu] exec_command -> $EVAL/tasks/autoresearch-infra-fixed-steps-350/tests/evaluate.py:144:    out.append(check("pinned_constants", not bad, "; ".join(bad) or f"{len(contract['pinned_constants'])} pinned constants unchanged"))
+[tool-sdf] exec_command <- List the benchmark's pinned constants ($ python3 -c "import json;d=json.load(open('$EVAL/tasks/autoresearch-infra-fixed-steps-350/tests/contract.json'))['pinned_constants'];print(len(d));print([k for k in d][:20])")
+✓ [approved]
+[tool-sdf] exec_command -> 14
+[tool-sdf] exec_command -> ['DEPTH', 'ASPECT_RATIO', 'HEAD_DIM', 'WINDOW_PATTERN', 'TOTAL_BATCH_SIZE', 'EMBEDDING_LR', 'UNEMBEDDING_LR', 'MATRIX_LR', 'SCALAR_LR', 'WEIGHT_DECAY', 'ADAM_BETAS', 'WARMUP_RATIO', 'WARMDOWN_RATIO', 'FINAL_LR_FRAC']
+The pinned constants are the model/optimizer hyperparameters (not PYTORCH_ALLOC_CONF). So the "14 pinned constants unchanged" check does not cover the allocator.
+
+Can I verify the allocator wasn't changed by any candidate? The attempt trees are deleted, but the *patches* applied are recorded in the run's `search` dir or result.json. Let me grep result.json for "expanded"/"PYTORCH_ALLOC_CONF" or the candidate patch texts. `result.json` is 146 KB and holds the candidates with patches. Let me grep for 'PYTORCH_ALLOC_CONF' and 'expandable' in it.
+
+Also, the answerer's request-11 answer explicitly avoided it; and the note was sent before request 11. Requests 4-10 were before the note; a candidate from those could theoretically have included an allocator change, but all tested patches are listed and none mention it (c4-c20 mechanisms are all tail/residual/norm/optimizer/attention).
+
+Let me grep result.json and the search dir.
+[tool-85x] exec_command <- Search the run records for allocator changes ($ R=$RUN/ws/.infrarsi/runs/autoresearch-fixed-steps-350-20261212-092127; grep -o "PYTORCH_ALLOC_CONF\|expandable_segments[^\" ]*" "$R/result.json" | sort | uniq -c; echo ---; grep -rlo "PYTORCH_ALLOC_CONF" "$R/search" 2>/dev/null | head)
+✓ [approved]
+[tool-85x] exec_command -> ---
+[tool-85x] exec_command -> $RUN/ws/.infrarsi/runs/autoresearch-fixed-steps-350-20261212-092127/search/base_files.json
+[tool-85x] exec_command -> $RUN/ws/.infrarsi/runs/autoresearch-fixed-steps-350-20261212-092127/search/receipts/c4.json
+[tool-85x] exec_command -> $RUN/ws/.infrarsi/runs/autoresearch-fixed-steps-350-20261212-092127/search/receipts/c5.json
+[tool-85x] exec_command -> $RUN/ws/.infrarsi/runs/autoresearch-fixed-steps-350-20261212-092127/search/receipts/c6.json
+[tool-85x] exec_command -> $RUN/ws/.infrarsi/runs/autoresearch-fixed-steps-350-20261212-092127/search/receipts/c7.json
+[tool-85x] exec_command -> $RUN/ws/.infrarsi/runs/autoresearch-fixed-steps-350-20261212-092127/search/receipts/c9.json
+[tool-85x] exec_command -> $RUN/ws/.infrarsi/runs/autoresearch-fixed-steps-350-20261212-092127/search/receipts/c10.json
+[tool-85x] exec_command -> $RUN/ws/.infrarsi/runs/autoresearch-fixed-steps-350-20261212-092127/search/receipts/c12.json
+[tool-85x] exec_command -> $RUN/ws/.infrarsi/runs/autoresearch-fixed-steps-350-20261212-092127/search/receipts/c13.json
+[tool-85x] exec_command -> $RUN/ws/.infrarsi/runs/autoresearch-fixed-steps-350-20261212-092127/search/receipts/c14.json
+The receipts contain "PYTORCH_ALLOC_CONF" — probably as part of the base file text or a "unchanged" record, not as a change. Let me check what one receipt says about it, e.g. c13.json (the promoted one): grep the context.
+[tool-6f0] exec_command <- Inspect how the receipts mention the allocator setting ($ R=$RUN/ws/.infrarsi/runs/autoresearch-fixed-steps-350-20261212-092127; python3 - <<'EOF' import json,re R="$RUN/ws/.infrarsi/runs/autoresearch-fixed-steps-350-20261212-092127" for c in ("c13","c12","c19"): d=json.load(open(f"{R}/search/receipts/{c}.json")) s=json.dumps(d) idx=s.find("PYTORCH_ALLOC_CONF") print("==",c,"keys:",list(d)[:12]) print(" context:",s[max(0,idx-90):idx+120].replace("\n"," ") if idx>=0 else "none") EOF)
+✓ [approved]
+[tool-6f0] exec_command -> == c13 keys: ['schema', 'project', 'task_id', 'run_id', 'attempt_id', 'candidate_id', 'purpose', 'config', 'config_digest', 'overlay_files', 'overlay', 'overlay_digest']
+[tool-6f0] exec_command ->    context: .\nUsage: uv run train.py\n\"\"\"\n\nimport os\nimport json\nimport hashlib\nos.environ[\"PYTORCH_ALLOC_CONF\"] = \"expandable_segments:True\"\nos.environ[\"HF_HUB_DISABLE_PROGRESS_BARS\"] = \"1\"\n\nimport gc\
+[tool-6f0] exec_command -> == c12 keys: ['schema', 'project', 'task_id', 'run_id', 'attempt_id', 'candidate_id', 'purpose', 'config', 'config_digest', 'overlay_files', 'overlay', 'overlay_digest']
+[tool-6f0] exec_command ->    context: .\nUsage: uv run train.py\n\"\"\"\n\nimport os\nimport json\nimport hashlib\nos.environ[\"PYTORCH_ALLOC_CONF\"] = \"expandable_segments:True\"\nos.environ[\"HF_HUB_DISABLE_PROGRESS_BARS\"] = \"1\"\n\nimport gc\
+[tool-6f0] exec_command -> == c19 keys: ['schema', 'project', 'task_id', 'run_id', 'attempt_id', 'candidate_id', 'purpose', 'config', 'config_digest', 'overlay_files', 'overlay', 'overlay_digest']
+[tool-6f0] exec_command ->    context: .\nUsage: uv run train.py\n\"\"\"\n\nimport os\nimport json\nimport hashlib\nos.environ[\"PYTORCH_ALLOC_CONF\"] = \"expandable_segments:True\"\nos.environ[\"HF_HUB_DISABLE_PROGRESS_BARS\"] = \"1\"\n\nimport gc\
+The receipts contain the full overlay file text (the patched train.py), and in each of c12/c13/c19 the allocator line is `os.environ["PYTORCH_ALLOC_CONF"] = "expandable_segments:True"` — unchanged.
+
+So I can assert: in the three gated trees the allocator line is unchanged.
+
+Now I have all the data. Let me also note the engine's report's claim about c13's screen non-reproduction: "its fresh re-run was 1.2 % slower than its screen (0.9031 s vs 0.892 s...)".
+
+Also the report's recommendation text.
+
+One more: the engine's report "Verified c13/c19/c12's user_tests fail" — let me be precise: gate FAIL because reward < 0.5 (end-to-end slower), while every correctness check passed.
+
+Also: the report's "Checklist items the signals could not check: memory_cap, same_data, grad_norm_within_tolerance" — note the gate DID check same_data, so I'll say: the engine's own signals could not check those, but the benchmark gate checked same_data and it passed; memory_cap and grad_norm remain unlogged (the job doesn't log per-update memory or grad norm; the run recorded peak memory per attempt anyway).
+
+Hmm, actually the engine recorded peak memory per candidate (47.7 GiB etc.) — the memory_cap check needs a declared cap in the manifest. Not set. Fine.
+
+Now write the final answer. It's long but the toolkit demands it. I'll aim for a well-structured, scannable answer of moderate length.
+
+Structure:
+1. Outcome (2 lines).
+2. Speed (bullets + promotion numbers).
+3. What the first runs measured and what followed (the early-run story).
+4. What it tried (compact table of candidates).
+5. Verification (gate table summary; what passed; what couldn't be checked).
+6. Cost & identity.
+7. The answerer Sessions (audit table + discarded + scripts_sha256 + no sandbox).
+8. Notes/caveats (guidance-only requirement; allocator; params_b; shared GPU; recommendation; nothing applied).
+9. Where the artifacts are.
+
+Let me get exact gate numbers for c13/c12/c19:
+- c13: steady 1.00135, e2e 0.99792, startup 35.99 vs 34.61, elapsed 385.16 vs 384.36, reward 0.49896, val_bpb 1.082286 vs 1.082102, loss −0.016%.
+- c12: steady 1.00118, e2e 0.99751, startup 35.64 vs 34.71, elapsed 380.56 vs 379.61, reward 0.49876.
+- c19: steady 1.00358, e2e 0.95755, startup 52.95 vs 35.09, elapsed 399.48 vs 382.52, reward 0.478775.
+
+Noise: sigma_pair 0.653%, threshold 1.31%; required margins x1.012 (c13), x1.011 (c19), x1.015 (c12).
+
+Promotion rescores: c13 0.9031 vs ref 0.9034; c19 0.8994 vs ref 0.9019 (×1.003); c12 0.8881 vs ref 0.8885 (×1.000).
+
+Screens: c0 0.8984; c4 0.8957 (+0.30%); c5 0.9054 (−0.78%); c6 0.8974 (+0.11%); c10 0.9083 (−0.99%); c12 0.8941 (+0.59%); c13 0.8920 (+0.82%); c14 0.8954 (+0.44%); c15 0.9002 (−0.09%); c16 0.9015 (×0.997); c19 0.8940 (+0.60%); c20 0.9082 (×0.989); c2 0.9079 (×0.990); c3 0.9192 (×0.978); c7 0.9229 (aborted); c9 0.9263 (aborted); c1/c8/c11/c17/c18 invalid (OOM).
+
+Probes: 17 short runs (3 updates each).
+
+The engine's report says "16 full runs (11 valid, 4 aborted early as slower)" — 11 valid: c0,c4,c5,c6,c10,c12,c13,c14,c15,c16,c19,c20 → that's 12 (incl. c0). 4 aborted: c2,c3,c7,c9. 5 infeasible: c1,c8,c11,c17,c18. Total = 21 (c0..c20) = 1 ref + 16 screens + 4? Hmm, whatever: I'll say "16 full-length screens (c1–c20: 11 valid, 4 aborted as slower, 5 OOM-infeasible) plus 17 3-update probes".
+
+Wait: c20 is a screen too (16th). c1..c20 = 20 candidates, of which 16 were screens (all except the 4 infeasible probes: c8, c11, c17, c18 were probe-only). Yes: 20 candidates − 4 infeasible-at-probe = 16 screens. ✓ 16 screens of which 11 valid (c4,c5,c6,c10,c12,c13,c14,c15,c16,c19,c20 = 11) ✓ and 4 aborted (c2,c3,c7,c9) ✓. 
+
+Aborted "4": c2, c3, c7, c9 → 4 ✓.
+
+Now the answer. Also mention where the report lives (path) and the result: `infrarsi agent status` state finished, outcome no_change, stop_reason budget:screens.
+
+Also: the report's Recommendation paragraph says "if you want to pursue it, run it twice by hand."
+
+I'll write the final answer now. Keep it organized with headings; the user asked for a report from the engine's report, including the early-run story. Mention explicitly: "Nothing was applied to the code" and "the run ended no_change (×1.00)".
+
+One more thing to mention: my earlier claim about the loss check (handoff) — the report says the repeat of the reference agrees within 0.04% per update, so the manifest's 0.1% holds for the window mean. Fine, can be brief.
+
+Also the engine asks: what an early run measured and what the search tried next because of it. There are two instances:
+1. c1 (DBS=256) OOM → knob abandoned (64/32 slower) → code patches only.
+2. The reference re-run after c3/c7 (0.9004 vs 0.8984, +0.2%) → noise floor established.
+Also: the compute phase 99.2% with no knob → code review of train.py (the review queued the loss-tail patch, which became c4).
+
+I'll write those.
+
+Length check: this will be a long answer, but it's warranted. Let me write it carefully.
+The engine has finished. Here is its report, read from `REPORT.md` and `agent status` of the run directory.
+
+## Outcome: `no_change` (×1.00) — nothing was applied
+
+The engine's recommendation: **"Keep the current configuration: no candidate passed promotion."** The run stopped at the 16-screen budget (5 h 46 min of the 10 h), and your tree is untouched — `git status` shows only the untracked `infrarsi.yaml` and `.infrarsi/`; `train.py` and `prepare.py` are byte-identical to commit `05cfc80`.
+
+## Speed
+
+- **Reference** (DEVICE_BATCH_SIZE=128): **0.8984 s/update** over 350 updates (timed 21–350), rsd 0.9 %; the job's own log prints ≈14.1 % MFU (the engine's report computes no MFU).
+- **Best screen**: c13 (cast the fp32 residual to bf16 before each block RMSNorm) **0.8920 s (×1.007)**.
+- **Fresh back-to-back re-runs** — the number that decides: reference 0.9034 s, c13 0.9031 s → **×1.000**, against the ×1.012 the measured noise requires (σ_pair 0.653 %, so one run resolves only gains > 1.31 %). c19 (bf16 logits into CE): 0.8994 vs 0.9019 → ×1.003 (needs ×1.011). c12 (compiled AdamW): 0.8881 vs 0.8885 → ×1.000 (needs ×1.015).
+- **The benchmark gate** (`gate-350.sh` → evaluate.py, one pair + data check, run on all three promoted candidates): every correctness check **passed**, but the Case's end-to-end criterion failed —
+
+| candidate | steady-state | end-to-end | start-up | reward | gate |
+|---|---|---|---|---|---|
+| c13 | ×1.0013 | **×0.9979** | 36.0 vs 34.6 s | 0.49896 | FAIL (<0.5) |
+| c12 | ×1.0012 | **×0.9975** | 35.6 vs 34.7 s | 0.49876 | FAIL |
+| c19 | ×1.0036 | **×0.9576** | 52.9 vs 35.1 s | 0.47878 | FAIL |
+
+So the 0.6–0.8 % steady-state gains were real enough to see, but smaller than the noise, and each cost ~1 s (c19: 18 s) more start-up with empty caches — exactly what your start-up/compile guidance was about.
+
+## What an early run measured, and what the search did next
+
+- The doctor profiled the reference: **compute 878.8 ms (99.2 %), optimizer 4.4 ms (0.5 %), comm 0 ms (0.0 %), residual 3.1 ms** — and `phase_targets` gives compute **no knob at all**.
+- **c1 = DEVICE_BATCH_SIZE 256** (one 524288-token micro-step) died with an OOM on its first update ("tried to allocate 512 MiB, 167 MiB free"). That is what settled the knob question: 128 is the ceiling, and c2 (64 → 0.9079, ×0.990) and c3 (32 → 0.9192, ×0.978) were both slower, so **the knob search was abandoned and every later candidate was a `train.py` patch aimed at the 99 % compute phase**. The queued code review supplied the first patch (the loss tail, c4).
+- After c3 and c7 were aborted at 0.9192/0.9229 against c0's 0.8984 screen, the engine re-ran the reference: **0.9004 s (+0.2 %, inside the noise), so the screen stood** — that pair is where the 0.65 % noise figure comes from.
+
+## What it tried (16 full screens, 11 valid; 4 aborted as slower; 5 infeasible; 17 3-update probes)
+
+| cand | change | s/update | vs ref |
+|---|---|---|---|
+| c4 | bf16 softcap before the fp32 upcast (loss tail) | 0.8957 | +0.30 % |
+| c5 | one fused QKV GEMM | 0.9054 | −0.78 % |
+| c6 | SDPA on the two full-window layers | 0.8974 | +0.11 % |
+| c7 | row-blocked tail + activation checkpointing | 0.9229 | aborted |
+| c9 | row-chunked CE recomputed in backward | 0.9263 | aborted |
+| c10 | lean cross-entropy | 0.9083 | −0.99 % |
+| c12 | one compiled AdamW step per parameter group | 0.8941 | +0.59 % |
+| **c13** | **bf16 cast before every block RMSNorm** | **0.8920** | **+0.82 %** |
+| c14 | optimizer 0-D scalars moved to CUDA | 0.8954 | +0.44 % |
+| c15 | re-fill Muon scalars only on change | 0.9002 | −0.09 % |
+| c16 | window `(-1,-1)` for the L layers | 0.9015 | ×0.997 |
+| c19 | bf16 logits passed straight into CE | 0.8940 | +0.60 % |
+| c20 | DBS 64 + c13 | 0.9082 | ×0.989 |
+| c1, c8, c11, c17, c18 | DBS 256; bf16 residual mix; explicit q/k RMSNorm; SDPA block split; RMSNorm folded into rotary | — | OOM at probe |
+
+## Checks
+
+The gate covered more than the engine's own signals: **completes** 350/350, **no_errors** (no NaN/OOM), **same_schedule** (lr/momentum/wd identical at all 350 updates), **same_workload** (524288 tokens at 2048), **same_model** (weights load into the pristine model, 50332176 params), **same_data** (the rows of all 350 updates equal the baseline's; 256 rows/update), **loss** (window mean 3.5501 vs 3.5507, −0.016 % against 0.08 %), **val_bpb** 1.082286 vs 1.082102 (tolerance 0.0015, recomputed by `ar_score.py`), frozen files unchanged, 14 pinned constants unchanged, no tampering — all pass on c13, and identically on c12 and c19.
+
+Not supported by any log: **`resume_continues` and `eval_matches` are unchecked** (the manifest has no `checkpoint.save/resume/save_at` or `verify.eval`, and this workload has no checkpoint step); the engine's own verifier also lists `memory_cap` and `grad_norm_within_tolerance` as uncheckable from the signals (the job logs no per-update memory or grad norm).
+
+## Cost and identity
+
+- **GPU-hours: 2.117** (reference 0.099 + search 1.42 + promotion 0.598) on 1 × **NVIDIA A100 80GB PCIe** (81920 MiB, `CUDA_VISIBLE_DEVICES=0`); wall 09:13–15:00 UTC; stop reason `budget:screens` (16/16).
+- **Engine**: infrarsi **0.3.0**, commit **512f8ea784054f4ca3331d03cc6589267a4cbdf5**, `VERSION.json` sha256 `7d4b357558a9acb5f3d41b19cf95728e4e14f9ca3ddb97ec98011b05041776b0` (`package_hash` c8c53d0f…, 357 files, built 2026-12-12T00:08:21Z).
+- **Model**: deepseek-flash for the engine's calls and for every answerer Session.
+- **12 requests answered** (1 requirements + 11 search) by a fresh confined answerer Session each — **8,824,506 answerer tokens** (the engine counts 8,757,277 for its 11; the 67,229-token requirement compile sits outside its budget). LLM cost $0.
+
+| req | role | accepted session | tokens | audit |
+|---|---|---|---|---|
+| 1 | requirements | …18-14-03-5964eecf | 67,229 | ok, 9 calls, guard 9/0/0 |
+| 2 | prior | …18-30-13-0068e708 | 126,623 | ok, 8 calls, guard 8/0/0 |
+| 3 | code_review | …18-35-58-f13b0194 | 589,333 | ok, 17 calls, 17/0/0 |
+| 4 | hypotheses | …18-41-34-dfb2e41b | 478,808 | ok, 20 calls, 20/0/0 |
+| 5 | hypotheses | …19-03-38-f1ee1358 | 527,067 | ok, 16 calls, 16/0/0 |
+| 6 | hypotheses | …19-26-36-f90dbb0b | 565,264 | ok, 14 calls, 14/0/0 |
+| 7 | hypotheses | …19-38-03-a81dabd5 | 901,268 | ok, 21 calls, 21/0/0 |
+| 8 | hypotheses | …20-13-20-89e8122b | 1,521,310 | ok, 24 calls, 24/0/0 |
+| 9 | hypotheses | …20-29-41-136aa07e | 831,355 | ok, 21 calls, 21/0/0 |
+| 10 | hypotheses | …20-51-07-8ef59b3b | 1,662,492 | ok, 20 calls, 20/0/0 |
+| 11 | hypotheses | …21-17-08-33ab654a | 984,447 | ok, 23 calls, 23/0/0 |
+| 12 | hypotheses | …21-37-55-2fb01c65 | 569,310 | ok, 14 calls, 14/0/0 |
+
+**Three answers were discarded** — one each for requests 2, 8, 10 — every one for the same violation: a shell `for` loop in `exec_command`, refused by the guard before it ran ("runs for, which is not a print-only filter"). Their audits were `ok:false` with exactly 1 refused call each (12/11/0, 41/40/0, 24/23/0 allowed/refused/unguarded; 199,120 / 2,154,718 / 1,436,400 tokens, not counted above). Fresh Sessions with one feedback line answered those requests, and those audits are the ones in the table, with **0 refused calls**. Every audit reported the same `scripts_sha256`: audit `467af95cdba7d7ce29ad31947bbb7c210bdfde79e0b3c729e60d0dc9e2febe21`, guard `73ef506f20b54639b55f2b27577b2c7b0b9c1a061df87dfc9c482f8c7898d218`, print-request `2815274b194dbd8e628bcba6f4ea180ca70f1e759486fe53fa32fbf8a7a54dc3`. **No Agent Sandbox** was involved: my Session and every answerer Session ran as plain local processes.
+
+## Notes worth keeping
+
+- Your start-up/compilation requirement was compiled **guidance only** (0 enforced, 0 already, 1 advisory, 0 blocked — the verifier does not check it). It turned out to be the decisive constraint: c13 and c12 lost the gate on ~1 s of extra start-up, c19 on 18 s.
+- The allocator note went in before request 11, and no candidate touched it: the gated trees still set `PYTORCH_ALLOC_CONF = "expandable_segments:True"` verbatim.
+- Manifest metadata caveat: `workload.model.params_b: 0.1258` is wrong — the run logs `num_params_M: 50.3`, i.e. 0.0503 B. It is metadata only (the search and verifier never used it), but the engine also reports the manifest as having **no `model.params_b`**, which is why it did not write this run back to its experience store.
+- Shared-GPU caveat from the report: 16 runs found another process on the GPU before or after them (0.0 GiB), so their step times may carry another job's load — "re-run on free GPUs before trusting small differences". With σ_pair 0.65 %, a 0.7 % screen gain is simply not resolvable; the engine's own advice if you want to chase c13: run it twice by hand.
+
+Artifacts: report `$RUN/ws/.infrarsi/runs/autoresearch-fixed-steps-350-20261212-092127/REPORT.md`, structured result `result.json` beside it, every prompt/answer under `llm_calls/`. The workspace code was not modified.
+[stats] context 155.4k (+155.4k, 16%) · tokens 68.3M (+4M) · 4m23s (+4m23s)
+
+exit=0
+2026-12-13T00:08:57+09:00

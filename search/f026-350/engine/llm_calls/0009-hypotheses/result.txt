@@ -1,0 +1,88 @@
+{
+  "hypotheses": [
+    {
+      "mechanism": "coordinate-descent tuning of each selected Triton GEMM kernel's num_warps/num_stages on top of the incumbent's max-autotune template search (torch._inductor.config.coordinate_descent_tuning = True)",
+      "change": {},
+      "site": "inductor's GEMM kernel selection inside the compiled GPT.forward/backward region, i.e. the 887.8 ms / 99.17 % compute phase: the four 512x512 attention projections, the 512x2048 / 2048x512 MLP pair and the 512x8192 lm_head, each on M=262144 per micro-step",
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "model = torch.compile(model, dynamic=False, mode=\"max-autotune-no-cudagraphs\")",
+          "new": "try:\n    import torch._inductor.config as _ar_ic\nexcept Exception:\n    _ar_ic = None\nif _ar_ic is None:\n    print(\"[infrarsi-patch] gemm-autotune: found no torch._inductor.config -> deferred (inductor config not importable)\", flush=True)\nelse:\n    _ar_found_cd = bool(_ar_ic.coordinate_descent_tuning)\n    _ar_ic.coordinate_descent_tuning = True\n    print(f\"[infrarsi-patch] gemm-autotune: found coordinate_descent_tuning={_ar_found_cd} -> set coordinate_descent_tuning=True\", flush=True)\nmodel = torch.compile(model, dynamic=False, mode=\"max-autotune-no-cudagraphs\")"
+        },
+        {
+          "file": "train.py",
+          "old": "model.register_forward_hook(_ar_compile_active)",
+          "new": "model.register_forward_hook(_ar_compile_active)\n_ar_tuned = []\n\n\ndef _ar_tune_active(module, args, out):\n    if not _ar_tuned:\n        _ar_tuned.append(1)\n        print(\"[infrarsi-patch] gemm-autotune: active\", flush=True)\n\n\nmodel.register_forward_hook(_ar_tune_active)"
+        }
+      ],
+      "predicted_gain_pct": 0.8,
+      "uncertainty_pct": 1.2,
+      "p_feasible": 0.85,
+      "change_class": "numerics",
+      "memory": {
+        "direction": "neutral",
+        "gib": 0.0
+      },
+      "active_from_update": 1,
+      "warmup_updates": 2,
+      "rationale": "Nothing outside the compiled compute phase can pay: the receipt has compute at 887.8 ms of a 895.2 ms update (residual 3.1 ms, comm 0, optimizer 4.4 ms), and the data pipeline is already overlapped, so the whole remaining question is which kernel each GEMM gets. The ledger shows exactly that this is the live lever: the max-autotune mode change alone bought +1.59 % on the same code (and p12's CUTLASS attempt died on a missing module, so the backends list is not the place to push). max-autotune only benchmarks a fixed candidate list and then stops; coordinate_descent_tuning walks the winning config's num_warps/num_stages neighbourhood, which is where these shapes are weakest - K=512 gives only four K-steps and the 512-wide projections have N=512, so a badly staged tile costs occupancy rather than being absorbed. It is kernel selection only, the arithmetic and the loss are untouched, it allocates nothing, and the extra benchmarks cost compile time, not update time."
+    },
+    {
+      "mechanism": "run the ATEN-path GEMMs through cuBLASLt's heuristic library selection (torch.backends.cuda.preferred_blas_library('cublaslt')) instead of the legacy cuBLAS gemm dispatch",
+      "change": {},
+      "site": "the cuBLAS/extern GEMM choices inductor leaves on the ATEN path in the compiled GPT.forward/backward, i.e. the same 887.8 ms / 99.17 % compute phase (4x 512x512 projections, 512x2048 MLP pair, 512x8192 lm_head; M=262144 per micro-step)",
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "torch.set_float32_matmul_precision(\"high\")\ndevice = torch.device(\"cuda\")",
+          "new": "torch.set_float32_matmul_precision(\"high\")\ntry:\n    _ar_found_blas = str(torch.backends.cuda.preferred_blas_library())\n    torch.backends.cuda.preferred_blas_library(\"cublaslt\")\n    print(f\"[infrarsi-patch] blas-library: found preferred_blas_library={_ar_found_blas} -> set preferred_blas_library=cublaslt\", flush=True)\nexcept Exception as _ar_blas_err:\n    print(f\"[infrarsi-patch] blas-library: found no usable preferred_blas_library ({_ar_blas_err}) -> deferred (keeping the default cuBLAS path)\", flush=True)\ndevice = torch.device(\"cuda\")"
+        },
+        {
+          "file": "train.py",
+          "old": "train_loader = make_dataloader(tokenizer, DEVICE_BATCH_SIZE, MAX_SEQ_LEN, \"train\")",
+          "new": "_ar_blas_active = []\n\n\ndef _ar_blas_mark(module, args, out):\n    if not _ar_blas_active:\n        _ar_blas_active.append(1)\n        print(\"[infrarsi-patch] blas-library: active\", flush=True)\n\n\nmodel.register_forward_hook(_ar_blas_mark)\ntrain_loader = make_dataloader(tokenizer, DEVICE_BATCH_SIZE, MAX_SEQ_LEN, \"train\")"
+        }
+      ],
+      "predicted_gain_pct": 0.4,
+      "uncertainty_pct": 0.8,
+      "p_feasible": 0.95,
+      "change_class": "numerics",
+      "memory": {
+        "direction": "neutral",
+        "gib": 0.0
+      },
+      "active_from_update": 1,
+      "warmup_updates": 1,
+      "rationale": "This job is a huge-M, small-N GEMM stack (M=262144, K=512, N in {512, 2048, 8192}) and it is the only phase that matters (99.17 % compute); the incumbent already asks inductor to autotune the GEMM choice (p5, +1.59 %), but every choice that stays on ATEN goes through the same cuBLAS gemm dispatch, whose algorithm pick for skinny-N bf16 shapes is the older heuristics. cuBLASLt applies its own heuristic result (tile/split-k choice) to the same math, which is a two-line, allocation-free test of that path and is orthogonal to the autotune results the ledger already has. Same arithmetic, same dtypes, same loss; it only changes which library serves the same GEMM, and a failure to expose the API is caught and left as the default."
+    },
+    {
+      "mechanism": "token-chunked lm_head + cross-entropy: slice the hidden state into 32768-row chunks before the 8192-wide lm_head, so the (B*T, 8192) scores and F.cross_entropy's fp32 (chunk, V) log-softmax are only ever live one chunk at a time",
+      "change": {},
+      "site": "GPT.forward's loss tail: self.lm_head(x) -> softcap * torch.tanh(...) -> _loss_bf16 over B*T = 262144 rows x V = 8192, i.e. 2.15e9 scores per micro-step (4.30 GB bf16, 8.59 GB fp32) plus the batch-wide fp32 log-softmax the cross-entropy materialises",
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "print(\"[infrarsi-patch] gpt-forward-loss: found fp32 logits before cross_entropy -> set bf16 logits\", flush=True)\n\n\ndef _loss_bf16(logits, targets, reduction):",
+          "new": "print(\"[infrarsi-patch] gpt-forward-loss: found fp32 logits before cross_entropy -> set bf16 logits\", flush=True)\n\nprint(\"[infrarsi-patch] lm-head-loss-chunks: found one (B*T, V) lm_head output and one fp32 cross-entropy over it -> set a 32768-row token-chunked lm_head + per-token cross-entropy\", flush=True)\n\n_LOSS_CHUNK_ROWS = 32768\n_chunked_loss_active = []\n\n\ndef _chunked_lm_head_loss(lm_head, x, targets, softcap, reduction):\n    \"\"\"The same lm_head -> softcap*tanh -> per-token cross-entropy as GPT.forward/_loss_bf16, run over token chunks.\n\n    Every chunk runs the identical op sequence in the identical autocast state, so each token's logit and\n    per-token loss are the same; only the order in which the chunks are computed changes. Because only one\n    chunk of at most (32768, V) scores is live at a time, the batch-wide fp32 log-softmax of\n    F.cross_entropy is never allocated.\n    \"\"\"\n    xf = x.reshape(-1, x.size(-1))\n    tf = targets.reshape(-1)\n    rows = xf.size(0)\n    parts = []\n    for start in range(0, rows, _LOSS_CHUNK_ROWS):\n        lg = lm_head(xf[start:start + _LOSS_CHUNK_ROWS])\n        lg = softcap * torch.tanh(lg / softcap)\n        with torch.amp.autocast(device_type=\"cuda\", enabled=False):\n            parts.append(F.cross_entropy(lg, tf[start:start + _LOSS_CHUNK_ROWS],\n                                         ignore_index=-1, reduction='none'))\n    per_token = torch.cat(parts) if len(parts) > 1 else parts[0]\n    if not _chunked_loss_active:\n        _chunked_loss_active.append(1)\n        print(\"[infrarsi-patch] lm-head-loss-chunks: active\", flush=True)\n    if reduction == 'mean':\n        return per_token.float().mean()\n    if reduction == 'sum':\n        return per_token.float().sum()\n    return per_token\n\n\ndef _loss_bf16(logits, targets, reduction):"
+        },
+        {
+          "file": "train.py",
+          "old": "        softcap = 15\n        logits = self.lm_head(x)\n        logits = softcap * torch.tanh(logits / softcap)\n\n        if targets is not None:\n            loss = _loss_bf16(logits, targets, reduction)\n            return loss\n        return logits",
+          "new": "        softcap = 15\n\n        if targets is not None:\n            return _chunked_lm_head_loss(self.lm_head, x, targets, softcap, reduction)\n        logits = self.lm_head(x)\n        logits = softcap * torch.tanh(logits / softcap)\n        return logits"
+        }
+      ],
+      "predicted_gain_pct": 0.3,
+      "uncertainty_pct": 0.6,
+      "p_feasible": 0.8,
+      "change_class": "numerics",
+      "memory": {
+        "direction": "frees",
+        "gib": 7.0
+      },
+      "active_from_update": 1,
+      "warmup_updates": 2,
+      "rationale": "The two loss-tail patches the ledger measured (p4 fp32 logits -> bf16, +0.23 %; p13 softcap kept bf16, +0.25 %) each bought about 2 ms per update by halving the (B*T, V) buffer traffic, which fixes the scale of this tail at a few ms of the 895.2 ms update - so the honest time gain here is small. What it does buy is the allocation: at V=8192 and B*T=262144 the cross-entropy's log-softmax is a batch-wide 8.59 GB fp32 temporary, and chunking keeps it to 1.07 GB, freeing about 7 GiB per GPU (the incumbent peaks at 47.7 GiB; c1's DEVICE_BATCH_SIZE=256 lost only 0.34 GiB before p4 shrank the logits). That margin is what makes the 256 micro-batch - the knob move the ledger shows is the real remaining win, since 64 and 32 were both slower - run with room instead of on the memory edge. Chunking is the same arithmetic split along the batch axis, so the per-token losses are unchanged in value and order; only the GEMM's M shrink and the reduction order differ."
+    }
+  ]
+}

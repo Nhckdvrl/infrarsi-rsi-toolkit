@@ -1,0 +1,56 @@
+{
+  "hypotheses": [
+    {
+      "mechanism": "Fold the per-call q/k RMSNorm into the rotary pass: the rotary rotation preserves each row's L2 norm, so the RMSNorm scale can be computed from the pre-rotary GEMM output and applied while the rotated tensor is written, replacing apply_rotary_emb + F.rms_norm (two full read/write passes over each [B,T,4,128] bf16 tensor) with one.",
+      "change": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "def apply_rotary_emb(x, cos, sin):\n    assert x.ndim == 4\n    d = x.shape[3] // 2\n    x1, x2 = x[..., :d], x[..., d:]\n    y1 = x1 * cos + x2 * sin\n    y2 = x1 * (-sin) + x2 * cos\n    return torch.cat([y1, y2], 3)",
+          "new": "_ROTARY_RMS_LOGGED = False\nprint(\"[infrarsi-patch] CausalSelfAttention.forward/qk_rotary_rmsnorm: found two apply_rotary_emb calls plus two F.rms_norm calls on q/k per layer -> set one rotary pass that folds in the row RMS scale\")\n\ndef apply_rotary_emb(x, cos, sin, rms_eps=None):\n    global _ROTARY_RMS_LOGGED\n    assert x.ndim == 4\n    d = x.shape[3] // 2\n    x1, x2 = x[..., :d], x[..., d:]\n    y1 = x1 * cos + x2 * sin\n    y2 = x1 * (-sin) + x2 * cos\n    y = torch.cat([y1, y2], 3)\n    if rms_eps is None:\n        return y\n    # A rotation preserves the row norm, so the row RMS of the rotated tensor equals\n    # that of x: compute the RMSNorm scale from x and apply it as the rotation is\n    # written, one read of x and one write of y instead of a second F.rms_norm pass.\n    scale = torch.rsqrt(x.float().square().mean(-1, keepdim=True) + rms_eps)\n    y = (y.float() * scale).to(x.dtype)\n    if not _ROTARY_RMS_LOGGED:\n        _ROTARY_RMS_LOGGED = True\n        print(\"[infrarsi-patch] CausalSelfAttention.forward/qk_rotary_rmsnorm: active\")\n    return y"
+        },
+        {
+          "file": "train.py",
+          "old": "        cos, sin = cos_sin\n        q, k = apply_rotary_emb(q, cos, sin), apply_rotary_emb(k, cos, sin)\n        q, k = norm(q), norm(k)",
+          "new": "        cos, sin = cos_sin\n        rms_eps = torch.finfo(q.dtype).eps\n        q = apply_rotary_emb(q, cos, sin, rms_eps)\n        k = apply_rotary_emb(k, cos, sin, rms_eps)"
+        }
+      ],
+      "site": "CausalSelfAttention.forward, the two calls `q, k = apply_rotary_emb(q, cos, sin), apply_rotary_emb(k, cos, sin)` and `q, k = norm(q), norm(k)`: 2 tensors x 8 layers x 2 micro-steps = 32 apply_rotary_emb (each writes a fresh [128,2048,4,128] bf16 cat, 268 MiB) and 32 F.rms_norm calls per update, i.e. about 17 GiB of extra read+write traffic per update that the fused pass removes.",
+      "predicted_gain_pct": 0.7,
+      "uncertainty_pct": 0.5,
+      "p_feasible": 0.8,
+      "change_class": "numerics",
+      "memory": {
+        "direction": "neutral",
+        "gib": 0.0
+      },
+      "rationale": "Compute is 878.8 ms of the 886.2 ms update and phase_targets gives it no knob, so only code reaches it. Each q/k tensor is 128*2048*4*128*2 = 268 MiB; the reference reads and writes it twice (rotary cat, then F.rms_norm), the fused pass reads x once and writes y once. The arithmetic is the same up to fp32 rounding of the row RMS computed from x instead of from the rotated y (a rotation preserves the row norm), and eps is taken as torch.finfo(dtype).eps exactly as F.rms_norm defaults, so the loss should not move beyond bf16 rounding. p11 tried the reverse fold (rotary into the norm reduction) at this site and OOM'd; this form only adds a [B,T,4,1] fp32 scale and drops a 268 MiB intermediate per call, so memory should not grow."
+    },
+    {
+      "mechanism": "Let the softcap and the cross-entropy consume the bf16 lm_head output directly: compute 15*tanh(z/15) on the activation-dtype logits and pass those bf16 logits to F.cross_entropy, so the full [B*T, 8192] fp32 logits copy (8.6 GiB at DEVICE_BATCH_SIZE=128) is never written or read.",
+      "change": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "class GPT(nn.Module):\n    def __init__(self, config):",
+          "new": "_TAIL_BF16_LOGGED = False\nprint(\"[infrarsi-patch] GPT.forward/loss_tail: found fp32 upcast of the whole [B*T, 8192] lm_head output before the softcap and cross-entropy -> set softcap and cross-entropy on the bf16 logits\")\n\nclass GPT(nn.Module):\n    def __init__(self, config):"
+        },
+        {
+          "file": "train.py",
+          "old": "        softcap = 15\n        logits = self.lm_head(x)\n        logits = logits.float()\n        logits = softcap * torch.tanh(logits / softcap)\n\n        if targets is not None:\n            loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1),\n                                   ignore_index=-1, reduction=reduction)\n            return loss\n        return logits",
+          "new": "        softcap = 15\n        logits = self.lm_head(x)\n        logits = softcap * torch.tanh(logits / softcap)\n\n        if targets is None:\n            return logits.float()\n\n        global _TAIL_BF16_LOGGED\n        if not _TAIL_BF16_LOGGED:\n            _TAIL_BF16_LOGGED = True\n            print(\"[infrarsi-patch] GPT.forward/loss_tail: active\")\n        loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1),\n                               ignore_index=-1, reduction=reduction)\n        return loss"
+        }
+      ],
+      "site": "GPT.forward loss tail, `logits = logits.float()` between self.lm_head(x) and F.cross_entropy: at DEVICE_BATCH_SIZE=128 one micro-step is 262144 rows, so the fp32 logits are 262144*8192*4 = 8.6 GiB, written once and read back by the softcap/CE, and the log_softmax that F.cross_entropy keeps for backward is another 8.6 GiB; the review's queued patch moved the tanh ahead of the upcast but the CE still takes fp32 logits, so this removes the remaining fp32 write+read and halves the log_softmax buffer.",
+      "predicted_gain_pct": 0.7,
+      "uncertainty_pct": 0.5,
+      "p_feasible": 0.92,
+      "change_class": "numerics",
+      "memory": {
+        "direction": "frees",
+        "gib": 8.6
+      },
+      "rationale": "The tail is the only place outside the GEMMs with a full-size [B*T, vec] tensor, and the review measured +0.30 % just for not upcasting before the tanh; letting the CE itself read bf16 removes the 8.6 GiB fp32 write and its read and makes the kept log_softmax buffer bf16 (4.3 GiB instead of 8.6), about 26 GB less traffic per micro-step if the tail is not already fused, bounded below by whatever Inductor already fuses. Arithmetic: the same softcap and CE, computed in the activation dtype with fp32 accumulation inside log_softmax/CE, i.e. the same class of numerics change the queued review patch already passed. The eval path (reduction='none') still returns per-token losses and keeps its fp32 logits through the `targets is None` branch, so evaluate_bpb is unchanged. If it fits, it also frees enough peak memory that a larger micro-batch becomes cheaper to try."
+    }
+  ]
+}

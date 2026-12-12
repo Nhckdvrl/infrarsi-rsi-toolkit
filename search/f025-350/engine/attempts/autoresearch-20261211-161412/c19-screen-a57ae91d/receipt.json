@@ -1,0 +1,3397 @@
+{
+ "schema": "infrarsi-project-receipt-v1",
+ "project": "autoresearch",
+ "task_id": "autoresearch",
+ "run_id": "autoresearch-20261211-161412",
+ "attempt_id": "a57ae91d4a517",
+ "candidate_id": "c19",
+ "purpose": "screen",
+ "config": {
+  "DEVICE_BATCH_SIZE": 128
+ },
+ "config_digest": "10bd9b1eb862a757d4290e100d3f3d7c5d36a0cd3be23ab80d18356b83ec3075",
+ "overlay_files": [
+  "train.py"
+ ],
+ "overlay": {
+  "train.py": "\"\"\"\nAutoresearch pretraining script. Single-GPU, single-file.\nCherry-picked and simplified from nanochat.\nUsage: uv run train.py\n\"\"\"\n\nimport os\nimport json\nimport hashlib\nos.environ[\"PYTORCH_ALLOC_CONF\"] = \"expandable_segments:True\"\nos.environ[\"HF_HUB_DISABLE_PROGRESS_BARS\"] = \"1\"\n\nimport gc\nimport math\nimport time\nfrom dataclasses import dataclass, asdict\n\nimport torch\nimport torch.nn as nn\nimport torch.nn.functional as F\n\ncap = torch.cuda.get_device_capability()\nif cap[0] <= 9:\n    from kernels import get_kernel\n    # varunneal's FA3 is Hopper only, use kernels-community on non-Hopper GPUs\n    repo = \"varunneal/flash-attention-3\" if cap == (9, 0) else \"kernels-community/flash-attn3\"\n    fa3 = get_kernel(repo).flash_attn_interface\n    flash_attn_func = fa3.flash_attn_func\nelse:\n    # No FA3 build for this GPU (e.g. sm_120): SDPA fallback with the same (B, T, H, D) layout and\n    # sliding-window semantics, as in nanochat's flash_attention fallback.\n    def flash_attn_func(q, k, v, causal=True, window_size=(-1, -1)):\n        q, k, v = q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2)\n        T = q.size(2)\n        left = window_size[0]\n        if left < 0 or left >= T:\n            y = F.scaled_dot_product_attention(q, k, v, is_causal=True, enable_gqa=True)\n        else:\n            i = torch.arange(T, device=q.device)\n            d = i[:, None] - i[None, :]\n            mask = (d >= 0) & (d <= left)\n            y = F.scaled_dot_product_attention(q, k, v, attn_mask=mask, enable_gqa=True)\n        return y.transpose(1, 2)\n\nfrom prepare import MAX_SEQ_LEN, TIME_BUDGET, Tokenizer, make_dataloader, evaluate_bpb\n\n# InfraRSI patch, log lines only: nothing here feeds the update.\nprint(\"[infrarsi-patch] attn.full_causal_kernel: found flash_attn_func(window_size=(2048, 0)) on the layers whose window covers T=2048\"\n      \" -> set window_size=(-1, -1) for those layers (global causal kernel)\", flush=True)\n_attn_global_active = [True]       # prints \"... active\" at the first forward that runs the global kernel path\n\n# InfraRSI patch, log lines only: nothing here feeds the update.\nprint(\"[infrarsi-patch] gpt.forward_softcap_ce: found fp32 softcap + cross_entropy over the (B, T, V) logits in GPT.forward\"\n      \" -> set the training-path softcap and cross-entropy to run in the matmul dtype (bf16)\", flush=True)\n_softcap_ce_active = [True]        # prints \"... active\" once, at the first update that runs the patched path\n_softcap_ce_eval_defer = [True]    # prints the deferral once, for the fp32 path that the eval keeps\n\n# ---------------------------------------------------------------------------\n# GPT Model\n# ---------------------------------------------------------------------------\n\n@dataclass\nclass GPTConfig:\n    sequence_len: int = 2048\n    vocab_size: int = 32768\n    n_layer: int = 12\n    n_head: int = 6\n    n_kv_head: int = 6\n    n_embd: int = 768\n    window_pattern: str = \"SSSL\"\n\n\ndef norm(x):\n    return F.rms_norm(x, (x.size(-1),))\n\n\n# InfraRSI patch: rotary embedding and the following RMSNorm of q and k in one pass.\nprint('[infrarsi-patch] attn.rotary_norm: found apply_rotary_emb(...) followed by norm(...) on q and k in'\n      ' CausalSelfAttention.forward -> set one fused rotary + RMS pass that never materializes the cat halves', flush=True)\n_rotary_norm_active = [True]   # prints '... active' once, at the first update that runs the fused pass\n\n\ndef rotary_norm(x, cos, sin):\n    # apply_rotary_emb(x, cos, sin) then norm(...) of the concatenated halves, without the cat and\n    # without a second read of x: the RMS of [y1, y2] is sqrt((sum(y1^2) + sum(y2^2)) / D), and the\n    # default eps of F.rms_norm for this dtype is kept, so the arithmetic is the same.\n    d = x.shape[3] // 2\n    x1, x2 = x[..., :d], x[..., d:]\n    y1 = x1 * cos + x2 * sin\n    y2 = x1 * (-sin) + x2 * cos\n    ms = (y1.float().square().sum(-1, keepdim=True) + y2.float().square().sum(-1, keepdim=True)) / x.shape[3]\n    scale = torch.rsqrt(ms + torch.finfo(x.dtype).eps).to(x.dtype)\n    out = torch.empty_like(x)\n    out[..., :d] = y1 * scale\n    out[..., d:] = y2 * scale\n    return out\n\n\ndef has_ve(layer_idx, n_layer):\n    \"\"\"Returns True if layer should have Value Embedding (alternating, last always included).\"\"\"\n    return layer_idx % 2 == (n_layer - 1) % 2\n\n\ndef apply_rotary_emb(x, cos, sin):\n    assert x.ndim == 4\n    d = x.shape[3] // 2\n    x1, x2 = x[..., :d], x[..., d:]\n    y1 = x1 * cos + x2 * sin\n    y2 = x1 * (-sin) + x2 * cos\n    return torch.cat([y1, y2], 3)\n\n\nclass CausalSelfAttention(nn.Module):\n    def __init__(self, config, layer_idx):\n        super().__init__()\n        self.n_head = config.n_head\n        self.n_kv_head = config.n_kv_head\n        self.n_embd = config.n_embd\n        self.head_dim = self.n_embd // self.n_head\n        assert self.n_embd % self.n_head == 0\n        assert self.n_kv_head <= self.n_head and self.n_head % self.n_kv_head == 0\n        self.c_q = nn.Linear(self.n_embd, self.n_head * self.head_dim, bias=False)\n        self.c_k = nn.Linear(self.n_embd, self.n_kv_head * self.head_dim, bias=False)\n        self.c_v = nn.Linear(self.n_embd, self.n_kv_head * self.head_dim, bias=False)\n        self.c_proj = nn.Linear(self.n_embd, self.n_embd, bias=False)\n        self.ve_gate_channels = 32\n        self.ve_gate = nn.Linear(self.ve_gate_channels, self.n_kv_head, bias=False) if has_ve(layer_idx, config.n_layer) else None\n\n    def forward(self, x, ve, cos_sin, window_size):\n        B, T, C = x.size()\n        q = self.c_q(x).view(B, T, self.n_head, self.head_dim)\n        k = self.c_k(x).view(B, T, self.n_kv_head, self.head_dim)\n        v = self.c_v(x).view(B, T, self.n_kv_head, self.head_dim)\n\n        # Value residual (ResFormer): mix in value embedding with input-dependent gate per head\n        if ve is not None:\n            ve = ve.view(B, T, self.n_kv_head, self.head_dim)\n            gate = 2 * torch.sigmoid(self.ve_gate(x[..., :self.ve_gate_channels]))\n            v = v + gate.unsqueeze(-1) * ve\n\n        cos, sin = cos_sin\n        q, k = rotary_norm(q, cos, sin), rotary_norm(k, cos, sin)\n\n        y = flash_attn_func(q, k, v, causal=True,\n                            window_size=(-1, -1) if window_size[0] < 0 or window_size[0] >= T else window_size)\n        y = y.contiguous().view(B, T, -1)\n        y = self.c_proj(y)\n        return y\n\n\nclass MLP(nn.Module):\n    def __init__(self, config):\n        super().__init__()\n        self.c_fc = nn.Linear(config.n_embd, 4 * config.n_embd, bias=False)\n        self.c_proj = nn.Linear(4 * config.n_embd, config.n_embd, bias=False)\n\n    def forward(self, x):\n        x = self.c_fc(x)\n        x = F.relu(x).square()\n        x = self.c_proj(x)\n        return x\n\n\nclass Block(nn.Module):\n    def __init__(self, config, layer_idx):\n        super().__init__()\n        self.attn = CausalSelfAttention(config, layer_idx)\n        self.mlp = MLP(config)\n\n    def forward(self, x, ve, cos_sin, window_size):\n        x = x + self.attn(norm(x), ve, cos_sin, window_size)\n        x = x + self.mlp(norm(x))\n        return x\n\n\nclass GPT(nn.Module):\n    def __init__(self, config):\n        super().__init__()\n        self.config = config\n        self.window_sizes = self._compute_window_sizes(config)\n        self.transformer = nn.ModuleDict({\n            \"wte\": nn.Embedding(config.vocab_size, config.n_embd),\n            \"h\": nn.ModuleList([Block(config, i) for i in range(config.n_layer)]),\n        })\n        self.lm_head = nn.Linear(config.n_embd, config.vocab_size, bias=False)\n        self.resid_lambdas = nn.Parameter(torch.ones(config.n_layer))\n        self.x0_lambdas = nn.Parameter(torch.zeros(config.n_layer))\n        # Value embeddings\n        head_dim = config.n_embd // config.n_head\n        kv_dim = config.n_kv_head * head_dim\n        self.value_embeds = nn.ModuleDict({\n            str(i): nn.Embedding(config.vocab_size, kv_dim)\n            for i in range(config.n_layer) if has_ve(i, config.n_layer)\n        })\n        # Rotary embeddings\n        self.rotary_seq_len = config.sequence_len * 10\n        cos, sin = self._precompute_rotary_embeddings(self.rotary_seq_len, head_dim)\n        self.register_buffer(\"cos\", cos, persistent=False)\n        self.register_buffer(\"sin\", sin, persistent=False)\n\n    @torch.no_grad()\n    def init_weights(self):\n        # Embedding and unembedding\n        torch.nn.init.normal_(self.transformer.wte.weight, mean=0.0, std=1.0)\n        torch.nn.init.normal_(self.lm_head.weight, mean=0.0, std=0.001)\n        # Transformer blocks\n        n_embd = self.config.n_embd\n        s = 3**0.5 * n_embd**-0.5\n        for block in self.transformer.h:\n            torch.nn.init.uniform_(block.attn.c_q.weight, -s, s)\n            torch.nn.init.uniform_(block.attn.c_k.weight, -s, s)\n            torch.nn.init.uniform_(block.attn.c_v.weight, -s, s)\n            torch.nn.init.zeros_(block.attn.c_proj.weight)\n            torch.nn.init.uniform_(block.mlp.c_fc.weight, -s, s)\n            torch.nn.init.zeros_(block.mlp.c_proj.weight)\n        # Per-layer scalars\n        self.resid_lambdas.fill_(1.0)\n        self.x0_lambdas.fill_(0.1)\n        # Value embeddings\n        for ve in self.value_embeds.values():\n            torch.nn.init.uniform_(ve.weight, -s, s)\n        # Gate weights init to zero (sigmoid(0)=0.5, scaled by 2 -> 1.0 = neutral)\n        for block in self.transformer.h:\n            if block.attn.ve_gate is not None:\n                torch.nn.init.zeros_(block.attn.ve_gate.weight)\n        # Rotary embeddings\n        head_dim = self.config.n_embd // self.config.n_head\n        cos, sin = self._precompute_rotary_embeddings(self.rotary_seq_len, head_dim)\n        self.cos, self.sin = cos, sin\n        # Cast embeddings to bf16\n        self.transformer.wte.to(dtype=torch.bfloat16)\n        for ve in self.value_embeds.values():\n            ve.to(dtype=torch.bfloat16)\n\n    def _precompute_rotary_embeddings(self, seq_len, head_dim, base=10000, device=None):\n        if device is None:\n            device = self.transformer.wte.weight.device\n        channel_range = torch.arange(0, head_dim, 2, dtype=torch.float32, device=device)\n        inv_freq = 1.0 / (base ** (channel_range / head_dim))\n        t = torch.arange(seq_len, dtype=torch.float32, device=device)\n        freqs = torch.outer(t, inv_freq)\n        cos, sin = freqs.cos(), freqs.sin()\n        cos, sin = cos.bfloat16(), sin.bfloat16()\n        cos, sin = cos[None, :, None, :], sin[None, :, None, :]\n        return cos, sin\n\n    def _compute_window_sizes(self, config):\n        pattern = config.window_pattern.upper()\n        assert all(c in \"SL\" for c in pattern)\n        long_window = config.sequence_len\n        short_window = long_window // 2\n        char_to_window = {\"L\": (long_window, 0), \"S\": (short_window, 0)}\n        window_sizes = []\n        for layer_idx in range(config.n_layer):\n            char = pattern[layer_idx % len(pattern)]\n            window_sizes.append(char_to_window[char])\n        window_sizes[-1] = (long_window, 0)\n        return window_sizes\n\n    def estimate_flops(self):\n        \"\"\"Estimated FLOPs per token (forward + backward).\"\"\"\n        nparams = sum(p.numel() for p in self.parameters())\n        value_embeds_numel = sum(ve.weight.numel() for ve in self.value_embeds.values())\n        nparams_exclude = (self.transformer.wte.weight.numel() + value_embeds_numel +\n                          self.resid_lambdas.numel() + self.x0_lambdas.numel())\n        h = self.config.n_head\n        q = self.config.n_embd // self.config.n_head\n        t = self.config.sequence_len\n        attn_flops = 0\n        for window_size in self.window_sizes:\n            window = window_size[0]\n            effective_seq = t if window < 0 else min(window, t)\n            attn_flops += 12 * h * q * effective_seq\n        return 6 * (nparams - nparams_exclude) + attn_flops\n\n    def num_scaling_params(self):\n        wte = sum(p.numel() for p in self.transformer.wte.parameters())\n        value_embeds = sum(p.numel() for p in self.value_embeds.parameters())\n        lm_head = sum(p.numel() for p in self.lm_head.parameters())\n        transformer_matrices = sum(p.numel() for p in self.transformer.h.parameters())\n        scalars = self.resid_lambdas.numel() + self.x0_lambdas.numel()\n        total = wte + value_embeds + lm_head + transformer_matrices + scalars\n        return {\n            'wte': wte, 'value_embeds': value_embeds, 'lm_head': lm_head,\n            'transformer_matrices': transformer_matrices, 'scalars': scalars, 'total': total,\n        }\n\n    def setup_optimizer(self, unembedding_lr=0.004, embedding_lr=0.2, matrix_lr=0.02,\n                        weight_decay=0.0, adam_betas=(0.8, 0.95), scalar_lr=0.5):\n        model_dim = self.config.n_embd\n        matrix_params = list(self.transformer.h.parameters())\n        value_embeds_params = list(self.value_embeds.parameters())\n        embedding_params = list(self.transformer.wte.parameters())\n        lm_head_params = list(self.lm_head.parameters())\n        resid_params = [self.resid_lambdas]\n        x0_params = [self.x0_lambdas]\n        assert len(list(self.parameters())) == (len(matrix_params) + len(embedding_params) +\n            len(lm_head_params) + len(value_embeds_params) + len(resid_params) + len(x0_params))\n        # Scale LR \u221d 1/\u221admodel (tuned at 768 dim)\n        dmodel_lr_scale = (model_dim / 768) ** -0.5\n        print(f\"Scaling AdamW LRs by 1/sqrt({model_dim}/768) = {dmodel_lr_scale:.6f}\")\n        param_groups = [\n            dict(kind='adamw', params=lm_head_params, lr=unembedding_lr * dmodel_lr_scale, betas=adam_betas, eps=1e-10, weight_decay=0.0),\n            dict(kind='adamw', params=embedding_params, lr=embedding_lr * dmodel_lr_scale, betas=adam_betas, eps=1e-10, weight_decay=0.0),\n            dict(kind='adamw', params=value_embeds_params, lr=embedding_lr * dmodel_lr_scale, betas=adam_betas, eps=1e-10, weight_decay=0.0),\n            dict(kind='adamw', params=resid_params, lr=scalar_lr * 0.01, betas=adam_betas, eps=1e-10, weight_decay=0.0),\n            dict(kind='adamw', params=x0_params, lr=scalar_lr, betas=(0.96, 0.95), eps=1e-10, weight_decay=0.0),\n        ]\n        for shape in sorted({p.shape for p in matrix_params}):\n            group_params = [p for p in matrix_params if p.shape == shape]\n            param_groups.append(dict(\n                kind='muon', params=group_params, lr=matrix_lr,\n                momentum=0.95, ns_steps=5, beta2=0.95, weight_decay=weight_decay,\n            ))\n        optimizer = MuonAdamW(param_groups)\n        for group in optimizer.param_groups:\n            group[\"initial_lr\"] = group[\"lr\"]\n        return optimizer\n\n    def forward(self, idx, targets=None, reduction='mean'):\n        B, T = idx.size()\n        assert T <= self.cos.size(1)\n        cos_sin = self.cos[:, :T], self.sin[:, :T]\n\n        x = self.transformer.wte(idx)\n        x = norm(x)\n        x0 = x\n        for i, block in enumerate(self.transformer.h):\n            x = self.resid_lambdas[i] * x + self.x0_lambdas[i] * x0\n            ve = self.value_embeds[str(i)](idx) if str(i) in self.value_embeds else None\n            x = block(x, ve, cos_sin, self.window_sizes[i])\n        x = norm(x)\n\n        softcap = 15\n        logits = self.lm_head(x)\n        if targets is not None and reduction == 'mean':\n            # Training path: the logits keep the matmul dtype, so the softcap and the cross-entropy never\n            # materialize a second fp32 copy of the 2.1e9-element logits, of their softmax, of the tanh\n            # output saved for the backward, or of grad_logits. Same softcap, same ignore_index, same mean.\n            tgt = targets.view(-1)\n            per_token = F.cross_entropy(logits.view(-1, logits.size(-1)), tgt,\n                                        ignore_index=-1, reduction='none').float()\n            loss = per_token.sum() / (tgt != -1).sum()\n            return loss\n        if _softcap_ce_eval_defer[0]:\n            _softcap_ce_eval_defer[0] = False\n            print(\"[infrarsi-patch] gpt.forward_softcap_ce: deferred (targets is None or reduction != 'mean')\", flush=True)\n        logits = logits.float()\n        logits = softcap * torch.tanh(logits / softcap)\n\n        if targets is not None:\n            loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1),\n                                   ignore_index=-1, reduction=reduction)\n            return loss\n        return logits\n\n# ---------------------------------------------------------------------------\n# Optimizer (MuonAdamW, single GPU only)\n# ---------------------------------------------------------------------------\n\npolar_express_coeffs = [\n    (8.156554524902461, -22.48329292557795, 15.878769915207462),\n    (4.042929935166739, -2.808917465908714, 0.5000178451051316),\n    (3.8916678022926607, -2.772484153217685, 0.5060648178503393),\n    (3.285753657755655, -2.3681294933425376, 0.46449024233003106),\n    (2.3465413258596377, -1.7097828382687081, 0.42323551169305323),\n]\n\n@torch.compile(dynamic=False, fullgraph=True)\ndef adamw_step_fused(p, grad, exp_avg, exp_avg_sq, step_t, lr_t, beta1_t, beta2_t, eps_t, wd_t):\n    p.mul_(1 - lr_t * wd_t)\n    exp_avg.lerp_(grad, 1 - beta1_t)\n    exp_avg_sq.lerp_(grad.square(), 1 - beta2_t)\n    bias1 = 1 - beta1_t ** step_t\n    bias2 = 1 - beta2_t ** step_t\n    denom = (exp_avg_sq / bias2).sqrt() + eps_t\n    step_size = lr_t / bias1\n    p.add_(exp_avg / denom, alpha=-step_size)\n\n@torch.compile(dynamic=False, fullgraph=True)\ndef muon_step_fused(stacked_grads, stacked_params, momentum_buffer, second_momentum_buffer,\n                    momentum_t, lr_t, wd_t, beta2_t, ns_steps, red_dim):\n    # Nesterov momentum\n    momentum = momentum_t.to(stacked_grads.dtype)\n    momentum_buffer.lerp_(stacked_grads, 1 - momentum)\n    g = stacked_grads.lerp_(momentum_buffer, momentum)\n    # Polar express orthogonalization\n    X = g.bfloat16()\n    X = X / (X.norm(dim=(-2, -1), keepdim=True) * 1.02 + 1e-6)\n    if g.size(-2) > g.size(-1):\n        for a, b, c in polar_express_coeffs[:ns_steps]:\n            A = X.mT @ X\n            B = b * A + c * (A @ A)\n            X = a * X + X @ B\n    else:\n        for a, b, c in polar_express_coeffs[:ns_steps]:\n            A = X @ X.mT\n            B = b * A + c * (A @ A)\n            X = a * X + B @ X\n    g = X\n    # NorMuon variance reduction\n    beta2 = beta2_t.to(g.dtype)\n    v_mean = g.float().square().mean(dim=red_dim, keepdim=True)\n    red_dim_size = g.size(red_dim)\n    v_norm_sq = v_mean.sum(dim=(-2, -1), keepdim=True) * red_dim_size\n    v_norm = v_norm_sq.sqrt()\n    second_momentum_buffer.lerp_(v_mean.to(dtype=second_momentum_buffer.dtype), 1 - beta2)\n    step_size = second_momentum_buffer.clamp_min(1e-10).rsqrt()\n    scaled_sq_sum = (v_mean * red_dim_size) * step_size.float().square()\n    v_norm_new = scaled_sq_sum.sum(dim=(-2, -1), keepdim=True).sqrt()\n    final_scale = step_size * (v_norm / v_norm_new.clamp_min(1e-10))\n    g = g * final_scale.to(g.dtype)\n    # Cautious weight decay + parameter update\n    lr = lr_t.to(g.dtype)\n    wd = wd_t.to(g.dtype)\n    mask = (g * stacked_params) >= 0\n    stacked_params.sub_(lr * g + lr * wd * stacked_params * mask)\n\n\nclass MuonAdamW(torch.optim.Optimizer):\n    \"\"\"Combined optimizer: Muon for 2D matrix params, AdamW for others.\"\"\"\n\n    def __init__(self, param_groups):\n        super().__init__(param_groups, defaults={})\n        # 0-D CPU tensors to avoid torch.compile recompilation when values change\n        self._adamw_step_t = torch.tensor(0.0, dtype=torch.float32, device=\"cpu\")\n        self._adamw_lr_t = torch.tensor(0.0, dtype=torch.float32, device=\"cpu\")\n        self._adamw_beta1_t = torch.tensor(0.0, dtype=torch.float32, device=\"cpu\")\n        self._adamw_beta2_t = torch.tensor(0.0, dtype=torch.float32, device=\"cpu\")\n        self._adamw_eps_t = torch.tensor(0.0, dtype=torch.float32, device=\"cpu\")\n        self._adamw_wd_t = torch.tensor(0.0, dtype=torch.float32, device=\"cpu\")\n        self._muon_momentum_t = torch.tensor(0.0, dtype=torch.float32, device=\"cpu\")\n        self._muon_lr_t = torch.tensor(0.0, dtype=torch.float32, device=\"cpu\")\n        self._muon_wd_t = torch.tensor(0.0, dtype=torch.float32, device=\"cpu\")\n        self._muon_beta2_t = torch.tensor(0.0, dtype=torch.float32, device=\"cpu\")\n\n    def _step_adamw(self, group):\n        for p in group['params']:\n            if p.grad is None:\n                continue\n            grad = p.grad\n            state = self.state[p]\n            if not state:\n                state['step'] = 0\n                state['exp_avg'] = torch.zeros_like(p)\n                state['exp_avg_sq'] = torch.zeros_like(p)\n            state['step'] += 1\n            self._adamw_step_t.fill_(state['step'])\n            self._adamw_lr_t.fill_(group['lr'])\n            self._adamw_beta1_t.fill_(group['betas'][0])\n            self._adamw_beta2_t.fill_(group['betas'][1])\n            self._adamw_eps_t.fill_(group['eps'])\n            self._adamw_wd_t.fill_(group['weight_decay'])\n            adamw_step_fused(p, grad, state['exp_avg'], state['exp_avg_sq'],\n                            self._adamw_step_t, self._adamw_lr_t, self._adamw_beta1_t,\n                            self._adamw_beta2_t, self._adamw_eps_t, self._adamw_wd_t)\n\n    def _step_muon(self, group):\n        params = group['params']\n        if not params:\n            return\n        p = params[0]\n        state = self.state[p]\n        num_params = len(params)\n        shape, device, dtype = p.shape, p.device, p.dtype\n        if \"momentum_buffer\" not in state:\n            state[\"momentum_buffer\"] = torch.zeros(num_params, *shape, dtype=dtype, device=device)\n        if \"second_momentum_buffer\" not in state:\n            state_shape = (num_params, shape[-2], 1) if shape[-2] >= shape[-1] else (num_params, 1, shape[-1])\n            state[\"second_momentum_buffer\"] = torch.zeros(state_shape, dtype=dtype, device=device)\n        red_dim = -1 if shape[-2] >= shape[-1] else -2\n        stacked_grads = torch.stack([p.grad for p in params])\n        stacked_params = torch.stack(params)\n        self._muon_momentum_t.fill_(group[\"momentum\"])\n        self._muon_beta2_t.fill_(group[\"beta2\"] if group[\"beta2\"] is not None else 0.0)\n        self._muon_lr_t.fill_(group[\"lr\"] * max(1.0, shape[-2] / shape[-1])**0.5)\n        self._muon_wd_t.fill_(group[\"weight_decay\"])\n        muon_step_fused(stacked_grads, stacked_params,\n                        state[\"momentum_buffer\"], state[\"second_momentum_buffer\"],\n                        self._muon_momentum_t, self._muon_lr_t, self._muon_wd_t,\n                        self._muon_beta2_t, group[\"ns_steps\"], red_dim)\n        torch._foreach_copy_(params, list(stacked_params.unbind(0)))\n\n    @torch.no_grad()\n    def step(self):\n        for group in self.param_groups:\n            if group['kind'] == 'adamw':\n                self._step_adamw(group)\n            elif group['kind'] == 'muon':\n                self._step_muon(group)\n\n# ---------------------------------------------------------------------------\n# Hyperparameters (edit these directly, no CLI flags needed)\n# ---------------------------------------------------------------------------\n\n# Model architecture\nASPECT_RATIO = 64       # model_dim = depth * ASPECT_RATIO\nHEAD_DIM = 128          # target head dimension for attention\nWINDOW_PATTERN = \"SSSL\" # sliding window pattern: L=full, S=half context\n\n# Optimization\nTOTAL_BATCH_SIZE = 2**19 # ~524K tokens per optimizer step\nEMBEDDING_LR = 0.6      # learning rate for token embeddings (Adam)\nUNEMBEDDING_LR = 0.004  # learning rate for lm_head (Adam)\nMATRIX_LR = 0.04        # learning rate for matrix parameters (Muon)\nSCALAR_LR = 0.5         # learning rate for per-layer scalars (Adam)\nWEIGHT_DECAY = 0.2      # cautious weight decay for Muon\nADAM_BETAS = (0.8, 0.95) # Adam beta1, beta2\nWARMUP_RATIO = 0.0      # fraction of time budget for LR warmup\nWARMDOWN_RATIO = 0.5    # fraction of time budget for LR warmdown\nFINAL_LR_FRAC = 0.0     # final LR as fraction of initial\n\n# Model size\nDEPTH = 8               # number of transformer layers\nDEVICE_BATCH_SIZE = 128  # per-device batch size (reduce if OOM)\n\n# Step-based run for InfraRSI: a fixed number of optimizer steps, schedules over steps instead of seconds\nAR_STEPS = int(os.environ.get(\"AR_STEPS\", \"60\"))\n\n# ---------------------------------------------------------------------------\n# Setup: tokenizer, model, optimizer, dataloader\n# ---------------------------------------------------------------------------\n\nt_start = time.time()\ntorch.manual_seed(42)\ntorch.cuda.manual_seed(42)\ntorch.set_float32_matmul_precision(\"high\")\ndevice = torch.device(\"cuda\")\nautocast_ctx = torch.amp.autocast(device_type=\"cuda\", dtype=torch.bfloat16)\nH100_BF16_PEAK_FLOPS = 989.5e12\n\ntokenizer = Tokenizer.from_directory()\nvocab_size = tokenizer.get_vocab_size()\nprint(f\"Vocab size: {vocab_size:,}\")\n\ndef build_model_config(depth):\n    base_dim = depth * ASPECT_RATIO\n    model_dim = ((base_dim + HEAD_DIM - 1) // HEAD_DIM) * HEAD_DIM\n    num_heads = model_dim // HEAD_DIM\n    return GPTConfig(\n        sequence_len=MAX_SEQ_LEN, vocab_size=vocab_size,\n        n_layer=depth, n_head=num_heads, n_kv_head=num_heads, n_embd=model_dim,\n        window_pattern=WINDOW_PATTERN,\n    )\n\nconfig = build_model_config(DEPTH)\nprint(f\"Model config: {asdict(config)}\")\n\nwith torch.device(\"meta\"):\n    model = GPT(config)\nmodel.to_empty(device=device)\nmodel.init_weights()\n\nparam_counts = model.num_scaling_params()\nprint(\"Parameter counts:\")\nfor key, value in param_counts.items():\n    print(f\"  {key:24s}: {value:,}\")\nnum_params = param_counts['total']\nnum_flops_per_token = model.estimate_flops()\nprint(f\"Estimated FLOPs per token: {num_flops_per_token:e}\")\n\ntokens_per_fwdbwd = DEVICE_BATCH_SIZE * MAX_SEQ_LEN\nassert TOTAL_BATCH_SIZE % tokens_per_fwdbwd == 0\ngrad_accum_steps = TOTAL_BATCH_SIZE // tokens_per_fwdbwd\n\noptimizer = model.setup_optimizer(\n    unembedding_lr=UNEMBEDDING_LR,\n    embedding_lr=EMBEDDING_LR,\n    scalar_lr=SCALAR_LR,\n    adam_betas=ADAM_BETAS,\n    matrix_lr=MATRIX_LR,\n    weight_decay=WEIGHT_DECAY,\n)\n\n# InfraRSI patch, log lines only: nothing here feeds the update.\nfrom torch._inductor import config as _infrarsi_cfg\nprint(f\"[infrarsi-patch] compile.pointwise_autotune: found max_autotune_pointwise={_infrarsi_cfg.max_autotune_pointwise}\"\n      \" -> set max_autotune_pointwise=True (benchmark the Triton configs of the fused element-wise and reduction kernels; GEMMs stay cuBLAS)\", flush=True)\n_infrarsi_cfg.max_autotune_pointwise = True\n_pointwise_autotune_active = [True]   # prints \"... active\" at the first update that runs the tuned pointwise kernels\nmodel = torch.compile(model, dynamic=False)\n\ntrain_loader = make_dataloader(tokenizer, DEVICE_BATCH_SIZE, MAX_SEQ_LEN, \"train\")\n\n# Verification signals for InfraRSI's probe source: one JSON line per update in $INFRARSI_PROBE.\n# Off (no file, no extra GPU work) when the variable is unset. Logging only: nothing here feeds the update.\nPROBE_PATH = os.environ.get(\"INFRARSI_PROBE\")\nprobe_file = open(PROBE_PATH, \"a\", buffering=1) if PROBE_PATH else None\nif probe_file is not None:\n    probe_cfg = {\"model\": asdict(config), \"total_batch_size\": TOTAL_BATCH_SIZE, \"adam_betas\": list(ADAM_BETAS),\n                 \"lrs\": [EMBEDDING_LR, UNEMBEDDING_LR, MATRIX_LR, SCALAR_LR], \"weight_decay\": WEIGHT_DECAY,\n                 \"schedule\": [WARMUP_RATIO, WARMDOWN_RATIO, FINAL_LR_FRAC], \"steps\": AR_STEPS}\n    probe_file.write(json.dumps({\"meta\": {\n        \"trainable_params\": int(num_params),\n        \"model_digest\": hashlib.sha256(json.dumps(probe_cfg, sort_keys=True).encode()).hexdigest()[:16],\n    }}) + \"\\n\")\n# The data checksum costs GPU work in every micro-step, so it is off unless INFRARSI_PROBE_DATA=1:\n# timing runs leave it off, and data-consistency runs (untimed) turn it on.\nPROBE_DATA = probe_file is not None and os.environ.get(\"INFRARSI_PROBE_DATA\") == \"1\"\nif PROBE_DATA:\n    # Global token positions of one micro-batch; a micro-step offsets them, so the checksum of an\n    # update's global batch does not depend on how it is split into micro-batches.\n    probe_pos = torch.arange(DEVICE_BATCH_SIZE * MAX_SEQ_LEN, device=\"cuda\", dtype=torch.int64)\nopt_steps = 0\nx, y, epoch = next(train_loader)  # prefetch first batch\n\nprint(f\"Time budget: {TIME_BUDGET}s\")\nprint(f\"Gradient accumulation steps: {grad_accum_steps}\")\n\n# Schedules (all based on progress = training_time / TIME_BUDGET)\n\ndef get_lr_multiplier(progress):\n    if progress < WARMUP_RATIO:\n        return progress / WARMUP_RATIO if WARMUP_RATIO > 0 else 1.0\n    elif progress < 1.0 - WARMDOWN_RATIO:\n        return 1.0\n    else:\n        cooldown = (1.0 - progress) / WARMDOWN_RATIO\n        return cooldown * 1.0 + (1 - cooldown) * FINAL_LR_FRAC\n\ndef get_muon_momentum(step):\n    frac = min(step / 300, 1)\n    return (1 - frac) * 0.85 + frac * 0.95\n\ndef get_weight_decay(progress):\n    return WEIGHT_DECAY * (1 - progress)\n\n# ---------------------------------------------------------------------------\n# Training loop\n# ---------------------------------------------------------------------------\n\nt_start_training = time.time()\nsmooth_train_loss = 0\ntotal_training_time = 0\nstep = 0\n\nwhile True:\n    torch.cuda.synchronize()\n    t0 = time.time()\n    if probe_file is not None:\n        probe_loss = torch.zeros((), device=\"cuda\", dtype=torch.float32)\n    if PROBE_DATA:\n        probe_acc = torch.zeros(3, device=\"cuda\", dtype=torch.int64)\n    for micro_step in range(grad_accum_steps):\n        with autocast_ctx:\n            loss = model(x, y)\n        if _softcap_ce_active[0]:\n            _softcap_ce_active[0] = False\n            print(\"[infrarsi-patch] gpt.forward_softcap_ce: active\", flush=True)\n        if _rotary_norm_active[0]:\n            _rotary_norm_active[0] = False\n            print(\"[infrarsi-patch] attn.rotary_norm: active\", flush=True)\n        train_loss = loss.detach()\n        if PROBE_DATA:\n            g = probe_pos + micro_step * probe_pos.numel()\n            probe_acc += torch.stack([(x.reshape(-1) * (g + 1)).sum(),\n                                      (y.reshape(-1) * ((g * 2654435761) % 1000003 + 1)).sum(),\n                                      (x.reshape(-1) * y.reshape(-1) % 65521).sum()])\n        if probe_file is not None:\n            probe_loss += train_loss.float()\n        if _attn_global_active[0]:\n            _attn_global_active[0] = False\n            print(\"[infrarsi-patch] attn.full_causal_kernel: active\", flush=True)\n        if _pointwise_autotune_active[0]:\n            _pointwise_autotune_active[0] = False\n            print(\"[infrarsi-patch] compile.pointwise_autotune: active\", flush=True)\n        loss = loss / grad_accum_steps\n        loss.backward()\n        x, y, epoch = next(train_loader)\n\n    # Progress and schedules\n    progress = min(step / AR_STEPS, 1.0)\n    lrm = get_lr_multiplier(progress)\n    muon_momentum = get_muon_momentum(step)\n    muon_weight_decay = get_weight_decay(progress)\n    for group in optimizer.param_groups:\n        group[\"lr\"] = group[\"initial_lr\"] * lrm\n        if group['kind'] == 'muon':\n            group[\"momentum\"] = muon_momentum\n            group[\"weight_decay\"] = muon_weight_decay\n    optimizer.step()\n    opt_steps += 1\n    model.zero_grad(set_to_none=True)\n\n    train_loss_f = train_loss.item()\n\n    # Fast fail: abort if loss is exploding or NaN\n    if math.isnan(train_loss_f) or train_loss_f > 100:\n        print(\"FAIL\")\n        exit(1)\n\n    torch.cuda.synchronize()\n    t1 = time.time()\n    dt = t1 - t0\n    if probe_file is not None:\n        probe_file.write(json.dumps({\n            \"step\": step + 1, \"t\": t1,\n            \"loss\": probe_loss.item() / grad_accum_steps,   # mean over the whole global batch\n            \"tokens\": TOTAL_BATCH_SIZE, \"seq_len\": MAX_SEQ_LEN,\n            \"optim_step\": opt_steps, \"lr\": optimizer.param_groups[0][\"lr\"],\n            **({\"data\": hashlib.sha256(\",\".join(map(str, probe_acc.tolist())).encode()).hexdigest()[:16]}\n               if PROBE_DATA else {}),\n        }) + \"\\n\")\n\n    if step > 10:\n        total_training_time += dt\n\n    # Logging\n    ema_beta = 0.9\n    smooth_train_loss = ema_beta * smooth_train_loss + (1 - ema_beta) * train_loss_f\n    debiased_smooth_loss = smooth_train_loss / (1 - ema_beta**(step + 1))\n    pct_done = 100 * progress\n    tok_per_sec = int(TOTAL_BATCH_SIZE / dt)\n    mfu = 100 * num_flops_per_token * TOTAL_BATCH_SIZE / dt / H100_BF16_PEAK_FLOPS\n    remaining = max(0, TIME_BUDGET - total_training_time)\n\n    print(f\"step {step:05d} ({pct_done:.1f}%) | loss: {debiased_smooth_loss:.6f} | lrm: {lrm:.2f} | dt: {dt*1000:.0f}ms | tok/sec: {tok_per_sec:,} | mfu: {mfu:.1f}% | epoch: {epoch} | remaining: {remaining:.0f}s\", flush=True)\n\n    # GC management (Python's GC causes ~500ms stalls)\n    if step == 0:\n        gc.collect()\n        gc.freeze()\n        gc.disable()\n    elif (step + 1) % 5000 == 0:\n        gc.collect()\n\n    step += 1\n\n    # Time's up \u2014 but only stop after warmup steps so we don't count compilation\n    if step >= AR_STEPS:\n        break\n\n\ntotal_tokens = step * TOTAL_BATCH_SIZE\n\n# Final eval\nmodel.eval()\nwith autocast_ctx:\n    val_bpb = evaluate_bpb(model, tokenizer, DEVICE_BATCH_SIZE)\n\n# Final summary\nt_end = time.time()\nstartup_time = t_start_training - t_start\nsteady_state_mfu = 100 * num_flops_per_token * TOTAL_BATCH_SIZE * (step - 10) / total_training_time / H100_BF16_PEAK_FLOPS if total_training_time > 0 else 0\npeak_vram_mb = torch.cuda.max_memory_allocated() / 1024 / 1024\n\nprint(\"---\")\nprint(f\"val_bpb:          {val_bpb:.6f}\")\nprint(f\"training_seconds: {total_training_time:.1f}\")\nprint(f\"total_seconds:    {t_end - t_start:.1f}\")\nprint(f\"peak_vram_mb:     {peak_vram_mb:.1f}\")\nprint(f\"mfu_percent:      {steady_state_mfu:.2f}\")\nprint(f\"total_tokens_M:   {total_tokens / 1e6:.1f}\")\nprint(f\"num_steps:        {step}\")\nprint(f\"num_params_M:     {num_params / 1e6:.1f}\")\nprint(f\"depth:            {DEPTH}\")\n"
+ },
+ "overlay_digest": "c1404aa17ef42628ca9e5d2dde1303a6bb864bc396a593dbedb528a415ffe051",
+ "command": "AR_STEPS=350 $BENCH/venv/bin/python train.py",
+ "executor": {
+  "kind": "local",
+  "prefix": null
+ },
+ "host": "node",
+ "world_size": 1,
+ "evidence": {
+  "steps": 350,
+  "steps_completed": 350,
+  "step_base": 1,
+  "exit_code": 0,
+  "timed_out": false,
+  "window": [
+   21,
+   350
+  ],
+  "per_step": [
+   {
+    "step": 1,
+    "loss": 9.01150894165039,
+    "lr": 0.004898979485566357,
+    "optim_step": 1,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015606.5267665
+   },
+   {
+    "step": 2,
+    "loss": 9.346498489379883,
+    "lr": 0.004898979485566357,
+    "optim_step": 2,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015607.6231143
+   },
+   {
+    "step": 3,
+    "loss": 8.593240737915039,
+    "lr": 0.004898979485566357,
+    "optim_step": 3,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015608.464488
+   },
+   {
+    "step": 4,
+    "loss": 7.424763202667236,
+    "lr": 0.004898979485566357,
+    "optim_step": 4,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015609.306809
+   },
+   {
+    "step": 5,
+    "loss": 6.967540740966797,
+    "lr": 0.004898979485566357,
+    "optim_step": 5,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015610.1455338
+   },
+   {
+    "step": 6,
+    "loss": 6.37281608581543,
+    "lr": 0.004898979485566357,
+    "optim_step": 6,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015610.9883595
+   },
+   {
+    "step": 7,
+    "loss": 6.157691955566406,
+    "lr": 0.004898979485566357,
+    "optim_step": 7,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015611.8319016
+   },
+   {
+    "step": 8,
+    "loss": 6.02070426940918,
+    "lr": 0.004898979485566357,
+    "optim_step": 8,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015612.676914
+   },
+   {
+    "step": 9,
+    "loss": 5.902801513671875,
+    "lr": 0.004898979485566357,
+    "optim_step": 9,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015613.5220652
+   },
+   {
+    "step": 10,
+    "loss": 5.78883171081543,
+    "lr": 0.004898979485566357,
+    "optim_step": 10,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015614.3694153
+   },
+   {
+    "step": 11,
+    "loss": 5.703090190887451,
+    "lr": 0.004898979485566357,
+    "optim_step": 11,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015615.2146497
+   },
+   {
+    "step": 12,
+    "loss": 5.667131423950195,
+    "lr": 0.004898979485566357,
+    "optim_step": 12,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015616.060748
+   },
+   {
+    "step": 13,
+    "loss": 5.608126640319824,
+    "lr": 0.004898979485566357,
+    "optim_step": 13,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015616.9078362
+   },
+   {
+    "step": 14,
+    "loss": 5.557273864746094,
+    "lr": 0.004898979485566357,
+    "optim_step": 14,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015617.7563074
+   },
+   {
+    "step": 15,
+    "loss": 5.555536270141602,
+    "lr": 0.004898979485566357,
+    "optim_step": 15,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015618.6055481
+   },
+   {
+    "step": 16,
+    "loss": 5.501590728759766,
+    "lr": 0.004898979485566357,
+    "optim_step": 16,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015619.4557457
+   },
+   {
+    "step": 17,
+    "loss": 5.503912925720215,
+    "lr": 0.004898979485566357,
+    "optim_step": 17,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015620.306658
+   },
+   {
+    "step": 18,
+    "loss": 5.463111400604248,
+    "lr": 0.004898979485566357,
+    "optim_step": 18,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015621.1567795
+   },
+   {
+    "step": 19,
+    "loss": 5.43882417678833,
+    "lr": 0.004898979485566357,
+    "optim_step": 19,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015622.0090346
+   },
+   {
+    "step": 20,
+    "loss": 5.404008865356445,
+    "lr": 0.004898979485566357,
+    "optim_step": 20,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015622.8596106
+   },
+   {
+    "step": 21,
+    "loss": 5.393904685974121,
+    "lr": 0.004898979485566357,
+    "optim_step": 21,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015623.7095258
+   },
+   {
+    "step": 22,
+    "loss": 5.370916366577148,
+    "lr": 0.004898979485566357,
+    "optim_step": 22,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015624.5603073
+   },
+   {
+    "step": 23,
+    "loss": 5.353371620178223,
+    "lr": 0.004898979485566357,
+    "optim_step": 23,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015625.4137394
+   },
+   {
+    "step": 24,
+    "loss": 5.307675838470459,
+    "lr": 0.004898979485566357,
+    "optim_step": 24,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015626.2669342
+   },
+   {
+    "step": 25,
+    "loss": 5.2901506423950195,
+    "lr": 0.004898979485566357,
+    "optim_step": 25,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015627.1198034
+   },
+   {
+    "step": 26,
+    "loss": 5.272322654724121,
+    "lr": 0.004898979485566357,
+    "optim_step": 26,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015627.970787
+   },
+   {
+    "step": 27,
+    "loss": 5.253046989440918,
+    "lr": 0.004898979485566357,
+    "optim_step": 27,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015628.8244023
+   },
+   {
+    "step": 28,
+    "loss": 5.212774276733398,
+    "lr": 0.004898979485566357,
+    "optim_step": 28,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015629.6810331
+   },
+   {
+    "step": 29,
+    "loss": 5.213205814361572,
+    "lr": 0.004898979485566357,
+    "optim_step": 29,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015630.534449
+   },
+   {
+    "step": 30,
+    "loss": 5.178461074829102,
+    "lr": 0.004898979485566357,
+    "optim_step": 30,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015631.3881972
+   },
+   {
+    "step": 31,
+    "loss": 5.158833980560303,
+    "lr": 0.004898979485566357,
+    "optim_step": 31,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015632.2446566
+   },
+   {
+    "step": 32,
+    "loss": 5.132137298583984,
+    "lr": 0.004898979485566357,
+    "optim_step": 32,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015633.098737
+   },
+   {
+    "step": 33,
+    "loss": 5.1029205322265625,
+    "lr": 0.004898979485566357,
+    "optim_step": 33,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015633.955887
+   },
+   {
+    "step": 34,
+    "loss": 5.092715740203857,
+    "lr": 0.004898979485566357,
+    "optim_step": 34,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015634.8118806
+   },
+   {
+    "step": 35,
+    "loss": 5.024059295654297,
+    "lr": 0.004898979485566357,
+    "optim_step": 35,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015635.6676166
+   },
+   {
+    "step": 36,
+    "loss": 5.004314422607422,
+    "lr": 0.004898979485566357,
+    "optim_step": 36,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015636.5243292
+   },
+   {
+    "step": 37,
+    "loss": 4.995126724243164,
+    "lr": 0.004898979485566357,
+    "optim_step": 37,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015637.3803082
+   },
+   {
+    "step": 38,
+    "loss": 4.984156608581543,
+    "lr": 0.004898979485566357,
+    "optim_step": 38,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015638.239247
+   },
+   {
+    "step": 39,
+    "loss": 4.937747955322266,
+    "lr": 0.004898979485566357,
+    "optim_step": 39,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015639.0968666
+   },
+   {
+    "step": 40,
+    "loss": 4.920997619628906,
+    "lr": 0.004898979485566357,
+    "optim_step": 40,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015639.9548984
+   },
+   {
+    "step": 41,
+    "loss": 4.865279197692871,
+    "lr": 0.004898979485566357,
+    "optim_step": 41,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015640.8130226
+   },
+   {
+    "step": 42,
+    "loss": 4.856515884399414,
+    "lr": 0.004898979485566357,
+    "optim_step": 42,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015641.6721852
+   },
+   {
+    "step": 43,
+    "loss": 4.84982967376709,
+    "lr": 0.004898979485566357,
+    "optim_step": 43,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015642.531539
+   },
+   {
+    "step": 44,
+    "loss": 4.817210674285889,
+    "lr": 0.004898979485566357,
+    "optim_step": 44,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015643.3899188
+   },
+   {
+    "step": 45,
+    "loss": 4.76364278793335,
+    "lr": 0.004898979485566357,
+    "optim_step": 45,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015644.2511485
+   },
+   {
+    "step": 46,
+    "loss": 4.756119728088379,
+    "lr": 0.004898979485566357,
+    "optim_step": 46,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015645.1098988
+   },
+   {
+    "step": 47,
+    "loss": 4.742290019989014,
+    "lr": 0.004898979485566357,
+    "optim_step": 47,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015645.9699812
+   },
+   {
+    "step": 48,
+    "loss": 4.680514335632324,
+    "lr": 0.004898979485566357,
+    "optim_step": 48,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015646.8310204
+   },
+   {
+    "step": 49,
+    "loss": 4.704866409301758,
+    "lr": 0.004898979485566357,
+    "optim_step": 49,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015647.688951
+   },
+   {
+    "step": 50,
+    "loss": 4.66880464553833,
+    "lr": 0.004898979485566357,
+    "optim_step": 50,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015648.5513558
+   },
+   {
+    "step": 51,
+    "loss": 4.638988018035889,
+    "lr": 0.004898979485566357,
+    "optim_step": 51,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015649.4113793
+   },
+   {
+    "step": 52,
+    "loss": 4.634618759155273,
+    "lr": 0.004898979485566357,
+    "optim_step": 52,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015650.2742183
+   },
+   {
+    "step": 53,
+    "loss": 4.6240644454956055,
+    "lr": 0.004898979485566357,
+    "optim_step": 53,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015651.135177
+   },
+   {
+    "step": 54,
+    "loss": 4.574195384979248,
+    "lr": 0.004898979485566357,
+    "optim_step": 54,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015651.9962702
+   },
+   {
+    "step": 55,
+    "loss": 4.557372570037842,
+    "lr": 0.004898979485566357,
+    "optim_step": 55,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015652.8589654
+   },
+   {
+    "step": 56,
+    "loss": 4.545001983642578,
+    "lr": 0.004898979485566357,
+    "optim_step": 56,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015653.7226408
+   },
+   {
+    "step": 57,
+    "loss": 4.524137496948242,
+    "lr": 0.004898979485566357,
+    "optim_step": 57,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015654.584136
+   },
+   {
+    "step": 58,
+    "loss": 4.514174938201904,
+    "lr": 0.004898979485566357,
+    "optim_step": 58,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015655.4464207
+   },
+   {
+    "step": 59,
+    "loss": 4.450051307678223,
+    "lr": 0.004898979485566357,
+    "optim_step": 59,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015656.3111758
+   },
+   {
+    "step": 60,
+    "loss": 4.464829921722412,
+    "lr": 0.004898979485566357,
+    "optim_step": 60,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015657.1751838
+   },
+   {
+    "step": 61,
+    "loss": 4.4087443351745605,
+    "lr": 0.004898979485566357,
+    "optim_step": 61,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015658.0399399
+   },
+   {
+    "step": 62,
+    "loss": 4.396079063415527,
+    "lr": 0.004898979485566357,
+    "optim_step": 62,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015658.903328
+   },
+   {
+    "step": 63,
+    "loss": 4.416903972625732,
+    "lr": 0.004898979485566357,
+    "optim_step": 63,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015659.7673874
+   },
+   {
+    "step": 64,
+    "loss": 4.351111888885498,
+    "lr": 0.004898979485566357,
+    "optim_step": 64,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015660.632927
+   },
+   {
+    "step": 65,
+    "loss": 4.323578834533691,
+    "lr": 0.004898979485566357,
+    "optim_step": 65,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015661.5000613
+   },
+   {
+    "step": 66,
+    "loss": 4.296446323394775,
+    "lr": 0.004898979485566357,
+    "optim_step": 66,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015662.366493
+   },
+   {
+    "step": 67,
+    "loss": 4.306090354919434,
+    "lr": 0.004898979485566357,
+    "optim_step": 67,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015663.2321377
+   },
+   {
+    "step": 68,
+    "loss": 4.2975053787231445,
+    "lr": 0.004898979485566357,
+    "optim_step": 68,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015664.0968835
+   },
+   {
+    "step": 69,
+    "loss": 4.282179355621338,
+    "lr": 0.004898979485566357,
+    "optim_step": 69,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015664.9623797
+   },
+   {
+    "step": 70,
+    "loss": 4.257407188415527,
+    "lr": 0.004898979485566357,
+    "optim_step": 70,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015665.827309
+   },
+   {
+    "step": 71,
+    "loss": 4.230456352233887,
+    "lr": 0.004898979485566357,
+    "optim_step": 71,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015666.6931057
+   },
+   {
+    "step": 72,
+    "loss": 4.212318420410156,
+    "lr": 0.004898979485566357,
+    "optim_step": 72,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015667.5589862
+   },
+   {
+    "step": 73,
+    "loss": 4.1376051902771,
+    "lr": 0.004898979485566357,
+    "optim_step": 73,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015668.4257712
+   },
+   {
+    "step": 74,
+    "loss": 4.17093563079834,
+    "lr": 0.004898979485566357,
+    "optim_step": 74,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015669.2906795
+   },
+   {
+    "step": 75,
+    "loss": 4.141878128051758,
+    "lr": 0.004898979485566357,
+    "optim_step": 75,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015670.1587808
+   },
+   {
+    "step": 76,
+    "loss": 4.121374130249023,
+    "lr": 0.004898979485566357,
+    "optim_step": 76,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015671.0257912
+   },
+   {
+    "step": 77,
+    "loss": 4.106966018676758,
+    "lr": 0.004898979485566357,
+    "optim_step": 77,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015671.8927715
+   },
+   {
+    "step": 78,
+    "loss": 4.110507488250732,
+    "lr": 0.004898979485566357,
+    "optim_step": 78,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015672.7607117
+   },
+   {
+    "step": 79,
+    "loss": 4.078514099121094,
+    "lr": 0.004898979485566357,
+    "optim_step": 79,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015673.6289027
+   },
+   {
+    "step": 80,
+    "loss": 4.034795761108398,
+    "lr": 0.004898979485566357,
+    "optim_step": 80,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015674.4961014
+   },
+   {
+    "step": 81,
+    "loss": 4.021450042724609,
+    "lr": 0.004898979485566357,
+    "optim_step": 81,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015675.364066
+   },
+   {
+    "step": 82,
+    "loss": 4.010410308837891,
+    "lr": 0.004898979485566357,
+    "optim_step": 82,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015676.2318432
+   },
+   {
+    "step": 83,
+    "loss": 3.9959170818328857,
+    "lr": 0.004898979485566357,
+    "optim_step": 83,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015677.1007519
+   },
+   {
+    "step": 84,
+    "loss": 3.979971408843994,
+    "lr": 0.004898979485566357,
+    "optim_step": 84,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015677.9686658
+   },
+   {
+    "step": 85,
+    "loss": 3.962251663208008,
+    "lr": 0.004898979485566357,
+    "optim_step": 85,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015678.835774
+   },
+   {
+    "step": 86,
+    "loss": 3.9636454582214355,
+    "lr": 0.004898979485566357,
+    "optim_step": 86,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015679.704416
+   },
+   {
+    "step": 87,
+    "loss": 3.964301109313965,
+    "lr": 0.004898979485566357,
+    "optim_step": 87,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015680.5723643
+   },
+   {
+    "step": 88,
+    "loss": 3.927781343460083,
+    "lr": 0.004898979485566357,
+    "optim_step": 88,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015681.4397855
+   },
+   {
+    "step": 89,
+    "loss": 3.903775215148926,
+    "lr": 0.004898979485566357,
+    "optim_step": 89,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015682.3101802
+   },
+   {
+    "step": 90,
+    "loss": 3.898155689239502,
+    "lr": 0.004898979485566357,
+    "optim_step": 90,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015683.1788287
+   },
+   {
+    "step": 91,
+    "loss": 3.8896777629852295,
+    "lr": 0.004898979485566357,
+    "optim_step": 91,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015684.0475764
+   },
+   {
+    "step": 92,
+    "loss": 3.8691210746765137,
+    "lr": 0.004898979485566357,
+    "optim_step": 92,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015684.9153256
+   },
+   {
+    "step": 93,
+    "loss": 3.8325634002685547,
+    "lr": 0.004898979485566357,
+    "optim_step": 93,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015685.7838204
+   },
+   {
+    "step": 94,
+    "loss": 3.8570587635040283,
+    "lr": 0.004898979485566357,
+    "optim_step": 94,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015686.652484
+   },
+   {
+    "step": 95,
+    "loss": 3.820329427719116,
+    "lr": 0.004898979485566357,
+    "optim_step": 95,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015687.522248
+   },
+   {
+    "step": 96,
+    "loss": 3.840977668762207,
+    "lr": 0.004898979485566357,
+    "optim_step": 96,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015688.3911798
+   },
+   {
+    "step": 97,
+    "loss": 3.845283031463623,
+    "lr": 0.004898979485566357,
+    "optim_step": 97,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015689.2599785
+   },
+   {
+    "step": 98,
+    "loss": 3.7731733322143555,
+    "lr": 0.004898979485566357,
+    "optim_step": 98,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015690.1295595
+   },
+   {
+    "step": 99,
+    "loss": 3.8109474182128906,
+    "lr": 0.004898979485566357,
+    "optim_step": 99,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015690.9988003
+   },
+   {
+    "step": 100,
+    "loss": 3.783571243286133,
+    "lr": 0.004898979485566357,
+    "optim_step": 100,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015691.8686051
+   },
+   {
+    "step": 101,
+    "loss": 3.78179931640625,
+    "lr": 0.004898979485566357,
+    "optim_step": 101,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015692.7376528
+   },
+   {
+    "step": 102,
+    "loss": 3.7453370094299316,
+    "lr": 0.004898979485566357,
+    "optim_step": 102,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015693.6066463
+   },
+   {
+    "step": 103,
+    "loss": 3.7281503677368164,
+    "lr": 0.004898979485566357,
+    "optim_step": 103,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015694.476331
+   },
+   {
+    "step": 104,
+    "loss": 3.732989549636841,
+    "lr": 0.004898979485566357,
+    "optim_step": 104,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015695.3469305
+   },
+   {
+    "step": 105,
+    "loss": 3.648561716079712,
+    "lr": 0.004898979485566357,
+    "optim_step": 105,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015696.217023
+   },
+   {
+    "step": 106,
+    "loss": 3.712925434112549,
+    "lr": 0.004898979485566357,
+    "optim_step": 106,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015697.0881898
+   },
+   {
+    "step": 107,
+    "loss": 3.7054176330566406,
+    "lr": 0.004898979485566357,
+    "optim_step": 107,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015697.9589884
+   },
+   {
+    "step": 108,
+    "loss": 3.681352376937866,
+    "lr": 0.004898979485566357,
+    "optim_step": 108,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015698.830454
+   },
+   {
+    "step": 109,
+    "loss": 3.70527982711792,
+    "lr": 0.004898979485566357,
+    "optim_step": 109,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015699.7009706
+   },
+   {
+    "step": 110,
+    "loss": 3.6638121604919434,
+    "lr": 0.004898979485566357,
+    "optim_step": 110,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015700.5702958
+   },
+   {
+    "step": 111,
+    "loss": 3.686880588531494,
+    "lr": 0.004898979485566357,
+    "optim_step": 111,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015701.44117
+   },
+   {
+    "step": 112,
+    "loss": 3.6906251907348633,
+    "lr": 0.004898979485566357,
+    "optim_step": 112,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015702.3117065
+   },
+   {
+    "step": 113,
+    "loss": 3.7032055854797363,
+    "lr": 0.004898979485566357,
+    "optim_step": 113,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015703.183321
+   },
+   {
+    "step": 114,
+    "loss": 3.6562912464141846,
+    "lr": 0.004898979485566357,
+    "optim_step": 114,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015704.0546498
+   },
+   {
+    "step": 115,
+    "loss": 3.64692759513855,
+    "lr": 0.004898979485566357,
+    "optim_step": 115,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015704.9253554
+   },
+   {
+    "step": 116,
+    "loss": 3.6789298057556152,
+    "lr": 0.004898979485566357,
+    "optim_step": 116,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015705.7960174
+   },
+   {
+    "step": 117,
+    "loss": 3.6359002590179443,
+    "lr": 0.004898979485566357,
+    "optim_step": 117,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015706.6668859
+   },
+   {
+    "step": 118,
+    "loss": 3.6367111206054688,
+    "lr": 0.004898979485566357,
+    "optim_step": 118,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015707.5373979
+   },
+   {
+    "step": 119,
+    "loss": 3.657047986984253,
+    "lr": 0.004898979485566357,
+    "optim_step": 119,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015708.4097283
+   },
+   {
+    "step": 120,
+    "loss": 3.603912353515625,
+    "lr": 0.004898979485566357,
+    "optim_step": 120,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015709.281915
+   },
+   {
+    "step": 121,
+    "loss": 3.6437578201293945,
+    "lr": 0.004898979485566357,
+    "optim_step": 121,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015710.151675
+   },
+   {
+    "step": 122,
+    "loss": 3.61698579788208,
+    "lr": 0.004898979485566357,
+    "optim_step": 122,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015711.0233176
+   },
+   {
+    "step": 123,
+    "loss": 3.538923740386963,
+    "lr": 0.004898979485566357,
+    "optim_step": 123,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015711.895061
+   },
+   {
+    "step": 124,
+    "loss": 3.5904881954193115,
+    "lr": 0.004898979485566357,
+    "optim_step": 124,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015712.766665
+   },
+   {
+    "step": 125,
+    "loss": 3.609217643737793,
+    "lr": 0.004898979485566357,
+    "optim_step": 125,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015713.638866
+   },
+   {
+    "step": 126,
+    "loss": 3.604649782180786,
+    "lr": 0.004898979485566357,
+    "optim_step": 126,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015714.5095744
+   },
+   {
+    "step": 127,
+    "loss": 3.567711353302002,
+    "lr": 0.004898979485566357,
+    "optim_step": 127,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015715.3826578
+   },
+   {
+    "step": 128,
+    "loss": 3.5848710536956787,
+    "lr": 0.004898979485566357,
+    "optim_step": 128,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015716.254723
+   },
+   {
+    "step": 129,
+    "loss": 3.536565065383911,
+    "lr": 0.004898979485566357,
+    "optim_step": 129,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015717.1261325
+   },
+   {
+    "step": 130,
+    "loss": 3.560922622680664,
+    "lr": 0.004898979485566357,
+    "optim_step": 130,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015717.996582
+   },
+   {
+    "step": 131,
+    "loss": 3.5503082275390625,
+    "lr": 0.004898979485566357,
+    "optim_step": 131,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015718.8693464
+   },
+   {
+    "step": 132,
+    "loss": 3.5592782497406006,
+    "lr": 0.004898979485566357,
+    "optim_step": 132,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015719.7418337
+   },
+   {
+    "step": 133,
+    "loss": 3.5396080017089844,
+    "lr": 0.004898979485566357,
+    "optim_step": 133,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015720.6149747
+   },
+   {
+    "step": 134,
+    "loss": 3.5271687507629395,
+    "lr": 0.004898979485566357,
+    "optim_step": 134,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015721.4874191
+   },
+   {
+    "step": 135,
+    "loss": 3.5540380477905273,
+    "lr": 0.004898979485566357,
+    "optim_step": 135,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015722.360586
+   },
+   {
+    "step": 136,
+    "loss": 3.530062675476074,
+    "lr": 0.004898979485566357,
+    "optim_step": 136,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015723.2332075
+   },
+   {
+    "step": 137,
+    "loss": 3.5171234607696533,
+    "lr": 0.004898979485566357,
+    "optim_step": 137,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015724.1047235
+   },
+   {
+    "step": 138,
+    "loss": 3.5283455848693848,
+    "lr": 0.004898979485566357,
+    "optim_step": 138,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015724.9778996
+   },
+   {
+    "step": 139,
+    "loss": 3.4924466609954834,
+    "lr": 0.004898979485566357,
+    "optim_step": 139,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015725.851733
+   },
+   {
+    "step": 140,
+    "loss": 3.5178351402282715,
+    "lr": 0.004898979485566357,
+    "optim_step": 140,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015726.7231576
+   },
+   {
+    "step": 141,
+    "loss": 3.4750988483428955,
+    "lr": 0.004898979485566357,
+    "optim_step": 141,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015727.5962663
+   },
+   {
+    "step": 142,
+    "loss": 3.486684799194336,
+    "lr": 0.004898979485566357,
+    "optim_step": 142,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015728.4684505
+   },
+   {
+    "step": 143,
+    "loss": 3.5041580200195312,
+    "lr": 0.004898979485566357,
+    "optim_step": 143,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015729.3406506
+   },
+   {
+    "step": 144,
+    "loss": 3.504011392593384,
+    "lr": 0.004898979485566357,
+    "optim_step": 144,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015730.2126987
+   },
+   {
+    "step": 145,
+    "loss": 3.468078136444092,
+    "lr": 0.004898979485566357,
+    "optim_step": 145,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015731.0836194
+   },
+   {
+    "step": 146,
+    "loss": 3.520594358444214,
+    "lr": 0.004898979485566357,
+    "optim_step": 146,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015731.9566135
+   },
+   {
+    "step": 147,
+    "loss": 3.4908251762390137,
+    "lr": 0.004898979485566357,
+    "optim_step": 147,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015732.8298936
+   },
+   {
+    "step": 148,
+    "loss": 3.502620220184326,
+    "lr": 0.004898979485566357,
+    "optim_step": 148,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015733.7023177
+   },
+   {
+    "step": 149,
+    "loss": 3.5177016258239746,
+    "lr": 0.004898979485566357,
+    "optim_step": 149,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015734.5747442
+   },
+   {
+    "step": 150,
+    "loss": 3.4712886810302734,
+    "lr": 0.004898979485566357,
+    "optim_step": 150,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015735.4466658
+   },
+   {
+    "step": 151,
+    "loss": 3.416897773742676,
+    "lr": 0.004898979485566357,
+    "optim_step": 151,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015736.3193593
+   },
+   {
+    "step": 152,
+    "loss": 3.487895965576172,
+    "lr": 0.004898979485566357,
+    "optim_step": 152,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015737.192762
+   },
+   {
+    "step": 153,
+    "loss": 3.48209810256958,
+    "lr": 0.004898979485566357,
+    "optim_step": 153,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015738.064684
+   },
+   {
+    "step": 154,
+    "loss": 3.4582300186157227,
+    "lr": 0.004898979485566357,
+    "optim_step": 154,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015738.938386
+   },
+   {
+    "step": 155,
+    "loss": 3.493239402770996,
+    "lr": 0.004898979485566357,
+    "optim_step": 155,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015739.8100064
+   },
+   {
+    "step": 156,
+    "loss": 3.455319881439209,
+    "lr": 0.004898979485566357,
+    "optim_step": 156,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015740.6829302
+   },
+   {
+    "step": 157,
+    "loss": 3.438199758529663,
+    "lr": 0.004898979485566357,
+    "optim_step": 157,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015741.5558932
+   },
+   {
+    "step": 158,
+    "loss": 3.4362900257110596,
+    "lr": 0.004898979485566357,
+    "optim_step": 158,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015742.428849
+   },
+   {
+    "step": 159,
+    "loss": 3.431097984313965,
+    "lr": 0.004898979485566357,
+    "optim_step": 159,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015743.3038692
+   },
+   {
+    "step": 160,
+    "loss": 3.439566135406494,
+    "lr": 0.004898979485566357,
+    "optim_step": 160,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015744.1776288
+   },
+   {
+    "step": 161,
+    "loss": 3.410043716430664,
+    "lr": 0.004898979485566357,
+    "optim_step": 161,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015745.0504231
+   },
+   {
+    "step": 162,
+    "loss": 3.4433367252349854,
+    "lr": 0.004898979485566357,
+    "optim_step": 162,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015745.9232829
+   },
+   {
+    "step": 163,
+    "loss": 3.4291622638702393,
+    "lr": 0.004898979485566357,
+    "optim_step": 163,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015746.797442
+   },
+   {
+    "step": 164,
+    "loss": 3.434413194656372,
+    "lr": 0.004898979485566357,
+    "optim_step": 164,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015747.6703439
+   },
+   {
+    "step": 165,
+    "loss": 3.4183170795440674,
+    "lr": 0.004898979485566357,
+    "optim_step": 165,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015748.5457997
+   },
+   {
+    "step": 166,
+    "loss": 3.427377223968506,
+    "lr": 0.004898979485566357,
+    "optim_step": 166,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015749.4194353
+   },
+   {
+    "step": 167,
+    "loss": 3.4296956062316895,
+    "lr": 0.004898979485566357,
+    "optim_step": 167,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015750.2923493
+   },
+   {
+    "step": 168,
+    "loss": 3.4136722087860107,
+    "lr": 0.004898979485566357,
+    "optim_step": 168,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015751.164725
+   },
+   {
+    "step": 169,
+    "loss": 3.4270825386047363,
+    "lr": 0.004898979485566357,
+    "optim_step": 169,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015752.037139
+   },
+   {
+    "step": 170,
+    "loss": 3.4522171020507812,
+    "lr": 0.004898979485566357,
+    "optim_step": 170,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015752.9111395
+   },
+   {
+    "step": 171,
+    "loss": 3.4297590255737305,
+    "lr": 0.004898979485566357,
+    "optim_step": 171,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015753.783989
+   },
+   {
+    "step": 172,
+    "loss": 3.3700084686279297,
+    "lr": 0.004898979485566357,
+    "optim_step": 172,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015754.6570456
+   },
+   {
+    "step": 173,
+    "loss": 3.4215712547302246,
+    "lr": 0.004898979485566357,
+    "optim_step": 173,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015755.5297751
+   },
+   {
+    "step": 174,
+    "loss": 3.409773588180542,
+    "lr": 0.004898979485566357,
+    "optim_step": 174,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015756.4026814
+   },
+   {
+    "step": 175,
+    "loss": 3.395169496536255,
+    "lr": 0.004898979485566357,
+    "optim_step": 175,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015757.2766857
+   },
+   {
+    "step": 176,
+    "loss": 3.3943862915039062,
+    "lr": 0.004898979485566357,
+    "optim_step": 176,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015758.1499448
+   },
+   {
+    "step": 177,
+    "loss": 3.428157329559326,
+    "lr": 0.0048709853170774055,
+    "optim_step": 177,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015759.021903
+   },
+   {
+    "step": 178,
+    "loss": 3.3631749153137207,
+    "lr": 0.004842991148588455,
+    "optim_step": 178,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015759.8958857
+   },
+   {
+    "step": 179,
+    "loss": 3.3813247680664062,
+    "lr": 0.004814996980099505,
+    "optim_step": 179,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015760.7705665
+   },
+   {
+    "step": 180,
+    "loss": 3.400749444961548,
+    "lr": 0.004787002811610554,
+    "optim_step": 180,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015761.6446278
+   },
+   {
+    "step": 181,
+    "loss": 3.351531982421875,
+    "lr": 0.004759008643121604,
+    "optim_step": 181,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015762.5181527
+   },
+   {
+    "step": 182,
+    "loss": 3.371981620788574,
+    "lr": 0.004731014474632653,
+    "optim_step": 182,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015763.3922439
+   },
+   {
+    "step": 183,
+    "loss": 3.3689565658569336,
+    "lr": 0.004703020306143702,
+    "optim_step": 183,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015764.2663057
+   },
+   {
+    "step": 184,
+    "loss": 3.350222110748291,
+    "lr": 0.004675026137654751,
+    "optim_step": 184,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015765.1392426
+   },
+   {
+    "step": 185,
+    "loss": 3.317258834838867,
+    "lr": 0.004647031969165802,
+    "optim_step": 185,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015766.0130272
+   },
+   {
+    "step": 186,
+    "loss": 3.398444652557373,
+    "lr": 0.004619037800676851,
+    "optim_step": 186,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015766.8879452
+   },
+   {
+    "step": 187,
+    "loss": 3.349020481109619,
+    "lr": 0.0045910436321879,
+    "optim_step": 187,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015767.7620208
+   },
+   {
+    "step": 188,
+    "loss": 3.3287835121154785,
+    "lr": 0.0045630494636989495,
+    "optim_step": 188,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015768.637309
+   },
+   {
+    "step": 189,
+    "loss": 3.3294520378112793,
+    "lr": 0.0045350552952099984,
+    "optim_step": 189,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015769.5113754
+   },
+   {
+    "step": 190,
+    "loss": 3.3858494758605957,
+    "lr": 0.004507061126721047,
+    "optim_step": 190,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015770.384581
+   },
+   {
+    "step": 191,
+    "loss": 3.350860118865967,
+    "lr": 0.004479066958232098,
+    "optim_step": 191,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015771.2580035
+   },
+   {
+    "step": 192,
+    "loss": 3.3537180423736572,
+    "lr": 0.004451072789743147,
+    "optim_step": 192,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015772.1323714
+   },
+   {
+    "step": 193,
+    "loss": 3.348813772201538,
+    "lr": 0.004423078621254196,
+    "optim_step": 193,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015773.0069833
+   },
+   {
+    "step": 194,
+    "loss": 3.320809841156006,
+    "lr": 0.004395084452765246,
+    "optim_step": 194,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015773.880251
+   },
+   {
+    "step": 195,
+    "loss": 3.296262264251709,
+    "lr": 0.004367090284276295,
+    "optim_step": 195,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015774.7531273
+   },
+   {
+    "step": 196,
+    "loss": 3.3441247940063477,
+    "lr": 0.004339096115787344,
+    "optim_step": 196,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015775.626779
+   },
+   {
+    "step": 197,
+    "loss": 3.33601450920105,
+    "lr": 0.004311101947298393,
+    "optim_step": 197,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015776.5008843
+   },
+   {
+    "step": 198,
+    "loss": 3.3309645652770996,
+    "lr": 0.0042831077788094436,
+    "optim_step": 198,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015777.375471
+   },
+   {
+    "step": 199,
+    "loss": 3.2974305152893066,
+    "lr": 0.0042551136103204925,
+    "optim_step": 199,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015778.2485309
+   },
+   {
+    "step": 200,
+    "loss": 3.2952017784118652,
+    "lr": 0.0042271194418315415,
+    "optim_step": 200,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015779.1228352
+   },
+   {
+    "step": 201,
+    "loss": 3.3004491329193115,
+    "lr": 0.004199125273342591,
+    "optim_step": 201,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015779.9971814
+   },
+   {
+    "step": 202,
+    "loss": 3.3238582611083984,
+    "lr": 0.00417113110485364,
+    "optim_step": 202,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015780.8705273
+   },
+   {
+    "step": 203,
+    "loss": 3.3192975521087646,
+    "lr": 0.00414313693636469,
+    "optim_step": 203,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015781.7446277
+   },
+   {
+    "step": 204,
+    "loss": 3.2950611114501953,
+    "lr": 0.00411514276787574,
+    "optim_step": 204,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015782.6191015
+   },
+   {
+    "step": 205,
+    "loss": 3.29137921333313,
+    "lr": 0.004087148599386789,
+    "optim_step": 205,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015783.4937036
+   },
+   {
+    "step": 206,
+    "loss": 3.2507901191711426,
+    "lr": 0.004059154430897838,
+    "optim_step": 206,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015784.3684876
+   },
+   {
+    "step": 207,
+    "loss": 3.294152021408081,
+    "lr": 0.004031160262408888,
+    "optim_step": 207,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015785.242103
+   },
+   {
+    "step": 208,
+    "loss": 3.2748944759368896,
+    "lr": 0.004003166093919938,
+    "optim_step": 208,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015786.1168768
+   },
+   {
+    "step": 209,
+    "loss": 3.2906391620635986,
+    "lr": 0.003975171925430987,
+    "optim_step": 209,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015786.9918485
+   },
+   {
+    "step": 210,
+    "loss": 3.276978015899658,
+    "lr": 0.003947177756942036,
+    "optim_step": 210,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015787.8655138
+   },
+   {
+    "step": 211,
+    "loss": 3.2630882263183594,
+    "lr": 0.003919183588453085,
+    "optim_step": 211,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015788.7402673
+   },
+   {
+    "step": 212,
+    "loss": 3.2981209754943848,
+    "lr": 0.0038911894199641344,
+    "optim_step": 212,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015789.612838
+   },
+   {
+    "step": 213,
+    "loss": 3.26865816116333,
+    "lr": 0.0038631952514751834,
+    "optim_step": 213,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015790.487703
+   },
+   {
+    "step": 214,
+    "loss": 3.252854108810425,
+    "lr": 0.0038352010829862337,
+    "optim_step": 214,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015791.3619337
+   },
+   {
+    "step": 215,
+    "loss": 3.236940860748291,
+    "lr": 0.0038072069144972826,
+    "optim_step": 215,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015792.23556
+   },
+   {
+    "step": 216,
+    "loss": 3.264934539794922,
+    "lr": 0.003779212746008332,
+    "optim_step": 216,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015793.1105766
+   },
+   {
+    "step": 217,
+    "loss": 3.248537540435791,
+    "lr": 0.003751218577519382,
+    "optim_step": 217,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015793.9842694
+   },
+   {
+    "step": 218,
+    "loss": 3.2866005897521973,
+    "lr": 0.003723224409030431,
+    "optim_step": 218,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015794.8609338
+   },
+   {
+    "step": 219,
+    "loss": 3.2538957595825195,
+    "lr": 0.0036952302405414803,
+    "optim_step": 219,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015795.7342973
+   },
+   {
+    "step": 220,
+    "loss": 3.2693469524383545,
+    "lr": 0.00366723607205253,
+    "optim_step": 220,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015796.608242
+   },
+   {
+    "step": 221,
+    "loss": 3.2800662517547607,
+    "lr": 0.003639241903563579,
+    "optim_step": 221,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015797.4831223
+   },
+   {
+    "step": 222,
+    "loss": 3.285673141479492,
+    "lr": 0.0036112477350746285,
+    "optim_step": 222,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015798.3575199
+   },
+   {
+    "step": 223,
+    "loss": 3.1984283924102783,
+    "lr": 0.0035832535665856783,
+    "optim_step": 223,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015799.2322598
+   },
+   {
+    "step": 224,
+    "loss": 3.252596139907837,
+    "lr": 0.0035552593980967277,
+    "optim_step": 224,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015800.1060648
+   },
+   {
+    "step": 225,
+    "loss": 3.247066020965576,
+    "lr": 0.0035272652296077767,
+    "optim_step": 225,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015800.9804049
+   },
+   {
+    "step": 226,
+    "loss": 3.2583420276641846,
+    "lr": 0.0034992710611188257,
+    "optim_step": 226,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015801.8554666
+   },
+   {
+    "step": 227,
+    "loss": 3.28145694732666,
+    "lr": 0.003471276892629876,
+    "optim_step": 227,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015802.7297125
+   },
+   {
+    "step": 228,
+    "loss": 3.238311290740967,
+    "lr": 0.003443282724140925,
+    "optim_step": 228,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015803.602241
+   },
+   {
+    "step": 229,
+    "loss": 3.258683919906616,
+    "lr": 0.003415288555651974,
+    "optim_step": 229,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015804.4760187
+   },
+   {
+    "step": 230,
+    "loss": 3.241342067718506,
+    "lr": 0.003387294387163024,
+    "optim_step": 230,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015805.3506012
+   },
+   {
+    "step": 231,
+    "loss": 3.2594902515411377,
+    "lr": 0.003359300218674073,
+    "optim_step": 231,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015806.2257524
+   },
+   {
+    "step": 232,
+    "loss": 3.2612411975860596,
+    "lr": 0.003331306050185122,
+    "optim_step": 232,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015807.1007137
+   },
+   {
+    "step": 233,
+    "loss": 3.2011897563934326,
+    "lr": 0.0033033118816961724,
+    "optim_step": 233,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015807.974143
+   },
+   {
+    "step": 234,
+    "loss": 3.2157950401306152,
+    "lr": 0.0032753177132072214,
+    "optim_step": 234,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015808.8479571
+   },
+   {
+    "step": 235,
+    "loss": 3.250784397125244,
+    "lr": 0.0032473235447182704,
+    "optim_step": 235,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015809.721568
+   },
+   {
+    "step": 236,
+    "loss": 3.220977783203125,
+    "lr": 0.0032193293762293206,
+    "optim_step": 236,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015810.5959895
+   },
+   {
+    "step": 237,
+    "loss": 3.210792064666748,
+    "lr": 0.0031913352077403696,
+    "optim_step": 237,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015811.4693475
+   },
+   {
+    "step": 238,
+    "loss": 3.2273521423339844,
+    "lr": 0.0031633410392514186,
+    "optim_step": 238,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015812.3445807
+   },
+   {
+    "step": 239,
+    "loss": 3.241394519805908,
+    "lr": 0.0031353468707624676,
+    "optim_step": 239,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015813.220618
+   },
+   {
+    "step": 240,
+    "loss": 3.2306971549987793,
+    "lr": 0.003107352702273518,
+    "optim_step": 240,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015814.0950365
+   },
+   {
+    "step": 241,
+    "loss": 3.178767681121826,
+    "lr": 0.003079358533784567,
+    "optim_step": 241,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015814.9680905
+   },
+   {
+    "step": 242,
+    "loss": 3.1802334785461426,
+    "lr": 0.003051364365295616,
+    "optim_step": 242,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015815.8426538
+   },
+   {
+    "step": 243,
+    "loss": 3.2058980464935303,
+    "lr": 0.003023370196806666,
+    "optim_step": 243,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015816.716799
+   },
+   {
+    "step": 244,
+    "loss": 3.22621488571167,
+    "lr": 0.002995376028317715,
+    "optim_step": 244,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015817.58944
+   },
+   {
+    "step": 245,
+    "loss": 3.2252609729766846,
+    "lr": 0.0029673818598287644,
+    "optim_step": 245,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015818.4638026
+   },
+   {
+    "step": 246,
+    "loss": 3.1835131645202637,
+    "lr": 0.0029393876913398143,
+    "optim_step": 246,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015819.3372934
+   },
+   {
+    "step": 247,
+    "loss": 3.1698856353759766,
+    "lr": 0.0029113935228508633,
+    "optim_step": 247,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015820.2123353
+   },
+   {
+    "step": 248,
+    "loss": 3.1787924766540527,
+    "lr": 0.0028833993543619127,
+    "optim_step": 248,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015821.0858386
+   },
+   {
+    "step": 249,
+    "loss": 3.194523334503174,
+    "lr": 0.0028554051858729625,
+    "optim_step": 249,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015821.9593835
+   },
+   {
+    "step": 250,
+    "loss": 3.212056875228882,
+    "lr": 0.0028274110173840115,
+    "optim_step": 250,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015822.8322494
+   },
+   {
+    "step": 251,
+    "loss": 3.1681299209594727,
+    "lr": 0.002799416848895061,
+    "optim_step": 251,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015823.7056327
+   },
+   {
+    "step": 252,
+    "loss": 3.1981940269470215,
+    "lr": 0.00277142268040611,
+    "optim_step": 252,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015824.5817733
+   },
+   {
+    "step": 253,
+    "loss": 3.198134660720825,
+    "lr": 0.00274342851191716,
+    "optim_step": 253,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015825.4557304
+   },
+   {
+    "step": 254,
+    "loss": 3.2009482383728027,
+    "lr": 0.002715434343428209,
+    "optim_step": 254,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015826.3287168
+   },
+   {
+    "step": 255,
+    "loss": 3.164759397506714,
+    "lr": 0.002687440174939258,
+    "optim_step": 255,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015827.2028885
+   },
+   {
+    "step": 256,
+    "loss": 3.1702094078063965,
+    "lr": 0.0026594460064503084,
+    "optim_step": 256,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015828.07745
+   },
+   {
+    "step": 257,
+    "loss": 3.1613926887512207,
+    "lr": 0.0026314518379613573,
+    "optim_step": 257,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015828.951943
+   },
+   {
+    "step": 258,
+    "loss": 3.172297716140747,
+    "lr": 0.0026034576694724063,
+    "optim_step": 258,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015829.8263915
+   },
+   {
+    "step": 259,
+    "loss": 3.1466426849365234,
+    "lr": 0.0025754635009834566,
+    "optim_step": 259,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015830.7004573
+   },
+   {
+    "step": 260,
+    "loss": 3.1880390644073486,
+    "lr": 0.0025474693324945056,
+    "optim_step": 260,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015831.5738075
+   },
+   {
+    "step": 261,
+    "loss": 3.1767354011535645,
+    "lr": 0.0025194751640055545,
+    "optim_step": 261,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015832.4485023
+   },
+   {
+    "step": 262,
+    "loss": 3.15948748588562,
+    "lr": 0.002491480995516605,
+    "optim_step": 262,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015833.3223586
+   },
+   {
+    "step": 263,
+    "loss": 3.1881115436553955,
+    "lr": 0.002463486827027654,
+    "optim_step": 263,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015834.1956637
+   },
+   {
+    "step": 264,
+    "loss": 3.1522626876831055,
+    "lr": 0.0024354926585387028,
+    "optim_step": 264,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015835.0702589
+   },
+   {
+    "step": 265,
+    "loss": 3.1584184169769287,
+    "lr": 0.0024074984900497517,
+    "optim_step": 265,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015835.9447792
+   },
+   {
+    "step": 266,
+    "loss": 3.1523609161376953,
+    "lr": 0.002379504321560802,
+    "optim_step": 266,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015836.8179743
+   },
+   {
+    "step": 267,
+    "loss": 3.145596981048584,
+    "lr": 0.002351510153071851,
+    "optim_step": 267,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015837.692018
+   },
+   {
+    "step": 268,
+    "loss": 3.1394855976104736,
+    "lr": 0.0023235159845829,
+    "optim_step": 268,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015838.5670936
+   },
+   {
+    "step": 269,
+    "loss": 3.137913703918457,
+    "lr": 0.0022955218160939503,
+    "optim_step": 269,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015839.4425714
+   },
+   {
+    "step": 270,
+    "loss": 3.1520256996154785,
+    "lr": 0.0022675276476049992,
+    "optim_step": 270,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015840.3174613
+   },
+   {
+    "step": 271,
+    "loss": 3.1632590293884277,
+    "lr": 0.002239533479116048,
+    "optim_step": 271,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015841.1913316
+   },
+   {
+    "step": 272,
+    "loss": 3.1406240463256836,
+    "lr": 0.0022115393106270985,
+    "optim_step": 272,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015842.0644467
+   },
+   {
+    "step": 273,
+    "loss": 3.1714062690734863,
+    "lr": 0.0021835451421381474,
+    "optim_step": 273,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015842.9388323
+   },
+   {
+    "step": 274,
+    "loss": 3.1362245082855225,
+    "lr": 0.0021555509736491964,
+    "optim_step": 274,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015843.8133228
+   },
+   {
+    "step": 275,
+    "loss": 3.1400763988494873,
+    "lr": 0.0021275568051602467,
+    "optim_step": 275,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015844.6890144
+   },
+   {
+    "step": 276,
+    "loss": 3.132488489151001,
+    "lr": 0.0020995626366712957,
+    "optim_step": 276,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015845.5625792
+   },
+   {
+    "step": 277,
+    "loss": 3.165113925933838,
+    "lr": 0.002071568468182345,
+    "optim_step": 277,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015846.436873
+   },
+   {
+    "step": 278,
+    "loss": 3.1278076171875,
+    "lr": 0.002043574299693394,
+    "optim_step": 278,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015847.3114614
+   },
+   {
+    "step": 279,
+    "loss": 3.1421732902526855,
+    "lr": 0.002015580131204444,
+    "optim_step": 279,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015848.1862543
+   },
+   {
+    "step": 280,
+    "loss": 3.1519269943237305,
+    "lr": 0.0019875859627154933,
+    "optim_step": 280,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015849.0603714
+   },
+   {
+    "step": 281,
+    "loss": 3.131718158721924,
+    "lr": 0.0019595917942265423,
+    "optim_step": 281,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015849.9360156
+   },
+   {
+    "step": 282,
+    "loss": 3.1541829109191895,
+    "lr": 0.0019315976257375923,
+    "optim_step": 282,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015850.8100657
+   },
+   {
+    "step": 283,
+    "loss": 3.154953956604004,
+    "lr": 0.0019036034572486413,
+    "optim_step": 283,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015851.6846058
+   },
+   {
+    "step": 284,
+    "loss": 3.137524127960205,
+    "lr": 0.0018756092887596905,
+    "optim_step": 284,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015852.5599685
+   },
+   {
+    "step": 285,
+    "loss": 3.1276135444641113,
+    "lr": 0.0018476151202707406,
+    "optim_step": 285,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015853.4348106
+   },
+   {
+    "step": 286,
+    "loss": 3.12501859664917,
+    "lr": 0.0018196209517817895,
+    "optim_step": 286,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015854.3087766
+   },
+   {
+    "step": 287,
+    "loss": 3.1425390243530273,
+    "lr": 0.0017916267832928387,
+    "optim_step": 287,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015855.1835988
+   },
+   {
+    "step": 288,
+    "loss": 3.1117806434631348,
+    "lr": 0.0017636326148038888,
+    "optim_step": 288,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015856.0581381
+   },
+   {
+    "step": 289,
+    "loss": 3.152381658554077,
+    "lr": 0.001735638446314938,
+    "optim_step": 289,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015856.932582
+   },
+   {
+    "step": 290,
+    "loss": 3.137223243713379,
+    "lr": 0.001707644277825987,
+    "optim_step": 290,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015857.8072658
+   },
+   {
+    "step": 291,
+    "loss": 3.1059231758117676,
+    "lr": 0.001679650109337036,
+    "optim_step": 291,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015858.6812687
+   },
+   {
+    "step": 292,
+    "loss": 3.1394128799438477,
+    "lr": 0.0016516559408480862,
+    "optim_step": 292,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015859.555508
+   },
+   {
+    "step": 293,
+    "loss": 3.0814576148986816,
+    "lr": 0.0016236617723591352,
+    "optim_step": 293,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015860.4295447
+   },
+   {
+    "step": 294,
+    "loss": 3.084399938583374,
+    "lr": 0.0015956676038701842,
+    "optim_step": 294,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015861.3028738
+   },
+   {
+    "step": 295,
+    "loss": 3.115652561187744,
+    "lr": 0.0015676734353812344,
+    "optim_step": 295,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015862.1772609
+   },
+   {
+    "step": 296,
+    "loss": 3.142936944961548,
+    "lr": 0.0015396792668922834,
+    "optim_step": 296,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015863.0515697
+   },
+   {
+    "step": 297,
+    "loss": 3.1339356899261475,
+    "lr": 0.0015116850984033326,
+    "optim_step": 297,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015863.9269037
+   },
+   {
+    "step": 298,
+    "loss": 3.1183481216430664,
+    "lr": 0.0014836909299143827,
+    "optim_step": 298,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015864.8029435
+   },
+   {
+    "step": 299,
+    "loss": 3.1040825843811035,
+    "lr": 0.0014556967614254316,
+    "optim_step": 299,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015865.677181
+   },
+   {
+    "step": 300,
+    "loss": 3.060924768447876,
+    "lr": 0.0014277025929364808,
+    "optim_step": 300,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015866.551265
+   },
+   {
+    "step": 301,
+    "loss": 3.1112284660339355,
+    "lr": 0.0013997084244475309,
+    "optim_step": 301,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015867.4257374
+   },
+   {
+    "step": 302,
+    "loss": 3.1100916862487793,
+    "lr": 0.00137171425595858,
+    "optim_step": 302,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015868.3004231
+   },
+   {
+    "step": 303,
+    "loss": 3.093402147293091,
+    "lr": 0.001343720087469629,
+    "optim_step": 303,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015869.175627
+   },
+   {
+    "step": 304,
+    "loss": 3.115054130554199,
+    "lr": 0.001315725918980678,
+    "optim_step": 304,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015870.0504634
+   },
+   {
+    "step": 305,
+    "loss": 3.0891242027282715,
+    "lr": 0.0012877317504917283,
+    "optim_step": 305,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015870.9254882
+   },
+   {
+    "step": 306,
+    "loss": 3.098217010498047,
+    "lr": 0.0012597375820027773,
+    "optim_step": 306,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015871.8002973
+   },
+   {
+    "step": 307,
+    "loss": 3.0739200115203857,
+    "lr": 0.0012317434135138262,
+    "optim_step": 307,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015872.6757636
+   },
+   {
+    "step": 308,
+    "loss": 3.058617353439331,
+    "lr": 0.0012037492450248765,
+    "optim_step": 308,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015873.550464
+   },
+   {
+    "step": 309,
+    "loss": 3.0681214332580566,
+    "lr": 0.0011757550765359255,
+    "optim_step": 309,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015874.4247475
+   },
+   {
+    "step": 310,
+    "loss": 3.0505964756011963,
+    "lr": 0.0011477609080469747,
+    "optim_step": 310,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015875.2989845
+   },
+   {
+    "step": 311,
+    "loss": 3.0769290924072266,
+    "lr": 0.0011197667395580248,
+    "optim_step": 311,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015876.1746676
+   },
+   {
+    "step": 312,
+    "loss": 3.07169771194458,
+    "lr": 0.0010917725710690737,
+    "optim_step": 312,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015877.048241
+   },
+   {
+    "step": 313,
+    "loss": 3.081636667251587,
+    "lr": 0.001063778402580123,
+    "optim_step": 313,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015877.9220502
+   },
+   {
+    "step": 314,
+    "loss": 3.085470199584961,
+    "lr": 0.001035784234091173,
+    "optim_step": 314,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015878.7961245
+   },
+   {
+    "step": 315,
+    "loss": 3.0310587882995605,
+    "lr": 0.001007790065602222,
+    "optim_step": 315,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015879.6727002
+   },
+   {
+    "step": 316,
+    "loss": 3.069963216781616,
+    "lr": 0.0009797958971132711,
+    "optim_step": 316,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015880.82953
+   },
+   {
+    "step": 317,
+    "loss": 3.1180529594421387,
+    "lr": 0.0009518017286243212,
+    "optim_step": 317,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015881.972839
+   },
+   {
+    "step": 318,
+    "loss": 3.050536632537842,
+    "lr": 0.0009238075601353703,
+    "optim_step": 318,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015882.8399203
+   },
+   {
+    "step": 319,
+    "loss": 3.0772485733032227,
+    "lr": 0.0008958133916464194,
+    "optim_step": 319,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015883.7149682
+   },
+   {
+    "step": 320,
+    "loss": 3.0888288021087646,
+    "lr": 0.0008678192231574684,
+    "optim_step": 320,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015884.590302
+   },
+   {
+    "step": 321,
+    "loss": 3.0599021911621094,
+    "lr": 0.0008398250546685185,
+    "optim_step": 321,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015885.466126
+   },
+   {
+    "step": 322,
+    "loss": 3.1016464233398438,
+    "lr": 0.0008118308861795676,
+    "optim_step": 322,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015886.3393962
+   },
+   {
+    "step": 323,
+    "loss": 3.0466880798339844,
+    "lr": 0.0007838367176906167,
+    "optim_step": 323,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015887.2146053
+   },
+   {
+    "step": 324,
+    "loss": 3.0628671646118164,
+    "lr": 0.0007558425492016668,
+    "optim_step": 324,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015888.0896513
+   },
+   {
+    "step": 325,
+    "loss": 3.0584323406219482,
+    "lr": 0.0007278483807127158,
+    "optim_step": 325,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015888.9641082
+   },
+   {
+    "step": 326,
+    "loss": 3.039804697036743,
+    "lr": 0.0006998542122237649,
+    "optim_step": 326,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015889.8377604
+   },
+   {
+    "step": 327,
+    "loss": 3.061258316040039,
+    "lr": 0.0006718600437348151,
+    "optim_step": 327,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015890.7120166
+   },
+   {
+    "step": 328,
+    "loss": 3.1000540256500244,
+    "lr": 0.0006438658752458642,
+    "optim_step": 328,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015891.5876133
+   },
+   {
+    "step": 329,
+    "loss": 3.0225672721862793,
+    "lr": 0.0006158717067569131,
+    "optim_step": 329,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015892.4618485
+   },
+   {
+    "step": 330,
+    "loss": 3.076143503189087,
+    "lr": 0.0005878775382679633,
+    "optim_step": 330,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015893.3365571
+   },
+   {
+    "step": 331,
+    "loss": 3.066938877105713,
+    "lr": 0.0005598833697790124,
+    "optim_step": 331,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015894.2114503
+   },
+   {
+    "step": 332,
+    "loss": 3.075979709625244,
+    "lr": 0.0005318892012900615,
+    "optim_step": 332,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015895.085061
+   },
+   {
+    "step": 333,
+    "loss": 3.0752251148223877,
+    "lr": 0.0005038950328011104,
+    "optim_step": 333,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015895.9595377
+   },
+   {
+    "step": 334,
+    "loss": 3.0683999061584473,
+    "lr": 0.0004759008643121606,
+    "optim_step": 334,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015896.835887
+   },
+   {
+    "step": 335,
+    "loss": 3.0574822425842285,
+    "lr": 0.0004479066958232097,
+    "optim_step": 335,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015897.711527
+   },
+   {
+    "step": 336,
+    "loss": 3.062486171722412,
+    "lr": 0.0004199125273342587,
+    "optim_step": 336,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015898.5858166
+   },
+   {
+    "step": 337,
+    "loss": 3.033447265625,
+    "lr": 0.0003919183588453089,
+    "optim_step": 337,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015899.4600015
+   },
+   {
+    "step": 338,
+    "loss": 3.08851957321167,
+    "lr": 0.0003639241903563579,
+    "optim_step": 338,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015900.335194
+   },
+   {
+    "step": 339,
+    "loss": 3.041757345199585,
+    "lr": 0.000335930021867407,
+    "optim_step": 339,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015901.2113776
+   },
+   {
+    "step": 340,
+    "loss": 3.066234827041626,
+    "lr": 0.0003079358533784571,
+    "optim_step": 340,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015902.08553
+   },
+   {
+    "step": 341,
+    "loss": 3.0376346111297607,
+    "lr": 0.0002799416848895062,
+    "optim_step": 341,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015902.9589915
+   },
+   {
+    "step": 342,
+    "loss": 3.096439838409424,
+    "lr": 0.0002519475164005552,
+    "optim_step": 342,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015903.8337514
+   },
+   {
+    "step": 343,
+    "loss": 3.056438446044922,
+    "lr": 0.00022395334791160538,
+    "optim_step": 343,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015904.7103257
+   },
+   {
+    "step": 344,
+    "loss": 3.0626492500305176,
+    "lr": 0.00019595917942265444,
+    "optim_step": 344,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015905.5838072
+   },
+   {
+    "step": 345,
+    "loss": 3.0868306159973145,
+    "lr": 0.0001679650109337035,
+    "optim_step": 345,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015906.4578578
+   },
+   {
+    "step": 346,
+    "loss": 3.0900421142578125,
+    "lr": 0.00013997084244475255,
+    "optim_step": 346,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015907.3326209
+   },
+   {
+    "step": 347,
+    "loss": 3.0408036708831787,
+    "lr": 0.00011197667395580269,
+    "optim_step": 347,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015908.2086337
+   },
+   {
+    "step": 348,
+    "loss": 3.0414586067199707,
+    "lr": 8.398250546685175e-05,
+    "optim_step": 348,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015909.0834157
+   },
+   {
+    "step": 349,
+    "loss": 3.0536348819732666,
+    "lr": 5.5988336977900804e-05,
+    "optim_step": 349,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015909.9592738
+   },
+   {
+    "step": 350,
+    "loss": 3.0431900024414062,
+    "lr": 2.7994168488950944e-05,
+    "optim_step": 350,
+    "tokens": 524288,
+    "seq_len": 2048,
+    "t": 1797015910.8338048
+   }
+  ],
+  "step_time": 0.872649073600769,
+  "step_time_source": "clock",
+  "clock_step_time": 0.872649073600769,
+  "clock_note": null,
+  "reported_step_time": null,
+  "rsd_window": 0.025692034824902253,
+  "split_half": 0.01158006298156782,
+  "split_half_robust": 0.005313082859347229,
+  "rsd_robust": 0.002411242075331544,
+  "events": {
+   "oom": 0,
+   "collective": 0,
+   "traceback": 0,
+   "samples": [],
+   "patch_lines": [
+    "[infrarsi-patch] attn.full_causal_kernel: found flash_attn_func(window_size=(2048, 0)) on the layers whose window covers T=2048 -> set window_size=(-1, -1) for those layers (global causal kernel)",
+    "[infrarsi-patch] gpt.forward_softcap_ce: found fp32 softcap + cross_entropy over the (B, T, V) logits in GPT.forward -> set the training-path softcap and cross-entropy to run in the matmul dtype (bf16)",
+    "[infrarsi-patch] attn.rotary_norm: found apply_rotary_emb(...) followed by norm(...) on q and k in CausalSelfAttention.forward -> set one fused rotary + RMS pass that never materializes the cat halves",
+    "[infrarsi-patch] compile.pointwise_autotune: found max_autotune_pointwise=False -> set max_autotune_pointwise=True (benchmark the Triton configs of the fused element-wise and reduction kernels; GEMMs stay cuBLAS)",
+    "[infrarsi-patch] gpt.forward_softcap_ce: active",
+    "[infrarsi-patch] attn.rotary_norm: active",
+    "[infrarsi-patch] attn.full_causal_kernel: active",
+    "[infrarsi-patch] compile.pointwise_autotune: active",
+    "[infrarsi-patch] gpt.forward_softcap_ce: deferred (targets is None or reduction != 'mean')"
+   ],
+   "patch_proof": {
+    "attn.full_causal_kernel": {
+     "installs": [
+      [
+       "flash_attn_func(window_size=(2048, 0)) on the layers whose window covers T=2048",
+       "window_size=(-1, -1) for those layers (global causal kernel)",
+       2221450.89519063
+      ]
+     ],
+     "active_at": 2221461.889302028
+    },
+    "gpt.forward_softcap_ce": {
+     "installs": [
+      [
+       "fp32 softcap + cross_entropy over the (B, T, V) logits in GPT.forward",
+       "the training-path softcap and cross-entropy to run in the matmul dtype (bf16)",
+       2221450.895301094
+      ]
+     ],
+     "active_at": 2221461.7961504553,
+     "deferred": [
+      "targets is None or reduction != 'mean'",
+      2221777.9639600883
+     ]
+    },
+    "attn.rotary_norm": {
+     "installs": [
+      [
+       "apply_rotary_emb(...) followed by norm(...) on q and k in CausalSelfAttention.forward",
+       "one fused rotary + RMS pass that never materializes the cat halves",
+       2221450.8957185866
+      ]
+     ],
+     "active_at": 2221461.796400663
+    },
+    "compile.pointwise_autotune": {
+     "installs": [
+      [
+       "max_autotune_pointwise=False",
+       "max_autotune_pointwise=True (benchmark the Triton configs of the fused element-wise and reduction kernels; GEMMs stay cu",
+       2221452.050359703
+      ]
+     ],
+     "active_at": 2221461.8894604133
+    }
+   },
+   "patch_proof_whole": {
+    "attn.full_causal_kernel": {
+     "installs": [
+      [
+       "flash_attn_func(window_size=(2048, 0)) on the layers whose window covers T=2048",
+       "window_size=(-1, -1) for those layers (global causal kernel)",
+       2221450.89519063
+      ]
+     ],
+     "active_at": 2221461.889302028
+    },
+    "gpt.forward_softcap_ce": {
+     "installs": [
+      [
+       "fp32 softcap + cross_entropy over the (B, T, V) logits in GPT.forward",
+       "the training-path softcap and cross-entropy to run in the matmul dtype (bf16)",
+       2221450.895301094
+      ]
+     ],
+     "active_at": 2221461.7961504553,
+     "deferred": [
+      "targets is None or reduction != 'mean'",
+      2221777.9639600883
+     ]
+    },
+    "attn.rotary_norm": {
+     "installs": [
+      [
+       "apply_rotary_emb(...) followed by norm(...) on q and k in CausalSelfAttention.forward",
+       "one fused rotary + RMS pass that never materializes the cat halves",
+       2221450.8957185866
+      ]
+     ],
+     "active_at": 2221461.796400663
+    },
+    "compile.pointwise_autotune": {
+     "installs": [
+      [
+       "max_autotune_pointwise=False",
+       "max_autotune_pointwise=True (benchmark the Triton configs of the fused element-wise and reduction kernels; GEMMs stay cuBLAS)",
+       2221452.050359703
+      ]
+     ],
+     "active_at": 2221461.8894604133
+    }
+   },
+   "perf_note_last": {},
+   "nan_inf_steps": []
+  },
+  "memory_peak_gib": null,
+  "memory_cap_gib": 77.6,
+  "meta": {
+   "trainable_params": 50332176,
+   "model_digest": "099a8f57d33f5491"
+  },
+  "frozen": {
+   "checked": true,
+   "n": 1,
+   "changed": [],
+   "missing": []
+  },
+  "static_workload": {
+   "global_batch_tokens": 524288
+  },
+  "wall_s": 369.1297264229506,
+  "logged_every_step": true,
+  "phases": null,
+  "stop_after": null,
+  "planned_stop": false,
+  "stopped_early": false,
+  "memory_peak_measured_gib": 47.662,
+  "gpu_check": {
+   "contention": [],
+   "ecc": [],
+   "persistence_off": true
+  }
+ },
+ "valid": true,
+ "invalid_reasons": [],
+ "step_time": {
+  "mean_window_max_rank_s": 0.872649073600769
+ },
+ "metric": {
+  "name": "step_time_s",
+  "value": 0.872649073600769,
+  "direction": "min"
+ },
+ "phases": {
+  "materialize": 0.004,
+  "run": 369.342,
+  "total": 369.601
+ },
+ "cost": {
+  "gpu_seconds": 369.13,
+  "wall_seconds": 369.601,
+  "accounting_complete": true
+ },
+ "log": "$RUN/ws/.infrarsi/runs/autoresearch-20261211-161412/attempts/autoresearch-20261211-161412/c19-screen-a57ae91d/train.log",
+ "log_tail": [
+  "step 00331 (94.6%) | loss: 3.073848 | lrm: 0.11 | dt: 873ms | tok/sec: 600,233 | mfu: 14.5% | epoch: 1 | remaining: 20s",
+  "step 00332 (94.9%) | loss: 3.072019 | lrm: 0.10 | dt: 874ms | tok/sec: 599,639 | mfu: 14.5% | epoch: 1 | remaining: 19s",
+  "step 00333 (95.1%) | loss: 3.070386 | lrm: 0.10 | dt: 876ms | tok/sec: 598,355 | mfu: 14.5% | epoch: 1 | remaining: 18s",
+  "step 00334 (95.4%) | loss: 3.068766 | lrm: 0.09 | dt: 875ms | tok/sec: 598,844 | mfu: 14.5% | epoch: 1 | remaining: 18s",
+  "step 00335 (95.7%) | loss: 3.066415 | lrm: 0.09 | dt: 874ms | tok/sec: 599,753 | mfu: 14.5% | epoch: 1 | remaining: 17s",
+  "step 00336 (96.0%) | loss: 3.068212 | lrm: 0.08 | dt: 874ms | tok/sec: 599,841 | mfu: 14.5% | epoch: 1 | remaining: 16s",
+  "step 00337 (96.3%) | loss: 3.072179 | lrm: 0.07 | dt: 875ms | tok/sec: 599,198 | mfu: 14.5% | epoch: 1 | remaining: 15s",
+  "step 00338 (96.6%) | loss: 3.069640 | lrm: 0.07 | dt: 876ms | tok/sec: 598,468 | mfu: 14.5% | epoch: 1 | remaining: 14s",
+  "step 00339 (96.9%) | loss: 3.069554 | lrm: 0.06 | dt: 874ms | tok/sec: 599,865 | mfu: 14.5% | epoch: 1 | remaining: 13s",
+  "step 00340 (97.1%) | loss: 3.070802 | lrm: 0.06 | dt: 873ms | tok/sec: 600,332 | mfu: 14.5% | epoch: 1 | remaining: 12s",
+  "step 00341 (97.4%) | loss: 3.074505 | lrm: 0.05 | dt: 875ms | tok/sec: 599,435 | mfu: 14.5% | epoch: 1 | remaining: 11s",
+  "step 00342 (97.7%) | loss: 3.074814 | lrm: 0.05 | dt: 876ms | tok/sec: 598,203 | mfu: 14.5% | epoch: 1 | remaining: 11s",
+  "step 00343 (98.0%) | loss: 3.070303 | lrm: 0.04 | dt: 873ms | tok/sec: 600,342 | mfu: 14.5% | epoch: 1 | remaining: 10s",
+  "step 00344 (98.3%) | loss: 3.069653 | lrm: 0.03 | dt: 874ms | tok/sec: 599,930 | mfu: 14.5% | epoch: 1 | remaining: 9s",
+  "step 00345 (98.6%) | loss: 3.074370 | lrm: 0.03 | dt: 875ms | tok/sec: 599,440 | mfu: 14.5% | epoch: 1 | remaining: 8s",
+  "step 00346 (98.9%) | loss: 3.070194 | lrm: 0.02 | dt: 876ms | tok/sec: 598,587 | mfu: 14.5% | epoch: 1 | remaining: 7s",
+  "step 00347 (99.1%) | loss: 3.065026 | lrm: 0.02 | dt: 875ms | tok/sec: 599,427 | mfu: 14.5% | epoch: 1 | remaining: 6s",
+  "step 00348 (99.4%) | loss: 3.063063 | lrm: 0.01 | dt: 876ms | tok/sec: 598,693 | mfu: 14.5% | epoch: 1 | remaining: 5s",
+  "step 00349 (99.7%) | loss: 3.062895 | lrm: 0.01 | dt: 874ms | tok/sec: 599,604 | mfu: 14.5% | epoch: 1 | remaining: 4s",
+  "[infrarsi-patch] gpt.forward_softcap_ce: deferred (targets is None or reduction != 'mean')",
+  "---",
+  "val_bpb:          1.139783",
+  "training_seconds: 295.6",
+  "total_seconds:    364.5",
+  "peak_vram_mb:     45012.5",
+  "mfu_percent:      14.57",
+  "total_tokens_M:   183.5",
+  "num_steps:        350",
+  "num_params_M:     50.3",
+  "depth:            8"
+ ],
+ "utc_start": "2026-12-11T18:59:51.010610+00:00",
+ "utc_end": "2026-12-11T19:06:00.611799+00:00",
+ "harness_signature": {
+  "alg": "HMAC-SHA256",
+  "key_id": "d6cae3480314362e",
+  "mac": "6e6e1f5e3e5d1318e2e539dbb94787ce3a20dffa107f21bcdbbcc53d0a19bf1f"
+ }
+}

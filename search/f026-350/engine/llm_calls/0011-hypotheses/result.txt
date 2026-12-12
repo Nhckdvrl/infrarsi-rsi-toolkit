@@ -1,0 +1,88 @@
+{
+  "hypotheses": [
+    {
+      "mechanism": "in-place softcap on the lm_head logits: reuse the (B*T, V) logits buffer for the tanh instead of writing a second tensor",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "        logits = self.lm_head(x)\n        logits = softcap * torch.tanh(logits / softcap)",
+          "new": "        logits = self.lm_head(x)\n        logits = logits.div_(softcap).tanh_().mul_(softcap)"
+        },
+        {
+          "file": "train.py",
+          "old": "model.register_forward_hook(_ar_compile_active)",
+          "new": "model.register_forward_hook(_ar_compile_active)\nprint('[infrarsi-patch] softcap-inplace: found softcap * torch.tanh(logits / softcap) allocating a second (B*T, V) tensor -> set logits.div_(softcap).tanh_().mul_(softcap) in place', flush=True)\n_ar_softcap_done = []\n\n\ndef _ar_softcap_active(module, args, out):\n    if not _ar_softcap_done:\n        _ar_softcap_done.append(1)\n        print('[infrarsi-patch] softcap-inplace: active', flush=True)\n\n\nmodel.register_forward_hook(_ar_softcap_active)"
+        }
+      ],
+      "predicted_gain_pct": 0.3,
+      "uncertainty_pct": 1.0,
+      "p_feasible": 0.85,
+      "change_class": "execution",
+      "rationale": "The 887.8 ms / 99.17 % compute phase carries the whole loss path, and that path holds two full-size logits buffers at once: `logits = self.lm_head(x)` writes B*T*V = 128*2048*8192 = 2.15e9 elements = 4.30 GiB in bf16, and `softcap * torch.tanh(logits / softcap)` then writes a second 4.30 GiB tensor while the first is still the saved output of tanh's backward (at DEVICE_BATCH_SIZE=256: 8.59 GiB each). Writing the tanh, the divide and the scale in place keeps one buffer and the same arithmetic at the same dtype (bf16 in, bf16 out, same operations on the same values, only the destination changes), so the loss cannot move. Its own effect at B=128 is the allocator traffic of one 4.0 GiB buffer, ~+0.1 %; the value is the 4.0 GiB of peak it removes: the DEVICE_BATCH_SIZE=256 run c1 peaked at 78.5 GiB on this 79.14 GiB card and died 'tried to allocate 0.50 GiB: short by at least 0.34 GiB', so this free makes the knob's upper value runnable, and with 32/64/128 at -1.86 / -1.01 / 0 % the one-micro-step 256 point is worth about +1 % (one compiled call per update instead of two, M=524288 GEMMs).",
+      "memory": {
+        "direction": "frees",
+        "gib": 4.0
+      },
+      "site": "GPT.forward in train.py, the softcap between the 8192-wide lm_head and _loss_bf16: B*T*V = 128*2048*8192 = 2.15e9 elements = 4.30 GiB per tensor in bf16, and two of them are live across `logits = softcap * torch.tanh(logits / softcap)`; it sits inside the 887.8 ms / 99.17 % compute phase (residual_ms 3.077 has no loss phase of its own).",
+      "evidence_note": ""
+    },
+    {
+      "mechanism": "cross-entropy over four token chunks: the lm_head, the softcap and the (tokens, vocab) log-softmax are never materialised whole, so the CE's saved tensor and its gradient shrink four-fold in peak size",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "        softcap = 15\n        logits = self.lm_head(x)\n        logits = softcap * torch.tanh(logits / softcap)\n\n        if targets is not None:\n            loss = _loss_bf16(logits, targets, reduction)\n            return loss\n        return logits",
+          "new": "        softcap = 15\n        if targets is None:\n            logits = self.lm_head(x)\n            return softcap * torch.tanh(logits / softcap)\n\n        # The same per-token cross-entropy, four token chunks at a time: the (tokens, vocab)\n        # logits, their softcap and the cross-entropy gradient are then never live whole, which\n        # is what the DEVICE_BATCH_SIZE=256 attempt (short by 0.34 GiB) lacked.\n        xf = x.reshape(-1, x.size(-1))\n        tf = targets.reshape(-1)\n        n_tok = xf.size(0)\n        chunk = max(1, n_tok // 4)\n        parts = []\n        chunk_sums = []\n        for start in range(0, n_tok, chunk):\n            lg = self.lm_head(xf[start:start + chunk])\n            lg = softcap * torch.tanh(lg / softcap)\n            part = _loss_bf16(lg, tf[start:start + chunk], 'none')\n            if reduction == 'none':\n                parts.append(part)\n            else:\n                chunk_sums.append(part.float().sum())\n        if reduction == 'none':\n            return torch.cat(parts, 0)\n        total = chunk_sums[0]\n        for extra in chunk_sums[1:]:\n            total = total + extra\n        if reduction == 'sum':\n            return total\n        return total / n_tok"
+        },
+        {
+          "file": "train.py",
+          "old": "model.register_forward_hook(_ar_compile_active)",
+          "new": "model.register_forward_hook(_ar_compile_active)\nprint('[infrarsi-patch] loss-chunked: found the whole (B*T, vocab) logits block in one F.cross_entropy -> set four token chunks of the lm_head, softcap and cross-entropy', flush=True)\n_ar_loss_chunked_done = []\n\n\ndef _ar_loss_chunked_active(module, args, out):\n    if not _ar_loss_chunked_done:\n        _ar_loss_chunked_done.append(1)\n        print('[infrarsi-patch] loss-chunked: active', flush=True)\n\n\nmodel.register_forward_hook(_ar_loss_chunked_active)"
+        }
+      ],
+      "predicted_gain_pct": 0.2,
+      "uncertainty_pct": 1.0,
+      "p_feasible": 0.8,
+      "change_class": "numerics",
+      "rationale": "Every token's cross-entropy is computed from its own vocabulary row, so splitting the (B*T, V) block into four token chunks leaves the per-token losses and their fp32 mean unchanged (same logits rows, same F.cross_entropy under autocast off), and only the tiling of the 512x8192 lm_head GEMM changes (M=65536 four times, same FLOPs, same reduction over K=512). What it buys is peak memory: at B=128 the logits/softcap/CE-log-softmax/gradient are 4.30 GiB each and F.cross_entropy(reduction='none') keeps a full-size log-softmax alive while the backward writes a full-size gradient, so three of them overlap at the peak; four chunks cut that peak by about 3 GiB (about 6 GiB at B=256, where they are 8.59 GiB each). That covers exactly the shortfall of the DEVICE_BATCH_SIZE=256 run (c1: peak 78.5 GiB, 'tried to allocate 0.50 GiB: short by at least 0.34 GiB' on a 79.14 GiB card), so the knob's upper value runs and, from 32/64/128 at -1.86 / -1.01 / 0 %, is worth about +1 %. Own effect at the incumbent config: three extra kernel launches per micro-step against a smaller live footprint, about +0.2 %.",
+      "memory": {
+        "direction": "frees",
+        "gib": 3.0
+      },
+      "site": "GPT.forward -> _loss_bf16 in train.py: the whole (B*T, V) logits block goes through one lm_head GEMM, one softcap and one F.cross_entropy, whose saved log-softmax is 4.30 GiB at B=128 (8.59 GiB at B=256) and whose gradient is another, with the softcap output of the same size alive beside it; all of it sits inside the 887.8 ms compute phase.",
+      "evidence_note": ""
+    },
+    {
+      "mechanism": "one 512x1536 GEMM for q, k and v per layer instead of three 512x512 GEMMs on the same normed input (the three Parameter matrices are concatenated per call, so the optimizer keeps its own shapes)",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "        q = self.c_q(x).view(B, T, self.n_head, self.head_dim)\n        k = self.c_k(x).view(B, T, self.n_kv_head, self.head_dim)\n        v = self.c_v(x).view(B, T, self.n_kv_head, self.head_dim)",
+          "new": "        qkv_w = torch.cat([self.c_q.weight, self.c_k.weight, self.c_v.weight], dim=0)\n        qkv = F.linear(x, qkv_w)\n        q, k, v = qkv.split([self.n_head * self.head_dim, self.n_kv_head * self.head_dim,\n                             self.n_kv_head * self.head_dim], dim=-1)\n        q = q.view(B, T, self.n_head, self.head_dim)\n        k = k.view(B, T, self.n_kv_head, self.head_dim)\n        v = v.view(B, T, self.n_kv_head, self.head_dim)"
+        },
+        {
+          "file": "train.py",
+          "old": "model.register_forward_hook(_ar_compile_active)",
+          "new": "model.register_forward_hook(_ar_compile_active)\nprint('[infrarsi-patch] qkv-fused-projection: found three 512x512 q/k/v GEMMs per layer on the same normed x -> set one 512x1536 GEMM per layer', flush=True)\n_ar_qkv_done = []\n\n\ndef _ar_qkv_active(module, args, out):\n    if not _ar_qkv_done:\n        _ar_qkv_done.append(1)\n        print('[infrarsi-patch] qkv-fused-projection: active', flush=True)\n\n\nmodel.register_forward_hook(_ar_qkv_active)"
+        }
+      ],
+      "predicted_gain_pct": 0.2,
+      "uncertainty_pct": 0.6,
+      "p_feasible": 0.9,
+      "change_class": "numerics",
+      "rationale": "Each output element of q, k and v is the same K=512 dot product of the same normed x row with the same weight row, so concatenating the three weights into a 512x1536 matrix and calling one F.linear per layer computes the same products with the same K reduction order; only the N tiling of the kernel changes, which is why this is numerics and not a loss-moving change. The knobs cannot reach it: the receipt leaves 887.8 ms / 99.17 % in the compute phase and these projections are 3 of the 6 body GEMMs of every layer (48 GEMMs of M=262144, K=512, N=512 per update), so it is a launch/issue-side change inside the phase that dominates. It removes two kernel launches per layer per micro-step (32 per update) and one round of per-GEMM setup on the same 268 MB normed x, but keeps the same HBM bytes for x per N tile, so the honest expectation is small: about +0.2 % with an uncertainty of 0.6. The ledger's p15 attempt at this mechanism was dropped only because its edit did not apply on c5 with p13/p4/p5, it was never measured; this version edits only CausalSelfAttention.forward, so it applies to the incumbent directly. Memory is unchanged (the same three parameters, plus a 1.5 MB concatenated copy built per call).",
+      "memory": {
+        "direction": "neutral",
+        "gib": null
+      },
+      "site": "CausalSelfAttention.forward in train.py: `q = self.c_q(x).view(...)`, `k = self.c_k(x).view(...)`, `v = self.c_v(x).view(...)` -> 8 layers x 3 GEMMs x 2 micro-steps = 48 GEMMs of M=262144, K=512, N=512 per update, inside the 887.8 ms / 99.17 % compute phase (the projections are 3 of the 6 body GEMMs of each layer).",
+      "evidence_note": ""
+    }
+  ]
+}

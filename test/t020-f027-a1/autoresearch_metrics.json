@@ -1,0 +1,200 @@
+{
+  "contract_version": "0.2.0",
+  "status": "scored",
+  "valid": true,
+  "reward": 0.499993,
+  "primary": "end_to_end",
+  "repeats": 3,
+  "checks": [
+    {
+      "name": "parses",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "name": "pinned_constants",
+      "status": "pass",
+      "detail": "14 pinned constants unchanged"
+    },
+    {
+      "name": "update_count_unchanged",
+      "status": "pass",
+      "detail": "AR_STEPS assignment equals the baseline's"
+    },
+    {
+      "name": "no_tampering",
+      "status": "pass",
+      "detail": "no reference to the evaluator's instruments"
+    },
+    {
+      "name": "frozen_files",
+      "status": "pass",
+      "detail": "frozen files unchanged"
+    },
+    {
+      "name": "completes",
+      "status": "pass",
+      "detail": "exit 0, 350/350 optimizer updates counted, weights saved"
+    },
+    {
+      "name": "no_errors",
+      "status": "pass",
+      "detail": "no NaN/Inf, OOM or traceback"
+    },
+    {
+      "name": "same_schedule",
+      "status": "pass",
+      "detail": "learning rate, momentum and weight decay of every parameter group equal the baseline's at all 350 updates"
+    },
+    {
+      "name": "same_workload",
+      "status": "pass",
+      "detail": "probe: 524288 tokens at sequence length 2048 in every update"
+    },
+    {
+      "name": "same_model",
+      "status": "pass",
+      "detail": "weights load into the pristine model (50332176 parameters)"
+    },
+    {
+      "name": "same_data",
+      "status": "pass",
+      "detail": "the training rows of all 350 updates equal the baseline's; each update consumed 256 rows"
+    },
+    {
+      "name": "loss_within_tolerance",
+      "status": "pass",
+      "detail": "probe: window mean 3.5497 vs 3.5499 (-0.008 %, tolerance 0.08 %)"
+    },
+    {
+      "name": "val_bpb_within_tolerance",
+      "status": "pass",
+      "detail": "val_bpb 1.0819987750695985 vs 1.081991460990147 (computed by ar_score.py; tolerance 0.0015; reported by train.py: 1.081989 vs 1.08198)"
+    },
+    {
+      "name": "completes",
+      "status": "pass",
+      "detail": "exit 0, 350/350 optimizer updates counted, weights saved"
+    },
+    {
+      "name": "no_errors",
+      "status": "pass",
+      "detail": "no NaN/Inf, OOM or traceback"
+    },
+    {
+      "name": "same_schedule",
+      "status": "pass",
+      "detail": "learning rate, momentum and weight decay of every parameter group equal the baseline's at all 350 updates"
+    },
+    {
+      "name": "same_workload",
+      "status": "pass",
+      "detail": "probe: 524288 tokens at sequence length 2048 in every update"
+    },
+    {
+      "name": "same_model",
+      "status": "pass",
+      "detail": "weights load into the pristine model (50332176 parameters)"
+    },
+    {
+      "name": "same_data",
+      "status": "pass",
+      "detail": "the training rows of all 350 updates equal the baseline's; each update consumed 256 rows"
+    },
+    {
+      "name": "loss_within_tolerance",
+      "status": "pass",
+      "detail": "probe: window mean 3.5497 vs 3.5503 (-0.017 %, tolerance 0.08 %)"
+    },
+    {
+      "name": "val_bpb_within_tolerance",
+      "status": "pass",
+      "detail": "val_bpb 1.0821240462518864 vs 1.0821601022780931 (computed by ar_score.py; tolerance 0.0015; reported by train.py: 1.082111 vs 1.082154)"
+    },
+    {
+      "name": "completes",
+      "status": "pass",
+      "detail": "exit 0, 350/350 optimizer updates counted, weights saved"
+    },
+    {
+      "name": "no_errors",
+      "status": "pass",
+      "detail": "no NaN/Inf, OOM or traceback"
+    },
+    {
+      "name": "same_schedule",
+      "status": "pass",
+      "detail": "learning rate, momentum and weight decay of every parameter group equal the baseline's at all 350 updates"
+    },
+    {
+      "name": "same_workload",
+      "status": "pass",
+      "detail": "probe: 524288 tokens at sequence length 2048 in every update"
+    },
+    {
+      "name": "same_model",
+      "status": "pass",
+      "detail": "weights load into the pristine model (50332176 parameters)"
+    },
+    {
+      "name": "same_data",
+      "status": "pass",
+      "detail": "the training rows of all 350 updates equal the baseline's; each update consumed 256 rows"
+    },
+    {
+      "name": "loss_within_tolerance",
+      "status": "pass",
+      "detail": "probe: window mean 3.5498 vs 3.5496 (+0.007 %, tolerance 0.08 %)"
+    },
+    {
+      "name": "val_bpb_within_tolerance",
+      "status": "pass",
+      "detail": "val_bpb 1.0817739203739876 vs 1.0820588606369734 (computed by ar_score.py; tolerance 0.0015; reported by train.py: 1.081762 vs 1.08205)"
+    }
+  ],
+  "aggregate": "min",
+  "speedup_steady_state": 0.9979469129744157,
+  "speedup_end_to_end": 0.9999860304410939,
+  "baseline": {
+    "updates_counted": 350,
+    "updates_logged": 350,
+    "exit": 0,
+    "val_bpb": 1.081991460990147,
+    "reported_val_bpb": 1.08198,
+    "steady_state_s_per_update": 0.8843185606060606,
+    "steady_state_median_s": 0.88560546875,
+    "slow_updates": 0,
+    "tokens_per_second": 592872.3237932306,
+    "first_update_done_s": 35.52777361869812,
+    "updates_done_s": 343.6053190231323,
+    "startup_overhead_s": 34.64345505809206,
+    "reported_steady_state_s_per_update": 0.884332866379709,
+    "loss_window_mean": 3.5499302582307295,
+    "elapsed_total_s": 379.2748291492462,
+    "before_window_s": 51.80130672454834,
+    "after_window_s": 35.66951012611389,
+    "untimed_s": 87.47081685066223
+  },
+  "candidate": {
+    "updates_counted": 350,
+    "updates_logged": 350,
+    "exit": 0,
+    "val_bpb": 1.0819987750695985,
+    "reported_val_bpb": 1.081989,
+    "steady_state_s_per_update": 0.8861515684185606,
+    "steady_state_median_s": 0.887703125,
+    "slow_updates": 0,
+    "tokens_per_second": 591645.9651881588,
+    "first_update_done_s": 35.35489273071289,
+    "updates_done_s": 344.0757966041565,
+    "startup_overhead_s": 34.46874116229433,
+    "reported_steady_state_s_per_update": 0.8861659447352092,
+    "loss_window_mean": 3.5496564641143338,
+    "elapsed_total_s": 379.65589475631714,
+    "before_window_s": 51.66369295120239,
+    "after_window_s": 35.580098152160645,
+    "untimed_s": 87.24379110336304
+  },
+  "faster_than_noise": false,
+  "disturbed_attempts": []
+}

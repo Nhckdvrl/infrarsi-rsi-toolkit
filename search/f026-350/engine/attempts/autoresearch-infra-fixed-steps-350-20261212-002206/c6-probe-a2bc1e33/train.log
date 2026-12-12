@@ -1,0 +1,22 @@
+[infrarsi-patch] attention-sdpa: found flash_attn_func = kernels-community/flash-attn3 for cap (8, 0) -> set torch SDPA (flash for full windows, fused efficient attention for the band)
+[infrarsi-patch] gpt-forward-loss: found fp32 logits before cross_entropy -> set bf16 logits
+Vocab size: 8,192
+Model config: {'sequence_len': 2048, 'vocab_size': 8192, 'n_layer': 8, 'n_head': 4, 'n_kv_head': 4, 'n_embd': 512, 'window_pattern': 'SSSL'}
+Parameter counts:
+  wte                     : 4,194,304
+  value_embeds            : 16,777,216
+  lm_head                 : 4,194,304
+  transformer_matrices    : 25,166,336
+  scalars                 : 16
+  total                   : 50,332,176
+Estimated FLOPs per token: 2.390784e+08
+Scaling AdamW LRs by 1/sqrt(512/768) = 1.224745
+[infrarsi-patch] compile-mode: found torch.compile(model, dynamic=False) (inductor default: mm -> cuBLAS + separate pointwise kernels) -> set mode=max-autotune-no-cudagraphs
+Time budget: 300s
+Gradient accumulation steps: 2
+[infrarsi-patch] attention-sdpa: active
+[infrarsi-patch] compile-mode: active
+[infrarsi-patch] gpt-forward-loss: active
+step 00000 (0.0%) | loss: 9.011578 | lrm: 1.00 | dt: 79311ms | tok/sec: 6,610 | mfu: 0.2% | epoch: 1 | remaining: 300s
+step 00001 (0.3%) | loss: 9.187596 | lrm: 1.00 | dt: 1616ms | tok/sec: 324,506 | mfu: 7.8% | epoch: 1 | remaining: 300s
+step 00002 (0.6%) | loss: 8.968182 | lrm: 1.00 | dt: 1620ms | tok/sec: 323,647 | mfu: 7.8% | epoch: 1 | remaining: 300s

@@ -1,0 +1,19 @@
+{
+ "schema": "infrarsi-session-call-v1",
+ "role": "revise",
+ "model": "deepseek-flash",
+ "request_dir": "$RUN/ws/.infrarsi/sessions/20261212-001509/requests/0002-revise",
+ "digest": "2d464d4ab0c6e8e5d83d49c477a8769a2a0517d4b246a3d76fb1ae13c454d762",
+ "llm_tokens": 50360,
+ "llm_usd": 0.0,
+ "error": null,
+ "attempts": 1,
+ "wall_seconds": 126.213,
+ "accounting_complete": true,
+ "call_id": "0002",
+ "call_dir": "$RUN/ws/.infrarsi/sessions/20261212-001509/requests/0002-revise",
+ "status": "RETURNED",
+ "answered_by": "deepseek-flash",
+ "usage_estimated": false,
+ "parse_mode": "strict"
+}

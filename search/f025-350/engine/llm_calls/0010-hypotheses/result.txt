@@ -1,0 +1,87 @@
+{
+  "hypotheses": [
+    {
+      "mechanism": "Benchmark and coordinate-descent-tune the cuBLAS/ATen kernel choice of every GEMM of the compiled step: inductor max_autotune_gemm with the ATEN backend only, so the GEMMs stay cuBLAS kernels and only the algorithm/tile (split-K, stream-K, epilogue variant) choice is searched",
+      "change": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "model = torch.compile(model, dynamic=False)",
+          "new": "# InfraRSI patch, log lines only: nothing here feeds the update.\nfrom torch._inductor import config as _infrarsi_cfg\nprint(f\"[infrarsi-patch] compile.gemm_autotune: found max_autotune_gemm={_infrarsi_cfg.max_autotune_gemm}\"\n      f\" backends={_infrarsi_cfg.max_autotune_gemm_backends}\"\n      f\" coordinate_descent_tuning={_infrarsi_cfg.coordinate_descent_tuning}\"\n      \" -> set max_autotune_gemm=True backends='ATEN' coordinate_descent_tuning=True\", flush=True)\n_infrarsi_cfg.max_autotune_gemm = True\n_infrarsi_cfg.max_autotune_gemm_backends = \"ATEN\"\n_infrarsi_cfg.coordinate_descent_tuning = True\n_gemm_autotune_active = [True]     # prints \"... active\" at the first update whose GEMMs run the tuned configs\nmodel = torch.compile(model, dynamic=False)"
+        },
+        {
+          "file": "train.py",
+          "old": "        if _attn_global_active[0]:\n            _attn_global_active[0] = False\n            print(\"[infrarsi-patch] attn.full_causal_kernel: active\", flush=True)",
+          "new": "        if _attn_global_active[0]:\n            _attn_global_active[0] = False\n            print(\"[infrarsi-patch] attn.full_causal_kernel: active\", flush=True)\n        if _gemm_autotune_active[0]:\n            _gemm_autotune_active[0] = False\n            print(\"[infrarsi-patch] compile.gemm_autotune: active\", flush=True)"
+        }
+      ],
+      "predicted_gain_pct": 0.7,
+      "uncertainty_pct": 0.9,
+      "p_feasible": 0.7,
+      "change_class": "numerics",
+      "warmup_updates": 2,
+      "memory": {
+        "direction": "neutral",
+        "gib": null
+      },
+      "site": "train.py: `model = torch.compile(model, dynamic=False)` - the compile flags that choose the cuBLAS kernel and its split-K/stream-K config for every GEMM inside the 880.1 ms compute phase: the 8 blocks' c_q/c_k/c_v/c_proj (262144x512x512), c_fc (262144x512x2048), mlp c_proj (262144x2048x512) and the lm_head (262144x512x8192), about 92 of the 125 TFLOP of one update",
+      "rationale": "The GEMMs are the largest single population in the compute phase (0.0503 GParam model: 6*(50.3M - wte - value_embeds) = 176 MFLOP/token over 8 blocks plus the 4.2 M-param lm_head GEMM, ~92 TFLOP of the 125 TFLOP per update, i.e. ~55 % of the 887.5 ms), and every one of them is left to cuBLASLt's shape heuristic with its default flags. p7 measured -1.81 % for full max-autotune, but that patch changed two things at once: it replaced the GEMMs with Triton template GEMMs and autotuned every pointwise/reduction kernel too. This patch changes neither kernel family: backends='ATEN' makes inductor benchmark the ATen/cuBLASLt candidates of each GEMM shape (with coordinate descent around the heuristic pick) and keeps the same arithmetic, so only the reduction order inside cuBLAS can move the loss (~1e-6, far inside the 3 % tolerance). A 1-2 % better kernel choice over 55 % of the update is 0.6-1.1 %; the risk is that cuBLASLt's heuristic is already at the best config, which is why the prediction is under 1 %.",
+      "active_from_update": 2
+    },
+    {
+      "mechanism": "Autotune the fused pointwise and reduction kernels of the compiled step (block size, num_warps, vectorization of inductor's Triton element-wise/reduction programs) while leaving every GEMM with cuBLAS: inductor max_autotune_pointwise on",
+      "change": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "model = torch.compile(model, dynamic=False)",
+          "new": "# InfraRSI patch, log lines only: nothing here feeds the update.\nfrom torch._inductor import config as _infrarsi_cfg\nprint(f\"[infrarsi-patch] compile.pointwise_autotune: found max_autotune_pointwise={_infrarsi_cfg.max_autotune_pointwise}\"\n      \" -> set max_autotune_pointwise=True (benchmark the Triton configs of the fused element-wise and reduction kernels; GEMMs stay cuBLAS)\", flush=True)\n_infrarsi_cfg.max_autotune_pointwise = True\n_pointwise_autotune_active = [True]   # prints \"... active\" at the first update that runs the tuned pointwise kernels\nmodel = torch.compile(model, dynamic=False)"
+        },
+        {
+          "file": "train.py",
+          "old": "        if _attn_global_active[0]:\n            _attn_global_active[0] = False\n            print(\"[infrarsi-patch] attn.full_causal_kernel: active\", flush=True)",
+          "new": "        if _attn_global_active[0]:\n            _attn_global_active[0] = False\n            print(\"[infrarsi-patch] attn.full_causal_kernel: active\", flush=True)\n        if _pointwise_autotune_active[0]:\n            _pointwise_autotune_active[0] = False\n            print(\"[infrarsi-patch] compile.pointwise_autotune: active\", flush=True)"
+        }
+      ],
+      "predicted_gain_pct": 0.4,
+      "uncertainty_pct": 0.5,
+      "p_feasible": 0.65,
+      "change_class": "numerics",
+      "warmup_updates": 2,
+      "memory": {
+        "direction": "neutral",
+        "gib": null
+      },
+      "site": "train.py: `model = torch.compile(model, dynamic=False)` - the Triton launch config of every fused element-wise/reduction kernel in the compute phase: the 18 residual-stream RMSNorms over the (128, 2048, 512) bf16 stream, the 16 rotary_norm reductions, the 8 relu+square passes over the (128, 2048, 2048) MLP hidden, the 8 residual adds and the cross-entropy log-sum-exp/softmax reductions over the (262144, 8192) bf16 logits",
+      "rationale": "After the three adopted patches this job keeps ~88 GB of bf16/fp32 traffic per micro-step outside the GEMMs and the FA kernel (~10 % of the update, calibrated against the +2.16 % the rotary_norm fusion earned for ~17 GB per micro-step), and those kernels are Triton programs whose block size and num_warps inductor picks from a fixed heuristic table rather than by measurement - the (262144, 512) norm and (262144, 2048) activation shapes in particular are far from the 1024-row shapes the heuristic assumes. p7 (-1.81 %) autotuned these together with the GEMMs and cannot attribute the loss; this patch leaves the GEMMs on cuBLAS and only measures the element-wise/reduction programs, keeping the same arithmetic (the loss moves at most by a reduction-order rounding). If the engine's inductor already has max_autotune_pointwise on, the install line reports found=True and the patch is inert by construction - drop it then.",
+      "active_from_update": 2
+    },
+    {
+      "mechanism": "Compile the whole forward/backward of the model as one graph: torch.compile(..., fullgraph=True) instead of the default graph-break-tolerant compile, so inductor fuses and schedules the block stack, the lm_head and the cross-entropy together instead of around the break points",
+      "change": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "model = torch.compile(model, dynamic=False)",
+          "new": "# InfraRSI patch, log lines only: nothing here feeds the update.\nprint(\"[infrarsi-patch] compile.fullgraph: found torch.compile(model, dynamic=False) (graph-break tolerant)\"\n      \" -> set fullgraph=True (one Dynamo graph for the block stack, the lm_head and the cross-entropy)\", flush=True)\n_fullgraph_active = [True]         # prints \"... active\" at the first update that runs the single-graph model\nmodel = torch.compile(model, dynamic=False, fullgraph=True)"
+        },
+        {
+          "file": "train.py",
+          "old": "        if _attn_global_active[0]:\n            _attn_global_active[0] = False\n            print(\"[infrarsi-patch] attn.full_causal_kernel: active\", flush=True)",
+          "new": "        if _attn_global_active[0]:\n            _attn_global_active[0] = False\n            print(\"[infrarsi-patch] attn.full_causal_kernel: active\", flush=True)\n        if _fullgraph_active[0]:\n            _fullgraph_active[0] = False\n            print(\"[infrarsi-patch] compile.fullgraph: active\", flush=True)"
+        }
+      ],
+      "predicted_gain_pct": 0.3,
+      "uncertainty_pct": 0.5,
+      "p_feasible": 0.85,
+      "change_class": "execution",
+      "memory": {
+        "direction": "neutral",
+        "gib": null
+      },
+      "site": "train.py: `model = torch.compile(model, dynamic=False)` - the Dynamo graph boundary of the 880.1 ms compute phase (the per-block loop with its per-layer window_size python branches, the value-embedding gather, the lm_head and the reduction='none' cross-entropy)",
+      "rationale": "The model mixes python-level per-layer state (window_size tuples per layer, a ModuleDict lookup per block, a training/eval branch on python values) with the tensor graph, so with the default fullgraph=False a guard or resume boundary can end the traced region around the loss and force inductor to schedule the cross-entropy reductions as a separate partition with its own buffers; fullgraph=True makes the compiler see the whole micro-step and, if it compiles at all, removes any such boundary plus the per-call graph-break bookkeeping. The arithmetic is identical (no kernel or precision change, the loss is bit-comparable), so the only risk is an Unsupported exception on the first compile, which is why p_feasible is 0.85 rather than 1. The expected effect is small because the compute phase already runs as one graph - the upside is the loss tail (~2 % of the update) being scheduled with the rest instead of after a partition boundary.",
+      "active_from_update": 1
+    }
+  ]
+}

@@ -1,0 +1,95 @@
+{
+  "hypotheses": [
+    {
+      "mechanism": "Inductor max-autotune of every GEMM and pointwise/reduction kernel of the compiled forward/backward (mode 'max-autotune-no-cudagraphs')",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "model = torch.compile(model, dynamic=False)",
+          "new": "# InfraRSI patch, log lines only: nothing here feeds the update.\nprint(\"[infrarsi-patch] inductor.max_autotune: found torch.compile(model, dynamic=False) -> set mode='max-autotune-no-cudagraphs'\", flush=True)\n_inductor_autotune_active = [True]   # prints \"... active\" at the first update that runs the autotuned graph\nmodel = torch.compile(model, dynamic=False, mode=\"max-autotune-no-cudagraphs\")"
+        },
+        {
+          "file": "train.py",
+          "old": "        train_loss = loss.detach()",
+          "new": "        if _inductor_autotune_active[0]:\n            _inductor_autotune_active[0] = False\n            print(\"[infrarsi-patch] inductor.max_autotune: active\", flush=True)\n        train_loss = loss.detach()"
+        }
+      ],
+      "predicted_gain_pct": 1.8,
+      "uncertainty_pct": 2.5,
+      "p_feasible": 0.6,
+      "change_class": "numerics",
+      "memory": {
+        "direction": "neutral",
+        "gib": 0
+      },
+      "site": "train.py: `model = torch.compile(model, dynamic=False)` — the compile options that choose the kernel and launch config of every matmul, reduction and pointwise kernel inside the 880.1 ms compute phase (99.2% of the 887.5 ms update)",
+      "rationale": "63% of the update's 239 MFLOP/token is GEMMs (151 MFLOP/token over 8 blocks) and inductor's default path sends each mm to the cuBLAS extern kernel, so pointwise epilogues cannot fuse: the (128, 2048, 2048) c_fc output is written by the GEMM and then read and written again by relu().square(), about 2.1 GB of extra HBM traffic per layer and 17 GB per update (~8 ms), plus the tensor-scale elementwise work around the norms. max-autotune benchmarks Triton/CUTLASS templates per matmul together with their epilogues and keeps ATen where it wins, so the downside is bounded while the MLP epilogue and any suboptimal GEMM can only get cheaper. Ledger p5 was dropped only because its edit did not apply on c4; this re-issues the same mechanism against the current text.",
+      "warmup_updates": 4,
+      "active_from_update": 1
+    },
+    {
+      "mechanism": "Full-causal flash-attention kernel on the layers whose sliding window covers the whole context (SSSL layers 3 and 7, window 2048 = T)",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "from prepare import MAX_SEQ_LEN, TIME_BUDGET, Tokenizer, make_dataloader, evaluate_bpb",
+          "new": "from prepare import MAX_SEQ_LEN, TIME_BUDGET, Tokenizer, make_dataloader, evaluate_bpb\n\n# InfraRSI patch, log lines only: nothing here feeds the update.\nprint(\"[infrarsi-patch] attn.full_causal_kernel: found flash_attn_func(window_size=(2048, 0)) on the layers whose window covers T=2048\"\n      \" -> set window_size=(-1, -1) for those layers (global causal kernel)\", flush=True)\n_attn_global_active = [True]       # prints \"... active\" at the first forward that runs the global kernel path"
+        },
+        {
+          "file": "train.py",
+          "old": "        y = flash_attn_func(q, k, v, causal=True, window_size=window_size)",
+          "new": "        y = flash_attn_func(q, k, v, causal=True,\n                            window_size=(-1, -1) if window_size[0] < 0 or window_size[0] >= T else window_size)"
+        },
+        {
+          "file": "train.py",
+          "old": "        loss = loss / grad_accum_steps",
+          "new": "        if _attn_global_active[0]:\n            _attn_global_active[0] = False\n            print(\"[infrarsi-patch] attn.full_causal_kernel: active\", flush=True)\n        loss = loss / grad_accum_steps"
+        }
+      ],
+      "predicted_gain_pct": 1.5,
+      "uncertainty_pct": 1.6,
+      "p_feasible": 0.92,
+      "change_class": "numerics",
+      "memory": {
+        "direction": "neutral",
+        "gib": 0
+      },
+      "site": "train.py: CausalSelfAttention.forward -> `flash_attn_func(q, k, v, causal=True, window_size=window_size)`, for the two layers whose window is 2048 = sequence_len (WINDOW_PATTERN 'SSSL' over 8 layers: layers 3 and 7)",
+      "rationale": "Attention is 62.9 of the 238.7 MFLOP/token of this update and layers 3 and 7 carry 25.2 of it with window_size=(2048, 0) at T=2048: the window covers every key, so the result is exactly causal attention, but the call is dispatched to the local-window template with its own block schedule instead of the plain causal kernel. Passing (-1, -1) when the window covers T selects the global causal kernel with identical coverage (the built-in SDPA fallback already treats window < 0 as is_causal), so no arithmetic changes. Those two layers are 40% of the attention FLOPs; a 1.1-1.5x penalty of the local template is worth 1-3% of the 887.5 ms.",
+      "active_from_update": 1
+    },
+    {
+      "mechanism": "CUDA graphs for the compiled forward/backward (inductor triton.cudagraphs) to remove per-kernel launch overhead",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "train_loader = make_dataloader(tokenizer, DEVICE_BATCH_SIZE, MAX_SEQ_LEN, \"train\")",
+          "new": "# InfraRSI patch, log lines only: nothing here feeds the update.\nimport torch._inductor.config as _inductor_config\nprint(\"[infrarsi-patch] inductor.cudagraphs: found torch.compile(model, dynamic=False) with no CUDA graphs -> set triton.cudagraphs=True\", flush=True)\n_inductor_cudagraphs_active = [True]   # prints \"... active\" at the first update that runs the graphed step\n_inductor_config.triton.cudagraphs = True\ntrain_loader = make_dataloader(tokenizer, DEVICE_BATCH_SIZE, MAX_SEQ_LEN, \"train\")"
+        },
+        {
+          "file": "train.py",
+          "old": "        loss.backward()",
+          "new": "        if _inductor_cudagraphs_active[0]:\n            _inductor_cudagraphs_active[0] = False\n            print(\"[infrarsi-patch] inductor.cudagraphs: active\", flush=True)\n        loss.backward()"
+        }
+      ],
+      "predicted_gain_pct": 0.8,
+      "uncertainty_pct": 1.0,
+      "p_feasible": 0.85,
+      "change_class": "execution",
+      "memory": {
+        "direction": "spends",
+        "gib": 2
+      },
+      "site": "train.py: `model = torch.compile(model, dynamic=False)` — the launch path of every kernel in the 880.1 ms compute phase (two micro-steps per 887.5 ms update)",
+      "rationale": "The update is 99.2% compute and inductor's default mode launches the compiled graph kernel by kernel from the host; with dynamic=False and inputs that are views of one persistent gpu_buffer the addresses and shapes are static, so triton.cudagraphs can capture the forward and backward once and replay them, removing per-launch driver and CPU work and caching-allocator churn from both micro-steps. The GPU is already busy 99% of the update, so only launch bubbles and allocator gaps are recoverable, hence the small gain; the graph pool adds a few GiB on top of the 47.7 GiB peak, far inside the 77.6 GiB card.",
+      "warmup_updates": 2,
+      "active_from_update": 1
+    }
+  ]
+}

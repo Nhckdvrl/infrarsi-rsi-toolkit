@@ -1,0 +1,93 @@
+{
+  "hypotheses": [
+    {
+      "mechanism": "Autotune every GEMM and pointwise/reduction kernel of the compiled step (inductor max-autotune, no CUDA graphs)",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "model = torch.compile(model, dynamic=False)",
+          "new": "_ar_compile_mode = 'max-autotune-no-cudagraphs'\n_ar_mode_pending = [True]\nprint(f'[infrarsi-patch] compile-autotune: found torch.compile(model, dynamic=False) -> set mode={_ar_compile_mode!r}', flush=True)\nmodel = torch.compile(model, dynamic=False, mode=_ar_compile_mode)"
+        },
+        {
+          "file": "train.py",
+          "old": "        with autocast_ctx:\n            loss = model(x, y)",
+          "new": "        with autocast_ctx:\n            loss = model(x, y)\n        if _ar_mode_pending[0]:\n            print('[infrarsi-patch] compile-autotune: active', flush=True)\n            _ar_mode_pending[0] = False"
+        }
+      ],
+      "site": "train.py: `model = torch.compile(model, dynamic=False)` - the compile options that choose the kernel and launch config of every matmul, reduction and pointwise kernel inside the 880.1 ms compute phase (99.2% of the 887.5 ms update).",
+      "predicted_gain_pct": 1.5,
+      "uncertainty_pct": 2.5,
+      "p_feasible": 0.55,
+      "change_class": "execution",
+      "warmup_updates": 2,
+      "active_from_update": 1,
+      "memory": {
+        "direction": "neutral",
+        "gib": 0.0
+      },
+      "rationale": "compute is 880.1 of 887.5 ms and residual is 3.1 ms, so the update is 99.2% kernel time and only which kernels run (and with which launch config) can move it. The update executes about 125 TFLOP (524288 tokens x the ~239 MFLOP/token that estimate_flops accounts for: 176 for the GEMMs, 63 for the attention) in ~0.89 s, i.e. ~141 TFLOP/s = 45% of this A100's 312 TFLOP/s bf16 peak, so roughly half the peak is lost inside the kernels themselves; a third of the per-layer GEMM work is weight-gradient GEMMs with K = 262144 (M = 512, N = 2048), exactly the shape where cuBLAS's default pick is often a split-K config that is not the fastest, and inductor's default mode takes the default heuristic without benchmarking alternatives. mode='max-autotune-no-cudagraphs' benchmarks triton and cuBLAS configs per matmul (and coordinate-descent-tunes the pointwise/reduction kernels) and keeps the fastest; no arithmetic changes, the loss should not move. The already-queued loss-path patch is not repeated here. Compile cost lands on updates 1-2 (warmup_updates 2); if the benchmarked configs are no better than the defaults the gain is 0, which is why the uncertainty is as large as the prediction."
+    },
+    {
+      "mechanism": "Take the full-causal attention kernel on the layers whose sliding window covers the whole context (pattern 'SSSL' layers 3 and 7, window = 2048 = T)",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "class MLP(nn.Module):",
+          "new": "_ar_attn_win_pending = [True]\nprint('[infrarsi-patch] attn-fullwindow: found window_size=(sequence_len, 0) on the two full-context layers -> set window_size=(-1, -1) when the window covers T', flush=True)\n\n\nclass MLP(nn.Module):"
+        },
+        {
+          "file": "train.py",
+          "old": "        y = flash_attn_func(q, k, v, causal=True, window_size=window_size)",
+          "new": "        # A window that covers the whole sequence is plain causal attention: use the full-causal\n        # kernel instead of the local-attention one (same key set, cheaper kernel path).\n        win = (-1, -1) if (window_size[0] < 0 or window_size[0] >= T) else window_size\n        y = flash_attn_func(q, k, v, causal=True, window_size=win)"
+        },
+        {
+          "file": "train.py",
+          "old": "        with autocast_ctx:\n            loss = model(x, y)",
+          "new": "        with autocast_ctx:\n            loss = model(x, y)\n        if _ar_attn_win_pending[0]:\n            print('[infrarsi-patch] attn-fullwindow: active', flush=True)\n            _ar_attn_win_pending[0] = False"
+        }
+      ],
+      "site": "train.py: CausalSelfAttention.forward -> flash_attn_func(q, k, v, causal=True, window_size=window_size), for the layers whose window is 2048 = sequence_len (WINDOW_PATTERN 'SSSL' over 8 layers: layer indices 3 and 7, since window_sizes[-1] is forced to the long window). Those two layers carry 20 of the 63 MFLOP/token of attention in the 880.1 ms compute phase.",
+      "predicted_gain_pct": 0.5,
+      "uncertainty_pct": 0.8,
+      "p_feasible": 0.95,
+      "change_class": "execution",
+      "active_from_update": 1,
+      "memory": {
+        "direction": "neutral",
+        "gib": 0.0
+      },
+      "rationale": "_compute_window_sizes gives the two long-window layers window_size=(2048, 0) while T = MAX_SEQ_LEN = 2048, so their key set is exactly the causal one, yet they are dispatched to the local-attention kernel, which walks key blocks relative to the diagonal instead of the dense causal schedule. The SDPA fallback in this same file already folds that case into is_causal=True (`left = window_size[0]; if left < 0 or left >= T`), so the patch matches the code's own intent. Mechanism: 20 of the 63 MFLOP/token of attention (32% of attention, ~8% of the update's FLOPs) move from the local kernel to the faster full-causal one; if that path costs 20-30% extra on those two layers the update gains ~0.5%, and the same allowed key set means the same scores and no loss move beyond bf16 block-order round-off. Cheap in lines (4), and any effect measured here says how the 6 short-window layers are likely behaving."
+    },
+    {
+      "mechanism": "CUDA-graph replay of the compiled forward/backward (inductor reduce-overhead) to remove the launch/dispatch gaps that are the whole residual of the update",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "model = torch.compile(model, dynamic=False)",
+          "new": "_ar_cg_mode = 'reduce-overhead'\n_ar_cg_pending = [True]\nprint(f'[infrarsi-patch] compile-cudagraphs: found torch.compile(model, dynamic=False) -> set mode={_ar_cg_mode!r}', flush=True)\nmodel = torch.compile(model, dynamic=False, mode=_ar_cg_mode)"
+        },
+        {
+          "file": "train.py",
+          "old": "        with autocast_ctx:\n            loss = model(x, y)",
+          "new": "        with autocast_ctx:\n            loss = model(x, y)\n        if _ar_cg_pending[0]:\n            print('[infrarsi-patch] compile-cudagraphs: active', flush=True)\n            _ar_cg_pending[0] = False"
+        }
+      ],
+      "site": "train.py: `model = torch.compile(model, dynamic=False)` - the compiled fwd/bwd whose ~1000 kernel launches per update (8 blocks x 2 micro-steps x fwd+bwd, plus the lm_head and the softcap/cross-entropy pass) produce the 3.1 ms residual, the only part of the 887.5 ms update not covered by kernel time.",
+      "predicted_gain_pct": 0.3,
+      "uncertainty_pct": 0.4,
+      "p_feasible": 0.8,
+      "active_from_update": 1,
+      "memory": {
+        "direction": "spends",
+        "gib": 1.0
+      },
+      "rationale": "step_phases cover 884.5 of 887.5 ms, so only 3.1 ms (0.35%) of the update is not kernel time - that residual is launch gap and Python/inductor dispatch, spread over ~1000 kernels per update with the two micro-steps re-entering the compiled graph each time. mode='reduce-overhead' captures each inductor subgraph once and replays it, which removes that dispatch and the inter-kernel bubbles without changing a single kernel or its arithmetic, so the loss should not move. The mechanism is bounded by the residual: at most 0.35% of the update, hence the small prediction. Memory spends ~1 GiB of CUDA-graph pools against a 47.7 GiB incumbent peak on a 77.6 GiB card, so it cannot end in OOM; the FA kernel call is an opaque custom op, so capture may be refused and fall back (the run then measures the incumbent's own numbers, still valid)."
+    }
+  ]
+}

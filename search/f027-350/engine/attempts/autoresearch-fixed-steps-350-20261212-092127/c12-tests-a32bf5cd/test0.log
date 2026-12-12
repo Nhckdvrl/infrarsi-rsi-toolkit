@@ -1,0 +1,6 @@
+gate: f027-350-gate-20261212-233315, gpu 0
+gate: evaluate.py exit 0
+valid=True  reward=0.498756  primary=end_to_end
+  speedup_steady_state: 1.0011839177670125
+  speedup_end_to_end: 0.9975114919276755
+gate: FAIL: status scored, valid True, reward 0.498756, end-to-end speed-up 0.9975114919276755

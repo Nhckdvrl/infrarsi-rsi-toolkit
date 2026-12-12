@@ -1,0 +1,105 @@
+{
+  "verdict": "patch",
+  "summary": "The update is 99.16% compute (878.8 ms of 886.2 ms) and phase_targets gives compute no knob at all (compute.knobs = [], any_phase = []), so the only lever left is code: the knob DEVICE_BATCH_SIZE only re-splits the fixed 524288-token update into micro-batches. The job itself is lean: no host-device sync on the update path except the .item()/synchronize that time the step (measurement code, left alone), the dataloader in the read-only prepare.py already double-buffers pinned host memory and copies non-blocking, and its Python batch build runs after backward(), overlapped with ~440 ms of GPU work per micro-step, so nothing there is exposed. The optimizer is 4.4 ms. What is left in code is the loss tail of GPT.forward: the [B, T, 8192] lm_head output is upcast to float32, the 15*tanh(z/15) softcap is run over the whole tensor and F.cross_entropy reads it back, i.e. an 8.6 GiB fp32 buffer written and re-read several times inside every micro-step. That is the one cost with a site, a mechanism and a plausible 2-4% of the update, so one code change is worth a test run. The rest (rotary cat, Muon stack/foreach copies, micro-batch shape) is either already fused by torch.compile or bounded by a phase too small to gain.",
+  "findings": [
+    {
+      "file": "train.py",
+      "issue": "GPT.forward upcasts the whole [B, T, 8192] lm_head output to float32 and applies the 15*tanh(z/15) softcap to it before F.cross_entropy: at DEVICE_BATCH_SIZE=128 a micro-step is 128*2048 = 262144 tokens, so the fp32 logits tensor is 262144*8192*4 = 8.6 GiB and is written once and read back by the cross-entropy (and again if log_softmax materialises its output). That is 20-40 GiB of HBM traffic per micro-step, ~2x 8.6 GiB of it pure overhead, inside the 878.8 ms compute phase. The softcap and the logsumexp are inherently pointwise over the vocabulary axis, so the fp32 tensor does not have to exist: 15*tanh is monotone and bounded by the cap, so the capped vocabulary can be produced pointwise inside the logsumexp reduction and only at the target positions, in the same float32 arithmetic.",
+      "knob": null,
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "from prepare import MAX_SEQ_LEN, TIME_BUDGET, Tokenizer, make_dataloader, evaluate_bpb",
+          "new": "from prepare import MAX_SEQ_LEN, TIME_BUDGET, Tokenizer, make_dataloader, evaluate_bpb\n\n# infrarsi patch: softcap + cross-entropy without the float32 [B*T, vocab] logits buffer.\nprint(\"[infrarsi-patch] gpt-forward-loss-tail: found logits.float() -> [B*T, 8192] fp32 softcap \"\n      \"buffer (8.6 GiB per micro-step) fed to F.cross_entropy -> set pointwise capped logsumexp \"\n      \"and target gather on the bf16 logits\", flush=True)"
+        },
+        {
+          "file": "train.py",
+          "old": "        softcap = 15\n        logits = self.lm_head(x)\n        logits = logits.float()\n        logits = softcap * torch.tanh(logits / softcap)\n\n        if targets is not None:\n            loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1),\n                                   ignore_index=-1, reduction=reduction)\n            return loss\n        return logits",
+          "new": "        softcap = 15\n        logits = self.lm_head(x)\n\n        if targets is not None:\n            # Softcap + cross-entropy without materializing the [B*T, vocab] logits in float32.\n            # 15*tanh is monotone and |capped| < softcap, so exp() of the capped logits cannot\n            # overflow in float32: the capped vocabulary is produced pointwise inside the\n            # logsumexp reduction and at the target positions only. Same arithmetic as\n            # log_softmax(logits.float()) + nll_loss, minus the full-size fp32 buffer.\n            capped = softcap * torch.tanh(logits.float() / softcap)\n            lse = capped.exp().sum(dim=-1).log()\n            valid = targets != -1\n            tgt = logits.gather(-1, targets.clamp(min=0).unsqueeze(-1)).squeeze(-1)\n            zt = softcap * torch.tanh(tgt.float() / softcap)\n            tok_loss = lse - zt\n            if reduction == 'none':\n                return tok_loss * valid\n            total = (tok_loss * valid).sum()\n            if reduction == 'sum':\n                return total\n            return total / valid.sum().clamp_min(1)\n        return softcap * torch.tanh(logits.float() / softcap)"
+        },
+        {
+          "file": "train.py",
+          "old": "    for micro_step in range(grad_accum_steps):\n        with autocast_ctx:\n            loss = model(x, y)\n        train_loss = loss.detach()",
+          "new": "    for micro_step in range(grad_accum_steps):\n        with autocast_ctx:\n            loss = model(x, y)\n        if step == 0 and micro_step == 0:\n            print(\"[infrarsi-patch] gpt-forward-loss-tail: active\", flush=True)\n        train_loss = loss.detach()"
+        }
+      ],
+      "patch": null,
+      "predicted_gain_pct": 2.5,
+      "uncertainty_pct": 1.5,
+      "p_feasible": 0.85,
+      "change_class": "execution",
+      "memory": {
+        "direction": "frees",
+        "gib": 8.0
+      },
+      "site": "GPT.forward loss tail, right after self.lm_head(x): logits = logits.float() + softcap*tanh + F.cross_entropy over the [B*T, 8192] fp32 tensor - the only full-size fp32 materialization on the update path (8.6 GiB per micro-step at DEVICE_BATCH_SIZE=128 with 262144 tokens per micro-step) inside the 878.8 ms compute phase",
+      "evidence_note": null,
+      "active_from_update": 1,
+      "warmup_updates": null
+    },
+    {
+      "file": "train.py",
+      "issue": "apply_rotary_emb builds the rotated q and k with torch.cat([y1, y2], 3), which allocates a fresh [B, T, H, D] bf16 tensor on every call: 2 calls (q, k) x 8 layers x 268 MiB = 4.3 GiB of writes per micro-step. No change is proposed: under torch.compile(dynamic=False) the two products and the cat are fused into a single kernel that has to write the rotated result somewhere, so preallocating an out= buffer would not remove a pass, and any change here is worth far less than its risk.",
+      "knob": null,
+      "edits": null,
+      "patch": null,
+      "predicted_gain_pct": null,
+      "uncertainty_pct": null,
+      "p_feasible": null,
+      "change_class": null,
+      "memory": null,
+      "site": null,
+      "evidence_note": null,
+      "active_from_update": null,
+      "warmup_updates": null
+    },
+    {
+      "file": "prepare.py",
+      "issue": "make_dataloader assembles each batch with a Python loop over rows and documents (per-doc torch.tensor allocations, pop from doc_buffer, row_buffer copies) and train.py calls next(train_loader) inside the micro-step loop. It is not an exposed cost here: the build runs after loss.backward() returns, overlapped with the ~440 ms of GPU work still queued for the micro-step, the host->device copy is non-blocking into a double-buffered pinned staging buffer, and the file is read-only anyway (code.readable, excerpted), so no change is possible or needed.",
+      "knob": null,
+      "edits": null,
+      "patch": null,
+      "predicted_gain_pct": null,
+      "uncertainty_pct": null,
+      "p_feasible": null,
+      "change_class": null,
+      "memory": null,
+      "site": null,
+      "evidence_note": null,
+      "active_from_update": null,
+      "warmup_updates": null
+    },
+    {
+      "file": "train.py",
+      "issue": "MuonAdamW._step_muon re-stacks every matrix gradient (torch.stack([p.grad for p in params])) and copies all matrix parameters back (torch._foreach_copy_(params, list(stacked_params.unbind(0)))) on each update, and _step_adamw fills ten host-side 0-D scalars per group. The whole optimizer phase is 4.4 ms of 886.2 ms (0.49%), so even removing all of it cannot gain more than 0.5%: not worth a change.",
+      "knob": null,
+      "edits": null,
+      "patch": null,
+      "predicted_gain_pct": null,
+      "uncertainty_pct": null,
+      "p_feasible": null,
+      "change_class": null,
+      "memory": null,
+      "site": null,
+      "evidence_note": null,
+      "active_from_update": null,
+      "warmup_updates": null
+    },
+    {
+      "file": "train.py",
+      "issue": "The update is split by DEVICE_BATCH_SIZE into TOTAL_BATCH_SIZE // (DEVICE_BATCH_SIZE * MAX_SEQ_LEN) micro-steps: 2 micro-steps of 262144 tokens at the reference 128, 1 at 256, 4 at 64, 8 at 32. That is the one knob that touches the compute phase indirectly (kernel shapes, number of launches, and the size of the logits buffer per micro-step), which is why any cost that changes with the micro-batch shape is attributed to it rather than to code.",
+      "knob": "DEVICE_BATCH_SIZE",
+      "edits": null,
+      "patch": null,
+      "predicted_gain_pct": null,
+      "uncertainty_pct": null,
+      "p_feasible": null,
+      "change_class": null,
+      "memory": null,
+      "site": null,
+      "evidence_note": null,
+      "active_from_update": null,
+      "warmup_updates": null
+    }
+  ]
+}

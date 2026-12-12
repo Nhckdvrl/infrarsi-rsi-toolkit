@@ -1,0 +1,114 @@
+{
+  "hypotheses": [
+    {
+      "mechanism": "Cross-entropy computed straight off the (B, T, V) logits: one exp-sum pass gives the per-row log-sum-exp, one gather gives the target logit, so the (128*2048, 8192) log-softmax that F.cross_entropy materializes and saves for its backward never exists",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "_softcap_ce_eval_defer = [True]    # prints the deferral once, for the fp32 path that the eval keeps",
+          "new": "_softcap_ce_eval_defer = [True]    # prints the deferral once, for the fp32 path that the eval keeps\n\n# InfraRSI patch: the training loss straight off the (B, T, V) logits.\nprint(\"[infrarsi-patch] gpt.forward_ce_onepass: found F.cross_entropy(reduction='none') over the (B, T, 8192) bf16 logits\"\n      \" -> set one exp-sum pass plus a target gather that never materializes the (N, V) log-softmax or its gradient\", flush=True)\n_ce_onepass_active = [True]        # prints \"... active\" once, at the first update that runs the patched path\n\n\ndef ce_onepass(logits, target):\n    # mean over the non-ignored rows of  log(sum(exp(logits))) - logits[target]: the same per-token\n    # cross-entropy F.cross_entropy(reduction='none') returns, without its (N, V) log-softmax pass.\n    flat = logits.view(-1, logits.size(-1))\n    valid = target != -1\n    lse = torch.exp(flat).sum(-1).log().float()\n    picked = flat.gather(1, target.clamp_min(0).view(-1, 1)).squeeze(1).float()\n    return ((lse - picked) * valid).sum() / valid.sum()"
+        },
+        {
+          "file": "train.py",
+          "old": "            tgt = targets.view(-1)\n            per_token = F.cross_entropy(logits.view(-1, logits.size(-1)), tgt,\n                                        ignore_index=-1, reduction='none').float()\n            loss = per_token.sum() / (tgt != -1).sum()\n            return loss",
+          "new": "            loss = ce_onepass(logits, targets.view(-1))\n            return loss"
+        },
+        {
+          "file": "train.py",
+          "old": "        train_loss = loss.detach()",
+          "new": "        if _ce_onepass_active[0]:\n            _ce_onepass_active[0] = False\n            print(\"[infrarsi-patch] gpt.forward_ce_onepass: active\", flush=True)\n        train_loss = loss.detach()"
+        }
+      ],
+      "predicted_gain_pct": 0.8,
+      "uncertainty_pct": 0.7,
+      "p_feasible": 0.75,
+      "change_class": "numerics",
+      "rationale": "The loss path is the only place left in the 880.1 ms compute phase where a 4.3 GB tensor is passed over more than once. After the incumbent's bf16-CE patch the training path still calls F.cross_entropy, which inductor lowers to log_softmax (read the (N, V) bf16 logits, write an (N, V) bf16 log-softmax, 4.3 GB each way at DEVICE_BATCH_SIZE=128) and then nll_loss; the log-softmax output is saved for the backward, which reads it and writes an (N, V) gradient. One exp-sum reduction (4.3 GB read, fused into the reduction) plus a one-element-per-row gather replaces the whole log-softmax buffer and one of the two extra passes, about 8.6 GB per update less HBM traffic at ~0.65 ms/GB measured for the earlier loss-path patch, i.e. roughly 0.5-1.0 %. The arithmetic is the same per-token cross-entropy (log-sum-exp minus the target logit, mean over non-ignored rows), computed without the max subtraction the bf16 logits do not need (they stay far below the 88 exponent limit). It also drops the 4.3 GiB log-softmax buffer from the training peak (47.7 GiB at DEVICE_BATCH_SIZE=128), which is more than the 0.34 GiB that DEVICE_BATCH_SIZE=256 was short by in c3.",
+      "memory": {
+        "direction": "frees",
+        "gib": 4.3
+      },
+      "site": "train.py GPT.forward, training branch: `F.cross_entropy(logits.view(-1, logits.size(-1)), tgt, ignore_index=-1, reduction='none')` on the (128, 2048, 8192) = 2.15e9-element bf16 lm_head output (4.3 GB); the evidence that it dominates is the phase list (compute 880.1 ms of 887.5) plus the +1.43 % that removing the fp32 cast/softcap from this same tensor measured in p4.",
+      "active_from_update": 1
+    },
+    {
+      "mechanism": "CUDA graphs for the compiled forward/backward, this time with torch.compiler.cudagraph_mark_step_begin() before every micro-step so the next replay cannot overwrite the loss and the activations the previous micro-step's backward is still holding",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "_attn_global_active = [True]       # prints \"... active\" at the first forward that runs the global kernel path",
+          "new": "_attn_global_active = [True]       # prints \"... active\" at the first forward that runs the global kernel path\n\n# InfraRSI patch: inductor CUDA graphs for the compiled step, with the call that keeps one replay's\n# outputs alive while the next replay runs (the overwrite that ended the earlier CUDA-graph attempt).\nprint(\"[infrarsi-patch] step.cuda_graphs: found torch.compile(model, dynamic=False) launching every kernel of the step\"\n      \" -> set mode='reduce-overhead' plus cudagraph_mark_step_begin() before each micro-step\", flush=True)\n_cuda_graphs_active = [True]       # prints \"... active\" once, at the first update that runs the graph replay\n_cudagraph_mark = getattr(torch.compiler, \"cudagraph_mark_step_begin\", None)"
+        },
+        {
+          "file": "train.py",
+          "old": "model = torch.compile(model, dynamic=False)",
+          "new": "model = torch.compile(model, dynamic=False, mode=\"reduce-overhead\")"
+        },
+        {
+          "file": "train.py",
+          "old": "    for micro_step in range(grad_accum_steps):\n        with autocast_ctx:\n            loss = model(x, y)",
+          "new": "    for micro_step in range(grad_accum_steps):\n        if _cudagraph_mark is not None:\n            _cudagraph_mark()\n        with autocast_ctx:\n            loss = model(x, y)"
+        },
+        {
+          "file": "train.py",
+          "old": "    optimizer.step()",
+          "new": "    if _cuda_graphs_active[0]:\n        _cuda_graphs_active[0] = False\n        print(\"[infrarsi-patch] step.cuda_graphs: active\", flush=True)\n    optimizer.step()"
+        }
+      ],
+      "predicted_gain_pct": 0.5,
+      "uncertainty_pct": 0.6,
+      "p_feasible": 0.5,
+      "change_class": "execution",
+      "rationale": "Every update launches two compiled forwards and two compiled backwards of 8 blocks each, a few hundred kernels per micro-step, all from the Python dispatcher; with grad_accum_steps = 2 the same graph is replayed twice per update, which is exactly the case where inductor's graph replay removes the per-kernel launch path and the allocator traffic that goes with it. The earlier attempt (p9) died at update 0 with 'accessing tensor output of CUDAGraphs that has been overwritten by a subsequent run' - the documented symptom of replaying a graph whose outputs are still referenced by the previous call, which torch.compiler.cudagraph_mark_step_begin() exists to prevent and which the p9 patch did not call. Patching it here keeps the arithmetic and the memory allocator setting untouched (no PYTORCH_ALLOC_CONF change) and keeps one graph per shape, so the loss should not move at all. Gain is bounded by the launch gaps plus the allocator work the replay removes, not by any kernel: a few tenths of a percent of the 880.1 ms compute phase, and cudagraphs hold a static pool, so the peak may spend about 1 GiB.",
+      "memory": {
+        "direction": "spends",
+        "gib": 1.0
+      },
+      "site": "train.py: `model = torch.compile(model, dynamic=False)` and the micro-step loop `for micro_step in range(grad_accum_steps): loss = model(x, y)` - the launch path of every kernel in the 880.1 ms compute phase (two forwards and two backwards per 887.5 ms update); evidence is the recorded crash of the p9 attempt at 0/350 updates, whose stack names the overwritten CUDAGraphs output.",
+      "active_from_update": 1,
+      "warmup_updates": 2
+    },
+    {
+      "mechanism": "One GEMM for the query and key projections of every attention layer (their weight matrices concatenated at call time, the gradient split back to the two parameters) with the fused rotary+RMS pass writing a contiguous result, so the layer reads its input once instead of twice",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "_rotary_norm_active = [True]   # prints '... active' once, at the first update that runs the fused pass",
+          "new": "_rotary_norm_active = [True]   # prints '... active' once, at the first update that runs the fused pass\n\n# InfraRSI patch: q and k of every attention layer from one projection GEMM.\nprint(\"[infrarsi-patch] attn.qk_one_gemm: found self.c_q(x) and self.c_k(x) as two (B, T, 768) x (768, 768) GEMMs per layer\"\n      \" -> set one (B, T, 1536) GEMM on the concatenated weight, split back into q and k\", flush=True)\n_qk_one_gemm_active = [True]   # prints '... active' once, at the first update that runs the merged GEMM"
+        },
+        {
+          "file": "train.py",
+          "old": "    out = torch.empty_like(x)",
+          "new": "    out = torch.empty(x.shape, dtype=x.dtype, device=x.device)"
+        },
+        {
+          "file": "train.py",
+          "old": "    def forward(self, x, ve, cos_sin, window_size):\n        B, T, C = x.size()\n        q = self.c_q(x).view(B, T, self.n_head, self.head_dim)\n        k = self.c_k(x).view(B, T, self.n_kv_head, self.head_dim)\n        v = self.c_v(x).view(B, T, self.n_kv_head, self.head_dim)",
+          "new": "    def forward(self, x, ve, cos_sin, window_size):\n        B, T, C = x.size()\n        qk = F.linear(x, torch.cat([self.c_q.weight, self.c_k.weight], 0))\n        q, k = qk.split([self.n_head * self.head_dim, self.n_kv_head * self.head_dim], dim=2)\n        q = q.view(B, T, self.n_head, self.head_dim)\n        k = k.view(B, T, self.n_kv_head, self.head_dim)\n        v = self.c_v(x).view(B, T, self.n_kv_head, self.head_dim)"
+        },
+        {
+          "file": "train.py",
+          "old": "        loss = loss / grad_accum_steps",
+          "new": "        if _qk_one_gemm_active[0]:\n            _qk_one_gemm_active[0] = False\n            print(\"[infrarsi-patch] attn.qk_one_gemm: active\", flush=True)\n        loss = loss / grad_accum_steps"
+        }
+      ],
+      "predicted_gain_pct": 0.3,
+      "uncertainty_pct": 0.4,
+      "p_feasible": 0.8,
+      "change_class": "numerics",
+      "rationale": "Eight layers project the same normed (128, 2048, 768) activation into q and into k with two separate 768x768 GEMMs, so that activation is read from HBM twice per layer per micro-step, and each of the two backward projections reads its own (B, T, 768) gradient and reduces into a 768-row weight gradient. One 768x1536 GEMM reads the activation once, and its weight gradient has 1536 rows instead of 768 - a better aspect ratio for the same FLOPs. The concatenated weight is rebuilt per call (7 MB, unchanged parameters, unchanged Muon groups: c_q and c_k keep their (768, 768) shape and their own gradients), and the fused rotary+RMS pass is made to allocate its output contiguously so the flash-attention kernel still receives contiguous q and k; only the summation order of the dot products changes, which is a bf16 rounding difference far inside the 3 % loss tolerance. The gain is bounded by the reads saved, which overlap with the GEMMs' own compute, so it is small: a few tenths of a percent of the 880.1 ms compute phase.",
+      "memory": {
+        "direction": "frees",
+        "gib": 0.4
+      },
+      "site": "train.py CausalSelfAttention.forward, `q = self.c_q(x).view(...)` and `k = self.c_k(x).view(...)` - two (262144, 768) x (768, 768) GEMMs per layer, 8 layers per micro-step, 2 micro-steps per update; the site is the same per-layer elementwise/projection work the code review's third finding names and the same block p10 (fused rotary+RMS, +2.16 %) and p8 (full-causal kernel, +0.41 %) live in.",
+      "active_from_update": 1
+    }
+  ]
+}

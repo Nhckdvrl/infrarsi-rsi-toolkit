@@ -1,0 +1,54 @@
+{
+  "hypotheses": [
+    {
+      "mechanism": "Keep the residual stream in the activation dtype: the per-layer mix self.resid_lambdas[i] * x + self.x0_lambdas[i] * x0 multiplies a bf16 activation by CUDA 0-dim float32 parameters, so PyTorch type promotion turns the whole residual stream into float32 from layer 0 on; casting the two per-layer scalars to x.dtype runs the same mix in bf16.",
+      "change": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "            x = self.resid_lambdas[i] * x + self.x0_lambdas[i] * x0",
+          "new": "            x = self.resid_lambdas[i].to(dtype=x.dtype) * x + self.x0_lambdas[i].to(dtype=x.dtype) * x0\n            if i == 0:\n                print(\"[infrarsi-patch] GPT.forward residual mix: found self.resid_lambdas/self.x0_lambdas as cuda 0-dim float32 parameters promoting the bf16 residual stream to float32 -> set the per-layer mix to x.dtype (bfloat16)\", flush=True)\n                print(\"[infrarsi-patch] GPT.forward residual mix: active\", flush=True)"
+        }
+      ],
+      "site": "GPT.forward, the per-layer residual mix inside the block loop: x = self.resid_lambdas[i] * x + self.x0_lambdas[i] * x0, where x/x0 are bf16 (wte is cast to bf16 in init_weights, norm keeps the input dtype) and the lambdas are float32 nn.Parameters on cuda - the one place on the update path where a bf16 activation is promoted to float32 with no arithmetic reason (the muon/adamw hooks deliberately use CPU 0-dim tensors to avoid exactly this).",
+      "predicted_gain_pct": 2.0,
+      "uncertainty_pct": 1.0,
+      "p_feasible": 0.9,
+      "change_class": "numerics",
+      "memory": {
+        "direction": "frees",
+        "gib": 6.0
+      },
+      "active_from_update": 1,
+      "rationale": "The update is 99.16% compute (878.8 ms of 886.2 ms) and compute has no knob left, so only bytes moved can still be cut - and the incumbent's 47.66 GiB peak for a 512-wide 8-layer model with 2 micro-steps of 262144 tokens says a large part of the live activation is float32, which bf16 activations alone cannot explain. The only unmotivated float32 on that path is this mix: a bf16 tensor times a cuda 0-dim float32 tensor promotes to float32, so from layer 0 the residual stream, the rms_norm inputs/outputs inductor saves for backward and the two residual adds per layer are all float32. Fixing it halves those tensors (~6 GiB of live activation at DEVICE_BATCH_SIZE=128, roughly twice that at 256) and removes of the order of 30 GB of float32 read/write per update, i.e. ~15-25 ms of the 878.8 ms compute phase. Same arithmetic, only the mix and the stream are rounded to bf16 (the GEMM inputs were already bf16 through autocast, and rms_norm is scale-invariant), so the loss should stay inside the 8e-4 tolerance. Side effect the search should use: it frees several GiB, and DEVICE_BATCH_SIZE=256 failed by only 0.337 GiB (c1: peak 78.46, 0.163 GiB free), so 256 becomes feasible after this patch."
+    },
+    {
+      "mechanism": "Row-chunked softcap + cross-entropy recomputed in the backward instead of a full-size float32 loss tail: keep the lm_head GEMM whole (in bf16), and per row compute logsumexp(15*tanh(z/15)) - 15*tanh(z_t/15) chunk by chunk, so the [B*T, 8192] float32 logits, its float32 tanh copy and cross-entropy's saved float32 log_softmax never exist.",
+      "change": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "def norm(x):\n    return F.rms_norm(x, (x.size(-1),))",
+          "new": "def norm(x):\n    return F.rms_norm(x, (x.size(-1),))\n\n\nfrom torch.utils.checkpoint import checkpoint as _ar_ckpt\n\nprint(\"[infrarsi-patch] GPT.forward loss tail: found logits = self.lm_head(x); logits = logits.float(); logits = softcap*tanh(logits/softcap); F.cross_entropy(...) over the full [B*T, 8192] tensor, i.e. a float32 logits, a float32 tanh copy and cross-entropy's saved float32 log_softmax -> set a row-chunked softcap + cross-entropy recomputed in the backward, only the bf16 lm_head output and one float per row alive\", flush=True)\n\n_AR_TAIL_CHUNK = 32768\n\n\ndef _ar_softcap_ce(logits, targets, softcap, reduction):\n    rows = logits.view(-1, logits.size(-1))\n    tg = targets.view(-1)\n\n    def row_losses(chunk, tchunk):\n        lf = softcap * torch.tanh(chunk.float() / softcap)\n        tgt = chunk.gather(1, tchunk.clamp_min(0).unsqueeze(1)).squeeze(1).float()\n        tgt = softcap * torch.tanh(tgt / softcap)\n        return (torch.logsumexp(lf, dim=-1) - tgt) * (tchunk != -1)\n\n    parts = [_ar_ckpt(row_losses, rows[s:s + _AR_TAIL_CHUNK], tg[s:s + _AR_TAIL_CHUNK],\n                      use_reentrant=False)\n             for s in range(0, rows.size(0), _AR_TAIL_CHUNK)]\n    loss_rows = parts[0] if len(parts) == 1 else torch.cat(parts)\n    if reduction == 'none':\n        return loss_rows\n    return loss_rows.sum() / (tg != -1).sum().clamp_min(1)"
+        },
+        {
+          "file": "train.py",
+          "old": "        logits = logits.float()\n        logits = softcap * torch.tanh(logits / softcap)",
+          "new": "        if targets is not None:\n            loss = _ar_softcap_ce(logits, targets, softcap, reduction)\n            print(\"[infrarsi-patch] GPT.forward loss tail: active\", flush=True)\n            return loss\n        logits = logits.float()\n        logits = softcap * torch.tanh(logits / softcap)"
+        }
+      ],
+      "site": "GPT.forward loss tail, between self.lm_head(x) and F.cross_entropy: at DEVICE_BATCH_SIZE=128 one micro-step is 128*2048 = 262144 rows, so logits.float() and the softcap-tanh'd copy are 262144*8192*4 = 8.6 GiB each and cross_entropy saves another float32 log_softmax of the same size - three full-size float32 tensors per micro-step, the only memory-bound tensors on an update path that is otherwise pure bf16 GEMM time.",
+      "predicted_gain_pct": 2.0,
+      "uncertainty_pct": 1.8,
+      "p_feasible": 0.8,
+      "change_class": "execution",
+      "memory": {
+        "direction": "frees",
+        "gib": 8.0
+      },
+      "active_from_update": 1,
+      "warmup_updates": 2,
+      "rationale": "This site has two failed attempts, and both failed for reasons this change avoids: p7 row-blocked the tail together with the lm_head GEMM and checkpointed the whole block, so it recomputed a 4.4 TFLOP GEMM per update and split it into 32 small ones (peak rose to 55.7 GiB, -2.55%), and p4 kept the float32 materialization in place (+0.3%, peak 51.6 GiB). Here the GEMM stays one bf16 call and only the pointwise softcap of each 32768-row chunk is recomputed (its gradient needs tanh(z/15) again, not the 8.6 GiB copy), the row loss is logsumexp(15*tanh(z/15)) - 15*tanh(z_t/15), the same arithmetic and the same mean over non-ignored rows as F.cross_entropy(ignore_index=-1), so the loss moves only by summation order (~1e-7) and reduction='none' still returns per-row losses for evaluate_bpb. Expected traffic per update drops from roughly 80 GB (write float32 logits, read+write for tanh, log_softmax write+read, backward read/write, cast to bf16) to roughly 30 GB, and the live set of the tail from ~26 GiB to ~4.3 GiB, which also makes DEVICE_BATCH_SIZE=256 fit (c1 was short by 0.337 GiB). Risks: 16 checkpoint regions inside the compiled forward cost some extra compilation and kernel launches, which is why I ask for 2 warmup updates."
+    }
+  ]
+}

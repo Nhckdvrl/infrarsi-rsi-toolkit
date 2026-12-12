@@ -1,0 +1,1 @@
+{"schema": 1, "weights": "$BENCH/work/f027-350-gate-20261212-225352/ref-0/model.pt", "missing": [], "extra": [], "shape_mismatch": [], "dtype_mismatch": [], "n_tensors": 60, "n_params": 50332176, "val_bpb": 1.0819532580239035, "status": "ok", "seconds": 43.734858989715576}

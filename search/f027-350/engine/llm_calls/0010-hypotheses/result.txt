@@ -1,0 +1,94 @@
+{
+  "hypotheses": [
+    {
+      "mechanism": "Keep the lm_head -> softcap -> cross-entropy tail in bf16: drop the .float() upcast of the [B*T, 8192] logits, apply the same 15*tanh(z/15) softcap to the bf16 logits, and take the loss as per-row F.cross_entropy('none') values averaged in fp32 instead of a 'mean' reduction over the fp32 logits.",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "# ---------------------------------------------------------------------------\n# GPT Model\n# ---------------------------------------------------------------------------",
+          "new": "# ---------------------------------------------------------------------------\n# GPT Model\n# ---------------------------------------------------------------------------\n_INFRARSI_TAIL_ACTIVE = False\nprint(\"[infrarsi-patch] GPT.forward loss tail: found fp32 upcast of the [B*T, 8192] logits + 15*tanh softcap + F.cross_entropy over the fp32 tensor -> set the same softcap and cross-entropy on the bf16 logits with an fp32 batch mean\", flush=True)"
+        },
+        {
+          "file": "train.py",
+          "old": "        softcap = 15\n        logits = self.lm_head(x)\n        logits = logits.float()\n        logits = softcap * torch.tanh(logits / softcap)\n\n        if targets is not None:\n            loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1),\n                                   ignore_index=-1, reduction=reduction)\n            return loss\n        return logits",
+          "new": "        softcap = 15\n        logits = self.lm_head(x)\n        if targets is not None:\n            # Same arithmetic on the same values, no full-size fp32 tensor: the lm_head keeps\n            # its bf16 output, the 15*tanh(z/15) softcap stays the same elementwise map, and\n            # cross_entropy returns per row so the global-batch mean is taken in fp32 (bf16\n            # rounding is unbiased and averages to ~1e-5 over 262144 rows).\n            flat = logits.view(-1, logits.size(-1))\n            tgt = targets.view(-1)\n            per_row = F.cross_entropy(softcap * torch.tanh(flat / softcap), tgt,\n                                      ignore_index=-1, reduction='none').float()\n            if reduction == 'none':\n                return per_row\n            keep = (tgt != -1).to(per_row.dtype)\n            return (per_row * keep).sum() / keep.sum().clamp_min(1.0)\n        logits = logits.float()\n        logits = softcap * torch.tanh(logits / softcap)\n        return logits"
+        },
+        {
+          "file": "train.py",
+          "old": "        with autocast_ctx:\n            loss = model(x, y)\n        train_loss = loss.detach()",
+          "new": "        with autocast_ctx:\n            loss = model(x, y)\n        if not _INFRARSI_TAIL_ACTIVE:\n            _INFRARSI_TAIL_ACTIVE = True\n            print(\"[infrarsi-patch] GPT.forward loss tail: active\", flush=True)\n        train_loss = loss.detach()"
+        }
+      ],
+      "predicted_gain_pct": 1.0,
+      "uncertainty_pct": 0.9,
+      "p_feasible": 0.95,
+      "change_class": "numerics",
+      "memory": {
+        "direction": "frees",
+        "gib": 8.6
+      },
+      "site": "GPT.forward loss tail, right after self.lm_head(x): at DEVICE_BATCH_SIZE=128 a micro-step is 128*2048 = 262144 rows, so the fp32 upcast makes the logits 262144*8192*4 = 8.6 GiB, the softcap writes that 8.6 GiB tensor, F.cross_entropy materializes and saves an 8.6 GiB fp32 log_softmax from it, and its backward writes an 8.6 GiB fp32 softmax and casts the gradient back to bf16 - four full-size fp32 passes per micro-step, 2 micro-steps per update.",
+      "evidence_note": null,
+      "active_from_update": 1,
+      "rationale": "The compute phase is 878.8 ms of the 886.2 ms update (99.16%) and this tail is the only place on it that materializes full-size fp32 tensors: ~43-51 GB of fp32 traffic per micro-step that a bf16 tail does in half, so the bytes say 3-4% and I keep the prediction at 1.0% because the site has been mined. The ledger bounds it: p4 (the queued review patch about exactly this upcast) measured +0.30%, p7/p9 (recompute variants) -2.55/-2.9%, p10 (lean logsumexp CE on the fp32 logits) -0.98%. This keeps F.cross_entropy itself - no re-derived reduction, so no p10-style penalty - and only changes the storage dtype, which is the part that was never measured; p4's +0.3% is a floor, the traffic arithmetic a ceiling. The softcap, the target logit and the reduction are the same math on the same bf16 GEMM values (torch.tanh on bf16 computes in fp32 internally and rounds once), and the reported loss is averaged over 262144 per-row fp32 values, so the loss stays ~1e-5 relative away from the reference and the eval path keeps returning fp32 per-token losses for evaluate_bpb. It also frees ~8.6 GiB at the peak (the fp32 logits/log_softmax), which the search can spend on DEVICE_BATCH_SIZE=256 (that move was short by 0.34 GiB on c0). Prints: install line at import, active line on the first micro-step (in the eager loop, so the compiled graph gets no graph break).",
+      "warmup_updates": null
+    },
+    {
+      "mechanism": "Move the ten per-step 0-D optimizer scalar slots from host memory to CUDA, so every fill_ is an async 4-byte device write read inside the compiled AdamW/Muon kernels instead of a pageable host-to-device transfer issued per fill.",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "        # 0-D CPU tensors to avoid torch.compile recompilation when values change\n        self._adamw_step_t = torch.tensor(0.0, dtype=torch.float32, device=\"cpu\")\n        self._adamw_lr_t = torch.tensor(0.0, dtype=torch.float32, device=\"cpu\")\n        self._adamw_beta1_t = torch.tensor(0.0, dtype=torch.float32, device=\"cpu\")\n        self._adamw_beta2_t = torch.tensor(0.0, dtype=torch.float32, device=\"cpu\")\n        self._adamw_eps_t = torch.tensor(0.0, dtype=torch.float32, device=\"cpu\")\n        self._adamw_wd_t = torch.tensor(0.0, dtype=torch.float32, device=\"cpu\")\n        self._muon_momentum_t = torch.tensor(0.0, dtype=torch.float32, device=\"cpu\")\n        self._muon_lr_t = torch.tensor(0.0, dtype=torch.float32, device=\"cpu\")\n        self._muon_wd_t = torch.tensor(0.0, dtype=torch.float32, device=\"cpu\")\n        self._muon_beta2_t = torch.tensor(0.0, dtype=torch.float32, device=\"cpu\")",
+          "new": "        # 0-D scalar slots kept on the GPU: each per-step fill_ is then an async 4-byte device\n        # write instead of a pageable host->device copy inside every compiled step call. The slots\n        # stay tensors (so torch.compile does not recompile when a value changes) and the values\n        # and arithmetic are unchanged.\n        print(\"[infrarsi-patch] MuonAdamW 0-D scalar slots: found 10 host-side 0-D CPU scalar slots -> set CUDA 0-D slots\", flush=True)\n        self._adamw_step_t = torch.tensor(0.0, dtype=torch.float32, device=\"cuda\")\n        self._adamw_lr_t = torch.tensor(0.0, dtype=torch.float32, device=\"cuda\")\n        self._adamw_beta1_t = torch.tensor(0.0, dtype=torch.float32, device=\"cuda\")\n        self._adamw_beta2_t = torch.tensor(0.0, dtype=torch.float32, device=\"cuda\")\n        self._adamw_eps_t = torch.tensor(0.0, dtype=torch.float32, device=\"cuda\")\n        self._adamw_wd_t = torch.tensor(0.0, dtype=torch.float32, device=\"cuda\")\n        self._muon_momentum_t = torch.tensor(0.0, dtype=torch.float32, device=\"cuda\")\n        self._muon_lr_t = torch.tensor(0.0, dtype=torch.float32, device=\"cuda\")\n        self._muon_wd_t = torch.tensor(0.0, dtype=torch.float32, device=\"cuda\")\n        self._muon_beta2_t = torch.tensor(0.0, dtype=torch.float32, device=\"cuda\")"
+        },
+        {
+          "file": "train.py",
+          "old": "    @torch.no_grad()\n    def step(self):\n        for group in self.param_groups:\n            if group['kind'] == 'adamw':\n                self._step_adamw(group)\n            elif group['kind'] == 'muon':\n                self._step_muon(group)",
+          "new": "    @torch.no_grad()\n    def step(self):\n        for group in self.param_groups:\n            if group['kind'] == 'adamw':\n                self._step_adamw(group)\n            elif group['kind'] == 'muon':\n                self._step_muon(group)\n        if not getattr(MuonAdamW, \"_infrarsi_slots_active\", False):\n            MuonAdamW._infrarsi_slots_active = True\n            print(\"[infrarsi-patch] MuonAdamW 0-D scalar slots: active\", flush=True)"
+        }
+      ],
+      "predicted_gain_pct": 0.2,
+      "uncertainty_pct": 0.2,
+      "p_feasible": 0.95,
+      "change_class": "execution",
+      "memory": {
+        "direction": "neutral",
+        "gib": 0.0
+      },
+      "site": "MuonAdamW.__init__ / MuonAdamW.step: the ten torch.tensor(0.0, dtype=torch.float32, device=\"cpu\") slots that adamw_step_fused and muon_step_fused read as scalars. The optimizer phase is 4.4 ms of the 886.2 ms update, and each update issues 5 AdamW group calls (30 fills) plus 3 Muon groups (12 fills) into them.",
+      "evidence_note": null,
+      "active_from_update": 1,
+      "rationale": "p12 measured +0.59% by cutting this host scalar path from one call and six fills per parameter to one call and six fills per group, so the remaining 30 AdamW fills, 12 Muon fills and 8 compiled calls are the optimizer's idle time; a CPU 0-dim tensor cannot be read by a Triton kernel, so every call has to bring the value to the device - with the slot already on CUDA the fill is a 4-byte async write and the kernel reads device memory. Same values, same order of operations, so the loss cannot move; the only cost is one recompile of the two step functions during warm-up (before the metric window at step 21). The phase is 0.49% of the update, so 0.2% is the honest ceiling for this mechanism on its own.",
+      "warmup_updates": null
+    },
+    {
+      "mechanism": "Re-fill the Muon step's four host-side 0-D scalars only when their value changes, so the three matrix shape groups of one update share one fill each for momentum, beta2 and weight decay (and one per distinct lr) instead of four fills per group.",
+      "change": {},
+      "patch": {},
+      "edits": [
+        {
+          "file": "train.py",
+          "old": "        stacked_grads = torch.stack([p.grad for p in params])\n        stacked_params = torch.stack(params)\n        self._muon_momentum_t.fill_(group[\"momentum\"])\n        self._muon_beta2_t.fill_(group[\"beta2\"] if group[\"beta2\"] is not None else 0.0)\n        self._muon_lr_t.fill_(group[\"lr\"] * max(1.0, shape[-2] / shape[-1])**0.5)\n        self._muon_wd_t.fill_(group[\"weight_decay\"])",
+          "new": "        stacked_grads = torch.stack([p.grad for p in params])\n        stacked_params = torch.stack(params)\n        _first = not getattr(MuonAdamW, \"_infrarsi_fills_seen\", False)\n        if _first:\n            MuonAdamW._infrarsi_fills_seen = True\n            print(\"[infrarsi-patch] MuonAdamW._step_muon scalar fills: found 4 host-side 0-D fills issued once per matrix shape group -> set a per-slot value cache that re-fills only a value that changed\", flush=True)\n        _slots = ((self._muon_momentum_t, \"momentum\", group[\"momentum\"]),\n                  (self._muon_beta2_t, \"beta2\", group[\"beta2\"] if group[\"beta2\"] is not None else 0.0),\n                  (self._muon_lr_t, \"lr\", group[\"lr\"] * max(1.0, shape[-2] / shape[-1])**0.5),\n                  (self._muon_wd_t, \"wd\", group[\"weight_decay\"]))\n        _cache = getattr(self, \"_infrarsi_fill_cache\", None)\n        if _cache is None:\n            _cache = {}\n            self._infrarsi_fill_cache = _cache\n        for _slot, _name, _value in _slots:\n            if _cache.get(_name) != _value:\n                _slot.fill_(_value)\n                _cache[_name] = _value\n        if _first:\n            print(\"[infrarsi-patch] MuonAdamW._step_muon scalar fills: active\", flush=True)"
+        }
+      ],
+      "predicted_gain_pct": 0.08,
+      "uncertainty_pct": 0.1,
+      "p_feasible": 0.97,
+      "change_class": "execution",
+      "memory": {
+        "direction": "neutral",
+        "gib": 0.0
+      },
+      "site": "MuonAdamW._step_muon, the four fill_ calls issued before muon_step_fused: it runs once per matrix shape group (3 groups here - 32 [512,512] matrices, 8 [2048,512], 8 [512,2048]) = 12 host fills per update, while get_muon_momentum(step) and get_weight_decay(progress) give every Muon group the same momentum, beta2 and weight decay and only lr differs (by the shape[-2]/shape[-1] factor).",
+      "evidence_note": null,
+      "active_from_update": 1,
+      "rationale": "Same mechanism as the measured p12 (+0.59%): host-side 0-D fills in the optimizer's dispatch path are what the 4.4 ms optimizer phase spends its idle time on, and 7 of the 12 Muon fills per update write a value the slot already holds (momentum, beta2 and weight decay are identical for all three groups; lr repeats between the two non-square groups). Caching the last written value keeps every fill's arithmetic and timing shape unchanged - only the redundant writes and their dispatch disappear - so the loss cannot move and nothing can fail. The ceiling is the optimizer's 0.49% share, so I predict 0.08%, which is small but real and costs nine lines.",
+      "warmup_updates": null
+    }
+  ]
+}
